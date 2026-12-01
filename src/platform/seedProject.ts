@@ -132,6 +132,10 @@ export function createSeedProject(
       txt('Player view', true),
       txt(' to show the map with no tools, no notes and secrets hidden. Secret pins and text never reach your public wiki either.'),
     ),
+    para(
+      txt('Fog', true),
+      txt(' turns on fog of war: in player view the whole map stays dark except the areas you reveal. Click around an area to reveal it, before the session or straight from player view as the party explores. Pins and text under the fog stay hidden until their area is revealed, and right-clicking a revealed area covers it again.'),
+    ),
 
     heading('h2', 'Records as pages'),
     para(
@@ -186,7 +190,7 @@ export function createSeedProject(
     'Open Tools, then Timeline, to arrange your documents and record pins across a set of beats. You can rename each section to match your acts, chapters, or quests.',
     '',
     'World Map',
-    'Open Tools, then World Map, to create a world, set a map image, and place pins for documents and records directly on the map. Give pins icons, colours and private notes, list and search them, measure routes with your own scale, write sea and region names onto the map, open a place\'s own map from its pin, and show players a clean view with secret pins hidden.',
+    'Open Tools, then World Map, to create a world, set a map image, and place pins for documents and records directly on the map. Give pins icons, colours and private notes, list and search them, measure routes with your own scale, write sea and region names onto the map, open a place\'s own map from its pin, show players a clean view with secret pins hidden, and keep unexplored areas under fog of war until the party gets there.',
     '',
     'Publishing a wiki',
     'On the web app you can publish a clean, read only wiki of your project to share with players or your team.',

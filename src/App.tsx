@@ -18,6 +18,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type {
   Project,
   MapScale,
+  MapFog,
   MapTextLabel,
   MapPinPatch,
   Document as Doc,
@@ -166,6 +167,7 @@ const archiveActiveWorldMap = (p: Project): { worldMaps: WorldMapEntry[]; active
       labelPins: p.worldMapLabelPins ?? [],
       includeInWiki: v.worldMapIncludeInWiki ?? false,
       ...(v.worldMapScale ? { scale: v.worldMapScale } : {}),
+      ...(v.worldMapFog ? { fog: v.worldMapFog } : {}),
       ...((p.worldMapTexts?.length ?? 0) > 0 ? { texts: p.worldMapTexts } : {}),
     };
     const idx = maps.findIndex((m) => m.id === activeId);
@@ -7170,6 +7172,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     next.view.worldMapIncludeInWiki = false;
     next.view.activeWorldMapId = undefined;
     delete next.view.worldMapScale;
+    delete next.view.worldMapFog;
     next.worldMapDocPins = [];
     next.worldMapLabelPins = [];
     delete next.worldMapTexts;
@@ -7194,6 +7197,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       next.view.activeWorldMapId = id;
       if (entry.scale) next.view.worldMapScale = entry.scale;
       else delete next.view.worldMapScale;
+      if (entry.fog) next.view.worldMapFog = structuredClone(entry.fog);
+      else delete next.view.worldMapFog;
       next.worldMapDocPins = (entry.docPins ?? []).map((p) => ({ ...p }));
       next.worldMapLabelPins = (entry.labelPins ?? []).map((p) => ({ ...p }));
       if (entry.texts?.length) next.worldMapTexts = entry.texts.map((l) => ({ ...l }));
@@ -7221,6 +7226,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       next.view.activeWorldMapId = existing.id;
       if (existing.scale) next.view.worldMapScale = existing.scale;
       else delete next.view.worldMapScale;
+      if (existing.fog) next.view.worldMapFog = structuredClone(existing.fog);
+      else delete next.view.worldMapFog;
       next.worldMapDocPins = (existing.docPins ?? []).map((p) => ({ ...p }));
       next.worldMapLabelPins = (existing.labelPins ?? []).map((p) => ({ ...p }));
       if (existing.texts?.length) next.worldMapTexts = existing.texts.map((l) => ({ ...l }));
@@ -7233,6 +7240,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       next.view.worldMapIncludeInWiki = false;
       next.view.activeWorldMapId = "wm_" + Date.now();
       delete next.view.worldMapScale;
+      delete next.view.worldMapFog;
       next.worldMapDocPins = [];
       next.worldMapLabelPins = [];
       delete next.worldMapTexts;
@@ -7348,6 +7356,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const view = { ...(prev.view ?? {}) };
       if (scale && scale.distance > 0) view.worldMapScale = { distance: scale.distance, unit: scale.unit };
       else delete view.worldMapScale;
+      return { ...prev, view };
+    });
+  };
+
+  // Fog of war on the open map (null removes it, including every revealed area).
+  const setWorldMapFog = (fog: MapFog | null) => {
+    setProject((prev) => {
+      if (!prev) return prev;
+      const view = { ...(prev.view ?? {}) };
+      if (fog) view.worldMapFog = { on: !!fog.on, reveals: (fog.reveals ?? []).filter((r) => r.points?.length >= 3) };
+      else delete view.worldMapFog;
       return { ...prev, view };
     });
   };
@@ -7631,6 +7650,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         savedMaps: wmList.map((m) => ({ id: m.id, name: m.name, hasImage: !!m.imagePath, collectionId: m.collectionId, entityId: m.entityId })),
         activeMapId: wmActiveId,
         scale: project?.view?.worldMapScale ?? null,
+        fog: project?.view?.worldMapFog ?? null,
         texts: (project?.worldMapTexts ?? []) as MapTextLabel[],
         saveMessage,
       };
@@ -7661,6 +7681,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setLabelPinBorder: (pinId: Id, border: { x: number; y: number }[] | null) => setWorldMapLabelPinBorder(pinId, border),
       setPinStyle: (pinKind: "doc" | "label", pinId: Id, style: MapPinPatch) => setWorldMapPinStyle(pinKind, pinId, style),
       setScale: (scale: MapScale | null) => setWorldMapScale(scale),
+      setFog: (fog: MapFog | null) => setWorldMapFog(fog),
       addText: (label: MapTextLabel) => addWorldMapText(label),
       updateText: (label: MapTextLabel) => updateWorldMapText(label),
       removeText: (id: Id) => removeWorldMapText(id),
@@ -7704,6 +7725,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           case "setLabelPinBorder": h.setLabelPinBorder(m.pinId, m.border); break;
           case "setPinStyle": h.setPinStyle(m.pinKind, m.pinId, m.style); break;
           case "setScale": h.setScale(m.scale); break;
+          case "setFog": h.setFog(m.fog); break;
           case "addText": h.addText(m.label); break;
           case "updateText": h.updateText(m.label); break;
           case "removeText": h.removeText(m.id); break;
@@ -7735,6 +7757,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     project?.view?.worldMapIncludeInWiki,
     project?.view?.activeWorldMapId,
     project?.view?.worldMapScale,
+    project?.view?.worldMapFog,
     project?.worldMaps,
     project?.documents,
     project?.collections,
@@ -8913,6 +8936,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               onSetPinStyle={setWorldMapPinStyle}
               scale={project.view?.worldMapScale ?? null}
               onSetScale={setWorldMapScale}
+              fog={project.view?.worldMapFog ?? null}
+              onSetFog={setWorldMapFog}
               texts={(project.worldMapTexts ?? []) as MapTextLabel[]}
               onAddText={addWorldMapText}
               onUpdateText={updateWorldMapText}
@@ -13958,6 +13983,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               onSetPinStyle={setWorldMapPinStyle}
               scale={project.view?.worldMapScale ?? null}
               onSetScale={setWorldMapScale}
+              fog={project.view?.worldMapFog ?? null}
+              onSetFog={setWorldMapFog}
               texts={(project.worldMapTexts ?? []) as MapTextLabel[]}
               onAddText={addWorldMapText}
               onUpdateText={updateWorldMapText}

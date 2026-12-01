@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { Id, Document, Collection, WorldMapDocPin, WorldMapLabelPin, WorldNameCtx, MapScale, MapTextLabel, MapPinPatch } from "./types";
+import type { Id, Document, Collection, WorldMapDocPin, WorldMapLabelPin, WorldNameCtx, MapScale, MapTextLabel, MapPinPatch, MapFog, MapBorderPoint } from "./types";
 import { entityLabel } from "./entityLabel";
 import { useLang } from "./i18n";
 import { MAP_PIN_ICONS, pinGlyph, MAP_TEXT_SIZES, MAP_TEXT_COLORS, MAP_TEXT_DEFAULT_COLOR, MAP_TEXT_FONT, mapTextFontPx, mapTextHalo, isLightColor as isLightText } from "./mapLabels";
@@ -22,6 +22,16 @@ const niceFloor = (n: number) => {
   const m = n / p;
   return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p;
 };
+// Ray-casting point-in-polygon test (percentage points of the map).
+const pointInPolygon = (x: number, y: number, poly: MapBorderPoint[]) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y || 1e-9) + a.x) inside = !inside;
+  }
+  return inside;
+};
+
 const fmtNum = (n: number) => (n >= 100 ? Math.round(n).toLocaleString() : n >= 10 ? n.toFixed(1) : n.toFixed(2));
 
 interface WorldMapProps {
@@ -61,6 +71,9 @@ interface WorldMapProps {
   onAddText?: (label: MapTextLabel) => void;
   onUpdateText?: (label: MapTextLabel) => void; // replaces the label with the same id
   onRemoveText?: (id: Id) => void;
+  // Fog of war for the open map (dark outside revealed areas in player view). No Fog button without onSetFog.
+  fog?: MapFog | null;
+  onSetFog?: (fog: MapFog | null) => void;
   showWikiOption?: boolean; // hide the "Include in wiki" toggle on desktop
   embedded?: boolean; // when true, fill the parent container instead of a full-screen overlay
 
@@ -124,6 +137,8 @@ const WorldMap: React.FC<WorldMapProps> = ({
   onAddText,
   onUpdateText,
   onRemoveText,
+  fog = null,
+  onSetFog,
   showWikiOption = true,
   embedded = false,
   savedMaps,
@@ -225,7 +240,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
   // Pan when dragging empty map area (not on a pin, not while placing a pin).
   const startPan = (e: React.MouseEvent) => {
-    if (addMode !== "none" || drawing) return;
+    if (addMode !== "none" || (drawing && drawing.kind !== "fog")) return;
     if (e.button !== 0) return;
     panningRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
     panMovedRef.current = false;
@@ -249,7 +264,8 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
   // ── Pin region drawing (polygonal lasso) ────────────────────────────────────
   const [pinCtxMenu, setPinCtxMenu] = useState<{ kind: "doc" | "label"; pinId: string; x: number; y: number } | null>(null);
-  const [drawing, setDrawing] = useState<{ kind: "doc" | "label"; pinId: string } | null>(null);
+  // kind "fog" = drawing an area to reveal through the fog of war (pinId unused).
+  const [drawing, setDrawing] = useState<{ kind: "doc" | "label" | "fog"; pinId: string } | null>(null);
   const [drawPoints, setDrawPoints] = useState<{ x: number; y: number }[]>([]);
   const [cursorPt, setCursorPt] = useState<{ x: number; y: number } | null>(null);
   const [highlightPinId, setHighlightPinId] = useState<string | null>(null);
@@ -296,6 +312,46 @@ const WorldMap: React.FC<WorldMapProps> = ({
   // Player view: a clean presenting mode for GMs (no editing tools, no notes, secret
   // pins and text hidden). Session-only, so the map always reopens in the editor.
   const [playerView, setPlayerView] = useState(false);
+
+  // ── Fog of war ──────────────────────────────────────────────────────────────
+  // fogMode = the editor's Fog tool: every lasso drawn reveals an area, until Done / Esc.
+  const [fogMode, setFogMode] = useState(false);
+  const [fogCtx, setFogCtx] = useState<{ id: string; x: number; y: number } | null>(null);
+  const fogMaskId = useRef("wmfog_" + Math.random().toString(36).slice(2, 9)).current;
+  const fogReveals = fog?.reveals ?? [];
+  const fogOn = !!fog?.on;
+  const isRevealed = (x: number, y: number) => fogReveals.some((r) => r.points.length >= 3 && pointInPolygon(x, y, r.points));
+  // True when something at this point must stay hidden from players.
+  const hiddenByFog = (x: number, y: number) => playerView && fogOn && !isRevealed(x, y);
+  const exitFogMode = () => {
+    setFogMode(false);
+    setFogCtx(null);
+    setDrawing((d) => (d?.kind === "fog" ? null : d));
+    setDrawPoints([]);
+    setCursorPt(null);
+  };
+  const startFogDrawing = () => {
+    setPopupPinId(null);
+    setDrawPoints([]);
+    setCursorPt(null);
+    setDrawing({ kind: "fog", pinId: "" });
+  };
+  const enterFogMode = () => {
+    if (!onSetFog) return;
+    stopMeasuring();
+    setAddMode("none");
+    armedRef.current = false;
+    setTextEditor(null);
+    setPinCtxMenu(null);
+    if (!fogOn) { onSetFog({ on: true, reveals: fogReveals }); onSave(); }
+    setFogMode(true);
+    startFogDrawing();
+  };
+  const setFogReveals = (reveals: MapFog["reveals"]) => {
+    if (!onSetFog) return;
+    onSetFog({ on: fogOn, reveals });
+    onSave();
+  };
 
   const [measuring, setMeasuring] = useState(false);
   const [measurePts, setMeasurePts] = useState<{ x: number; y: number }[]>([]);
@@ -421,6 +477,18 @@ const WorldMap: React.FC<WorldMapProps> = ({
   const completeBorder = () => {
     if (!drawing) return;
     const pts = drawPoints;
+    if (drawing.kind === "fog") {
+      if (pts.length >= 3 && onSetFog) {
+        const r2 = (n: number) => Math.round(n * 100) / 100;
+        onSetFog({ on: true, reveals: [...fogReveals, { id: `fogr_${Date.now()}` as Id, points: pts.map((p) => ({ x: r2(p.x), y: r2(p.y) })) }] });
+        onSave();
+      }
+      setDrawPoints([]);
+      setCursorPt(null);
+      // The editor's Fog tool keeps drawing (reveal area after area); player view is one at a time.
+      if (!(fogMode && !playerView)) setDrawing(null);
+      return;
+    }
     if (pts.length >= 3) {
       if (drawing.kind === "doc") onSetDocPinBorder(drawing.pinId as Id, pts);
       else onSetLabelPinBorder(drawing.pinId as Id, pts);
@@ -432,6 +500,12 @@ const WorldMap: React.FC<WorldMapProps> = ({
   };
 
   const cancelDrawing = () => {
+    // Fog tool: Esc first drops the half-drawn area, then leaves the tool.
+    if (drawing?.kind === "fog" && fogMode && !playerView) {
+      if (drawPoints.length > 0) { setDrawPoints([]); setCursorPt(null); }
+      else exitFogMode();
+      return;
+    }
     setDrawing(null);
     setDrawPoints([]);
     setCursorPt(null);
@@ -660,6 +734,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
     // Drawing a border: each click adds a vertex; clicking near the first point
     // (a "full circle") closes the shape.
     if (drawing) {
+      if (drawing.kind === "fog" && panMovedRef.current) { panMovedRef.current = false; return; }
       const pt = pctFromEvent(e.clientX, e.clientY);
       if (!pt) return;
       if (drawPoints.length >= 3) {
@@ -707,6 +782,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
   const toggleMeasure = () => {
     if (measuring) { stopMeasuring(); return; }
+    if (fogMode) exitFogMode();
     setAddMode("none");
     armedRef.current = false;
     setPopupPinId(null);
@@ -716,6 +792,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
   const toggleTextMode = () => {
     const next: AddMode = addMode === "addText" ? "none" : "addText";
     stopMeasuring();
+    if (fogMode) exitFogMode();
     setPopupPinId(null);
     setTextEditor(null);
     setAddMode(next);
@@ -737,6 +814,8 @@ const WorldMap: React.FC<WorldMapProps> = ({
     setDrawing(null);
     setDrawPoints([]);
     setCursorPt(null);
+    setFogMode(false);
+    setFogCtx(null);
     setPlayerView(true);
   };
 
@@ -1500,6 +1579,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
             onClick={() => {
               const next = addMode === "addDoc" ? "none" : "addDoc";
               stopMeasuring();
+              if (fogMode) exitFogMode();
               setAddMode(next);
               armedRef.current = next !== "none";
             }}
@@ -1534,6 +1614,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
             onClick={() => {
               const next = addMode === "addLabel" ? "none" : "addLabel";
               stopMeasuring();
+              if (fogMode) exitFogMode();
               setAddMode(next);
               armedRef.current = next !== "none";
             }}
@@ -1611,6 +1692,22 @@ const WorldMap: React.FC<WorldMapProps> = ({
               </span>
             )}
           </div>
+        )}
+
+        {onSetFog && (
+          <button
+            type="button"
+            onClick={() => (fogMode ? exitFogMode() : enterFogMode())}
+            style={fogMode ? btnActive : btnBase}
+            title={t("wmap.fogTitle", "Fog of war: keep unexplored parts of the map dark in Player view, and reveal them as the party explores")}
+          >
+            ☁ {t("wmap.fog", "Fog")}
+            {fogOn && !fogMode && (
+              <span style={{ marginInlineStart: 6, fontSize: 9.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--accent-text)", border: "1px solid var(--accent)", borderRadius: 4, padding: "0 4px" }}>
+                {t("wmap.fogOnTag", "on")}
+              </span>
+            )}
+          </button>
         )}
 
         <button
@@ -1780,6 +1877,16 @@ const WorldMap: React.FC<WorldMapProps> = ({
         onClick={() => { setPopupPinId(null); }}
         onMouseDown={startPan}
         onMouseMove={(e) => { if (drawing) { const p = pctFromEvent(e.clientX, e.clientY); if (p) setCursorPt(p); } }}
+        onContextMenu={(e) => {
+          // Fog tool: right-click a revealed area to cover it again.
+          if (!fogMode || playerView || drawPoints.length > 0) return;
+          const pt = pctFromEvent(e.clientX, e.clientY);
+          if (!pt) return;
+          const hit = [...fogReveals].reverse().find((r) => r.points.length >= 3 && pointInPolygon(pt.x, pt.y, r.points));
+          if (!hit) return;
+          e.preventDefault();
+          setFogCtx({ id: hit.id, x: e.clientX, y: e.clientY });
+        }}
         onWheel={onCanvasWheel}
       >
         {/* Zoom controls */}
@@ -1806,6 +1913,17 @@ const WorldMap: React.FC<WorldMapProps> = ({
                 ◂ {savedMaps.find((m) => m.id === mapStack[mapStack.length - 1])?.name || t("wmap.backTo", "Back to")}
               </button>
             )}
+            {fogOn && onSetFog && (drawing?.kind === "fog" ? (
+              <>
+                <span style={{ fontSize: 11, color: "var(--text-dim)" }}>{t("wmap.fogRevealHint", "Click around the area, then press Enter")}</span>
+                <button type="button" onClick={completeBorder} disabled={drawPoints.length < 3} style={{ ...btnActive, borderRadius: 999, fontSize: 11, opacity: drawPoints.length < 3 ? 0.5 : 1 }}>{t("common.finish")}</button>
+                <button type="button" onClick={cancelDrawing} style={{ ...btnBase, borderRadius: 999, fontSize: 11 }}>{t("common.cancel")}</button>
+              </>
+            ) : (
+              <button type="button" onClick={startFogDrawing} style={{ ...btnBase, borderRadius: 999, fontSize: 11 }} title={t("wmap.fogTitle", "Fog of war")}>
+                ☁ {t("wmap.fogReveal", "Reveal area")}
+              </button>
+            ))}
             {typeof document !== "undefined" && document.fullscreenEnabled && (
               <button
                 type="button"
@@ -2218,6 +2336,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
               if (!pin.border || pin.border.length < 3) return null;
               if (!layers.regions || (kind === "doc" ? !layers.docs : !layers.records)) return null;
               if (playerView && pin.secret) return null;
+              if (hiddenByFog(pin.x, pin.y)) return null;
               const c = pinColor(kind, pin);
               const active = highlightPinId === pin.id;
               const pts = pin.border.map((p) => { const s = toScreen(p.x, p.y); return `${s.left},${s.top}`; }).join(" ");
@@ -2281,20 +2400,56 @@ const WorldMap: React.FC<WorldMapProps> = ({
               );
             })()}
 
-            {/* In-progress drawing: dashed rubber-band + a circle dot at each clicked point */}
-            {drawing && drawPoints.length > 0 && (
-              <>
-                <polyline
-                  points={[...drawPoints, ...(cursorPt ? [cursorPt] : [])].map((p) => { const s = toScreen(p.x, p.y); return `${s.left},${s.top}`; }).join(" ")}
-                  fill="none"
-                  stroke="var(--accent, #4f8cff)"
-                  strokeWidth={2}
-                  strokeDasharray="6 4"
-                />
-                {drawPoints.map((p, i) => { const s = toScreen(p.x, p.y); return <circle key={i} cx={s.left} cy={s.top} r={4.5} fill="#fff" stroke="var(--accent, #4f8cff)" strokeWidth={2} />; })}
-              </>
-            )}
           </svg>
+
+          {/* Fog of war: dark everywhere outside the revealed areas. Solid in player view,
+              a light shade in the editor so the GM can still see and edit what's under it. */}
+          {fogOn && imgNatural.w > 0 && !imageBroken && (() => {
+            const tl = toScreen(0, 0);
+            const br = toScreen(100, 100);
+            const w = br.left - tl.left;
+            const h = br.top - tl.top;
+            const soft = Math.max(1.5, imgNatural.w * zoom * 0.006);
+            const polyPts = (pts: MapBorderPoint[]) => pts.map((p) => { const q = toScreen(p.x, p.y); return `${q.left},${q.top}`; }).join(" ");
+            return (
+              <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", overflow: "visible" }}>
+                <defs>
+                  <filter id={`${fogMaskId}_soft`} x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation={soft} />
+                  </filter>
+                  <mask id={fogMaskId} maskUnits="userSpaceOnUse" x={tl.left - 2} y={tl.top - 2} width={w + 4} height={h + 4}>
+                    <rect x={tl.left} y={tl.top} width={w} height={h} fill="#fff" />
+                    <g filter={`url(#${fogMaskId}_soft)`}>
+                      {fogReveals.map((r) => r.points.length >= 3 && <polygon key={r.id} points={polyPts(r.points)} fill="#000" />)}
+                    </g>
+                  </mask>
+                </defs>
+                <rect
+                  x={tl.left} y={tl.top} width={w} height={h}
+                  fill={playerView ? "#08090d" : "#0b0e16"}
+                  fillOpacity={playerView ? 1 : fogMode ? 0.62 : 0.42}
+                  mask={`url(#${fogMaskId})`}
+                />
+                {fogMode && !playerView && fogReveals.map((r) => r.points.length >= 3 && (
+                  <polygon key={`o-${r.id}`} points={polyPts(r.points)} fill="none" stroke="#fff" strokeOpacity={0.75} strokeWidth={1.5} strokeDasharray="5 4" />
+                ))}
+              </svg>
+            );
+          })()}
+
+          {/* In-progress drawing (pin region or fog reveal): dashed rubber-band + a dot per point */}
+          {drawing && drawPoints.length > 0 && (
+            <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", overflow: "visible" }}>
+              <polyline
+                points={[...drawPoints, ...(cursorPt ? [cursorPt] : [])].map((p) => { const s = toScreen(p.x, p.y); return `${s.left},${s.top}`; }).join(" ")}
+                fill="none"
+                stroke={drawing.kind === "fog" ? "#fff" : "var(--accent, #4f8cff)"}
+                strokeWidth={2}
+                strokeDasharray="6 4"
+              />
+              {drawPoints.map((p, i) => { const s = toScreen(p.x, p.y); return <circle key={i} cx={s.left} cy={s.top} r={4.5} fill="#fff" stroke={drawing.kind === "fog" ? "#000" : "var(--accent, #4f8cff)"} strokeWidth={2} />; })}
+            </svg>
+          )}
 
           {/* Text labels: painted on the map, so they scale with zoom (pins sit above them) */}
           {layers.texts && imgNatural.w > 0 && (() => {
@@ -2303,6 +2458,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
             const interactive = !drawing && !measuring && addMode === "none" && !playerView;
             return list.map((lbl) => {
               if (playerView && lbl.secret) return null;
+              if (hiddenByFog(lbl.x, lbl.y)) return null;
               const s = toScreen(lbl.x, lbl.y);
               const fs = mapTextFontPx(lbl.size, imgNatural.w) * zoom;
               const editing = textEditor?.id === lbl.id;
@@ -2360,6 +2516,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
           {/* Doc pins */}
           {layers.docs && docPins.map((pin) => {
             if (playerView && pin.secret) return null;
+            if (hiddenByFog(pin.x, pin.y)) return null;
             const doc = documents.find((d) => d.id === pin.docId);
             const glyph = pinGlyph(pin.icon);
             return (
@@ -2439,6 +2596,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
           {/* Label pins */}
           {layers.records && labelPins.map((pin) => {
             if (playerView && pin.secret) return null;
+            if (hiddenByFog(pin.x, pin.y)) return null;
             const col = collections.find((c) => c.id === pin.collectionId);
             const row = col?.rows.find((r) => r.id === pin.entityId);
             const label = row ? entityLabel(row) : pin.entityId;
@@ -2636,8 +2794,53 @@ const WorldMap: React.FC<WorldMapProps> = ({
         </div>
       </div>
 
+      {/* Fog tool bar (editor) */}
+      {fogMode && !playerView && onSetFog && (
+        <div onMouseDown={(e) => e.stopPropagation()} style={{ position: "fixed", bottom: 18, left: "50%", transform: "translateX(-50%)", zIndex: 120, background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "center", gap: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.4)", maxWidth: "min(760px, calc(100vw - 24px))" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text)" }}>☁ {t("wmap.fogOf", "Fog of war")}</span>
+          <span style={{ fontSize: 12, color: "var(--text-2)", flex: "1 1 260px", minWidth: 0 }}>{t("wmap.fogHint", "Click around an area to reveal it. Click the first point or press Enter to finish. Right-click a revealed area to cover it again.")}</span>
+          {drawPoints.length >= 3 && (
+            <button type="button" onClick={completeBorder} style={{ ...btnActive, fontSize: 12, padding: "4px 10px" }}>{t("common.finish")}</button>
+          )}
+          <button type="button" disabled={fogReveals.length === 0} onClick={() => setFogReveals(fogReveals.slice(0, -1))} style={{ ...btnBase, fontSize: 12, padding: "4px 10px", opacity: fogReveals.length === 0 ? 0.5 : 1 }}>
+            ↶ {t("wmap.fogUndo", "Undo last reveal")}
+          </button>
+          <button
+            type="button"
+            disabled={fogReveals.length === 0}
+            onClick={() => askConfirm(t("wmap.fogCoverAllConfirm", "Cover the whole map again? Every revealed area on this map is removed."), () => setFogReveals([]), { confirmLabel: t("wmap.fogCoverAll", "Cover everything"), danger: true })}
+            style={{ ...btnBase, fontSize: 12, padding: "4px 10px", opacity: fogReveals.length === 0 ? 0.5 : 1 }}
+          >
+            {t("wmap.fogCoverAll", "Cover everything")}
+          </button>
+          <button type="button" onClick={() => { onSetFog({ on: false, reveals: fogReveals }); onSave(); exitFogMode(); }} style={{ ...btnBase, fontSize: 12, padding: "4px 10px" }}>
+            {t("wmap.fogOff", "Turn fog off")}
+          </button>
+          <button type="button" onClick={exitFogMode} style={{ ...btnActive, fontSize: 12, padding: "4px 10px" }}>{t("wmap.fogDone", "Done")}</button>
+        </div>
+      )}
+
+      {/* Fog: right-click menu on a revealed area */}
+      {fogCtx && (() => {
+        const close = () => setFogCtx(null);
+        return (
+          <>
+            <div onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, zIndex: 130 }} />
+            <div style={{ position: "fixed", top: Math.min(fogCtx.y + 4, window.innerHeight - 60), left: Math.max(8, Math.min(fogCtx.x, window.innerWidth - 220)), zIndex: 131, minWidth: 170, background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 8, padding: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.45)", display: "flex", flexDirection: "column", gap: 2 }}>
+              <button
+                type="button"
+                style={{ textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" }}
+                onClick={() => { close(); setFogReveals(fogReveals.filter((r) => r.id !== fogCtx.id)); }}
+              >
+                ☁ {t("wmap.fogCoverThis", "Cover this area again")}
+              </button>
+            </div>
+          </>
+        );
+      })()}
+
       {/* Drawing hint */}
-      {drawing && (
+      {drawing && drawing.kind !== "fog" && (
         <div style={{ position: "fixed", top: 72, left: "50%", transform: "translateX(-50%)", zIndex: 120, background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", gap: 12, boxShadow: "0 8px 24px rgba(0,0,0,0.4)" }}>
           <span style={{ fontSize: 12, color: "var(--text-2)" }}>{t("wmap.drawHint")}</span>
           <button type="button" onClick={completeBorder} style={{ ...btnActive, fontSize: 12, padding: "4px 10px" }}>{t("common.finish")}</button>

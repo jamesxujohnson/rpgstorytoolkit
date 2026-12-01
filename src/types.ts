@@ -255,6 +255,15 @@ export interface MapScale {
   unit: string;
 }
 
+// Fog of war for a map's player view. When `on`, everything outside the revealed areas
+// is dark for players (the editor shows it as a light shade). Reveals are polygons in
+// percentage points of the map, like pin regions. Project data only, never in engine files.
+export interface MapFogReveal { id: Id; points: MapBorderPoint[] }
+export interface MapFog {
+  on: boolean;
+  reveals: MapFogReveal[];
+}
+
 // A saved world map = a record + its image + its own pins. The currently-open map's
 // live data lives in the legacy view.worldMap* + project.worldMap*Pins fields; this
 // array is the archive of all maps (incl. the active one) used for "Load map".
@@ -269,6 +278,7 @@ export interface WorldMapEntry {
   includeInWiki?: boolean;
   scale?: MapScale;
   texts?: MapTextLabel[];
+  fog?: MapFog;
 }
 
 export interface WikiSettings {
@@ -343,6 +353,7 @@ export interface ProjectViewSettings {
   worldMapIncludeInWiki?: boolean;
   activeWorldMapId?: Id; // which saved map (project.worldMaps) is currently open
   worldMapScale?: MapScale; // the open map's scale (archived into worldMaps[].scale)
+  worldMapFog?: MapFog; // the open map's fog of war (archived into worldMaps[].fog)
 }
 
 

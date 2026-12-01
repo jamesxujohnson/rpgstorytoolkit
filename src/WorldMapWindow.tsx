@@ -112,6 +112,11 @@ export const WorldMapWindow: React.FC = () => {
       onSetPinStyle={(pinKind, pinId, style) => emitWorldMapMutation({ kind: "setPinStyle", pinKind, pinId, style })}
       scale={state.scale ?? null}
       onSetScale={(scale) => emitWorldMapMutation({ kind: "setScale", scale })}
+      fog={state.fog ?? null}
+      onSetFog={(fog) => {
+        setState((prev) => prev ? { ...prev, fog } : prev);
+        emitWorldMapMutation({ kind: "setFog", fog });
+      }}
       texts={state.texts ?? []}
       onAddText={(label) => {
         setState((prev) => prev ? { ...prev, texts: [...(prev.texts ?? []), label] } : prev);
