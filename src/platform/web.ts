@@ -105,10 +105,18 @@ export const webPlatform: Platform = {
   async trashVaultPath(_path: string): Promise<void> {},
 
   async saveProject(rowId: string, project: Project): Promise<void> {
-    await supabase
+    // Supabase reports failures in `error` rather than throwing, and an update that
+    // matches no row (expired session, RLS, deleted project) succeeds with zero rows.
+    // Both must throw, or the app would show "Saved." and drop the unsaved changes.
+    const { data, error } = await supabase
       .from('projects')
       .update({ name: project.name, data: project, updated_at: new Date().toISOString() })
-      .eq('id', rowId);
+      .eq('id', rowId)
+      .select('id');
+    if (error) throw error;
+    if (!Array.isArray(data) || data.length === 0) {
+      throw new Error("The project wasn't saved. Check that you're still signed in.");
+    }
   },
 
   async saveProjectIfUnchanged(

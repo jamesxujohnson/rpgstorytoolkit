@@ -3271,7 +3271,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const switchToProject = async (rowId: string) => {
     setProjectSwitcherOpen(false);
     if (!userId || rowId === projectRowId) return;
-    if (isDirty) await saveProjectToSupabase();
+    if (isDirty && !(await saveBeforeLeaving())) return;
     setLoadingInit(true);
     try {
       const result = await platform.loadProject(userId, rowId);
@@ -3303,7 +3303,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if (ok) goPro();
       return;
     }
-    if (isDirty) await saveProjectToSupabase();
+    if (isDirty && !(await saveBeforeLeaving())) return;
     setLoadingInit(true);
     try {
       const result = await platform.createProject(userId!, createSeedProject("Untitled Story"));
@@ -4223,7 +4223,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const switchToVault = async (path: string) => {
     setProjectSwitcherOpen(false);
     if (path === projectRowId) return;
-    if (isDirty) await saveProjectToSupabase();
+    if (isDirty && !(await saveBeforeLeaving())) return;
     setLoadingInit(true);
     try {
       const ok = await openRecentVault(path);
@@ -4362,7 +4362,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         confirmText: t("dlg.saveCreate"),
         cancelText: t("dlg.createWithoutSaving"),
       });
-      if (ok) await saveProjectToSupabase();
+      if (ok && !(await saveBeforeLeaving())) return;
     }
     setVaultPickerBusy(true);
     try {
@@ -4391,7 +4391,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         confirmText: t("dlg.saveContinue"),
         cancelText: t("dlg.continueWithoutSaving"),
       });
-      if (ok) await saveProjectToSupabase();
+      if (ok && !(await saveBeforeLeaving())) return;
     }
     setVaultPickerBusy(true);
     try {
@@ -4424,7 +4424,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         confirmText: t("dlg.saveContinue"),
         cancelText: t("dlg.continueWithoutSaving"),
       });
-      if (ok) await saveProjectToSupabase();
+      if (ok && !(await saveBeforeLeaving())) return;
     }
     setNeedsVaultPicker(true);
   };
@@ -4589,7 +4589,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             confirmText: t("dlg.saveFirst"),
             cancelText: t("dlg.discard"),
           });
-          if (ok) await saveProjectToSupabase();
+          if (ok && !(await saveBeforeLeaving())) return;
         }
         const picked = await createVaultFolder();
         if (!picked) return; // cancelled folder pick
@@ -4820,10 +4820,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }, 750);
   };
 
-  const saveProjectToSupabase = async (projectOverride?: Project, rowIdOverride?: string) => {
+  // Returns true when the project was written (or there was nothing to write), false
+  // when the save failed. Callers about to replace the open project must stop on false.
+  const saveProjectToSupabase = async (projectOverride?: Project, rowIdOverride?: string): Promise<boolean> => {
     const p = projectOverride ?? projectRef.current;
     const rowId = rowIdOverride ?? projectRowId;
-    if (!p || !rowId) return;
+    if (!p || !rowId) return true;
 
     setSaving(true);
     setSaveMessage(null);
@@ -4851,11 +4853,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       // Desktop Pro: quietly push to the linked web project shortly after saving.
       if (isDesktop) scheduleAutoSync();
+      return true;
     } catch (e: any) {
       setSaveMessage(`${t("status.saveFailed")}: ${e?.message ?? t("status.unknownError")}`);
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  // Save before leaving the open project. If the save fails, tell the user and
+  // return false so the caller stays put instead of loading over unsaved work.
+  const saveBeforeLeaving = async (): Promise<boolean> => {
+    if (await saveProjectToSupabase()) return true;
+    await appModal.alert(t("dlg.saveFailedStayMsg"), { title: t("status.saveFailed") });
+    return false;
   };
 
   // Desktop updater (UpdateBanner): save before installing an update and relaunching.
@@ -4934,6 +4946,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if (dirtyRef.current) scheduleAutoSave();
     }
   }, [saving]);
+
+  // Web: ask before closing or reloading the tab while there are unsaved changes or a
+  // save is still in flight. Desktop is left alone (its window close works as before).
+  useEffect(() => {
+    if (isDesktop) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!dirtyRef.current && !savingRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   // Cmd/Ctrl+S manual save
   useEffect(() => {
