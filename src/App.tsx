@@ -857,6 +857,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [isUpgrading, setIsUpgrading] = useState(false);
+  // Pro plan picker (monthly / yearly), opened by goPro before checkout.
+  const [planPickerOpen, setPlanPickerOpen] = useState(false);
+  const [pickedPlan, setPickedPlan] = useState<"monthly" | "yearly">("yearly");
   const [isCancelling, setIsCancelling] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [cancelScheduledAt, setCancelScheduledAt] = useState<string | null>(null);
@@ -3367,13 +3370,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         /* private mode: fall through and report once per page load */
       }
       if (!already) {
-        // Price is the single $5/month Pro plan; promo codes can reduce what was
-        // actually charged, so treat this value as list price, not revenue.
+        // List price of the chosen plan ($5/month or $50/year); promo codes can
+        // reduce what was actually charged, so treat this as list price, not revenue.
+        const yearlyPlan = params.get("plan") === "yearly";
         track("purchase", {
           transaction_id: sessionId,
           currency: "USD",
-          value: 5,
-          items: [{ item_id: "pro_monthly", item_name: "RPG Story Toolkit Pro" }],
+          value: yearlyPlan ? 50 : 5,
+          items: [{ item_id: yearlyPlan ? "pro_yearly" : "pro_monthly", item_name: "RPG Story Toolkit Pro" }],
         });
         try {
           window.localStorage.setItem(key, "1");
@@ -3386,6 +3390,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
 
     params.delete("cs");
+    params.delete("plan");
     params.delete("pro");
     params.delete("checkout");
     const qs = params.toString();
@@ -5589,16 +5594,31 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     await platform.signOut();
   };
 
-  const goPro = async () => {
+  // Every upgrade entry point calls goPro(); it opens the plan picker, and the
+  // picker's Continue button starts the Stripe checkout for the chosen plan.
+  const goPro = () => {
+    if (!profile || isUpgrading) return;
+    setPickedPlan("yearly");
+    setPlanPickerOpen(true);
+    track("plan_picker_shown");
+  };
+
+  const startCheckout = async (plan: "monthly" | "yearly") => {
     if (!profile || isUpgrading) return;
 
     setIsUpgrading(true);
-    track("begin_checkout", { currency: "USD", value: 5, items: [{ item_id: "pro_monthly", item_name: "RPG Story Toolkit Pro" }] });
+    const yearly = plan === "yearly";
+    track("begin_checkout", {
+      currency: "USD",
+      value: yearly ? 50 : 5,
+      items: [{ item_id: yearly ? "pro_yearly" : "pro_monthly", item_name: "RPG Story Toolkit Pro" }],
+    });
     try {
-      const { data, error } = await supabase.functions.invoke("create-checkout");
+      const { data, error } = await supabase.functions.invoke("create-checkout", { body: { plan } });
       if (error || !data?.url) throw error ?? new Error("No checkout URL returned.");
       window.location.href = data.url;
     } catch {
+      setPlanPickerOpen(false);
       appModal.alert("Failed to start checkout.", { title: "Upgrade failed" });
       setIsUpgrading(false);
     }
@@ -10912,6 +10932,109 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             <div style={{ marginTop: 10 }}>
               {profileMsg && <div style={{ fontSize: 12, color: "var(--accent-text)" }}>{profileMsg}</div>}
               {profileErr && <div style={{ fontSize: 12, color: "var(--error-text)" }}>{profileErr}</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {planPickerOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "var(--overlay)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 130,
+            padding: 16,
+          }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !isUpgrading) setPlanPickerOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-label={t("plan.title")}
+            style={{
+              width: 460,
+              maxWidth: "100%",
+              backgroundColor: "var(--bg-panel)",
+              border: "1px solid var(--border-2)",
+              borderRadius: 12,
+              padding: 16,
+              boxShadow: "0 12px 30px var(--overlay-2)",
+            }}
+          >
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>{t("plan.title")}</div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {(["monthly", "yearly"] as const).map((plan) => {
+                const on = pickedPlan === plan;
+                return (
+                  <button
+                    key={plan}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setPickedPlan(plan)}
+                    onDoubleClick={() => startCheckout(plan)}
+                    style={{
+                      flex: "1 1 180px",
+                      textAlign: "left",
+                      borderRadius: 10,
+                      border: on ? "2px solid var(--accent)" : "1px solid var(--border-3)",
+                      backgroundColor: on ? "var(--accent-bg)" : "transparent",
+                      color: "var(--text)",
+                      cursor: "pointer",
+                      padding: on ? "11px 13px" : "12px 14px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 4,
+                    }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 700 }}>{t(plan === "yearly" ? "plan.yearly" : "plan.monthly")}</span>
+                    <span style={{ fontSize: 18, fontWeight: 800 }}>{t(plan === "yearly" ? "plan.yearlyPrice" : "plan.monthlyPrice")}</span>
+                    {plan === "yearly" && (
+                      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--accent)" }}>{t("plan.yearlyNote")}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.75, margin: "12px 0" }}>{t("plan.promoHint")}</div>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                onClick={() => setPlanPickerOpen(false)}
+                disabled={isUpgrading}
+                style={{
+                  borderRadius: 8,
+                  border: "1px solid var(--border-3)",
+                  backgroundColor: "transparent",
+                  color: "var(--text-2)",
+                  cursor: isUpgrading ? "default" : "pointer",
+                  padding: "8px 12px",
+                  fontSize: 13,
+                }}
+              >
+                {t("plan.notNow")}
+              </button>
+              <button
+                type="button"
+                onClick={() => startCheckout(pickedPlan)}
+                disabled={isUpgrading}
+                style={{
+                  borderRadius: 8,
+                  border: "1px solid var(--accent)",
+                  backgroundColor: "var(--accent-bg)",
+                  color: "var(--text)",
+                  cursor: isUpgrading ? "default" : "pointer",
+                  padding: "8px 12px",
+                  fontSize: 13,
+                  fontWeight: 700,
+                }}
+              >
+                {isUpgrading ? t("profile.openingCheckout") : t("plan.continue")}
+              </button>
             </div>
           </div>
         </div>
