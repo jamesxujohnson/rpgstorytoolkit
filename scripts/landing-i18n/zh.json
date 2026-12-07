@@ -271,5 +271,6 @@
  "t3b76c94": "把字段组合映射到结果",
  "t8028b10": "导出可直接用于游戏的 JSON",
  "te47b061": "旅途",
- "t45cf0d5": "一位前往 <span class=\"wlk\">Emberfall</span> 的旅人，身上带着<span class=\"wlk\">余烬之刃</span>。"
+ "t45cf0d5": "一位前往 <span class=\"wlk\">Emberfall</span> 的旅人，身上带着<span class=\"wlk\">余烬之刃</span>。",
+ "a11y.skip": "跳到正文"
 }

@@ -271,5 +271,6 @@
  "t3b76c94": "フィールドの組み合わせを結果に対応づける",
  "t8028b10": "ゲームで使えるJSONを書き出す",
  "te47b061": "旅路",
- "t45cf0d5": "<span class=\"wlk\">Emberfall</span>を目指す旅人。<span class=\"wlk\">残り火の剣</span>を携えている。"
+ "t45cf0d5": "<span class=\"wlk\">Emberfall</span>を目指す旅人。<span class=\"wlk\">残り火の剣</span>を携えている。",
+ "a11y.skip": "本文へスキップ"
 }
