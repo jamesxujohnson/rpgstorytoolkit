@@ -203,7 +203,7 @@ const MONTHLY_COSTS: { key: string; pct: number; color: string; noted?: boolean 
 ];
 // One-off, pay-what-you-want tip (Stripe Payment Link, from $1). Shown in the quiet
 // "Support development" dialog in the profile menu, after Pro. Never a popup or nag.
-const TIP_URL = "https://buy.stripe.com/aFaaEW5WBadN5Dz0jC2Ji00";
+const TIP_URL = "https://buy.stripe.com/bJe14m2KpdpZ8PLfew2Ji01";
 const MONTHLY_EARNINGS_PCT = 6; // how far Pro revenue currently gets us toward break-even
 
 // A small "are we breaking even yet?" bar. The full width is the monthly goal
