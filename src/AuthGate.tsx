@@ -879,9 +879,32 @@ export const AuthGate: React.FC = () => {
     const [coverUrlByPath, setCoverUrlByPath] = useState<Record<string, string>>({});
     const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
     const closeTimerRef = useRef<number | null>(null);
+    // Phones: one column, with the page list in a slide-in drawer.
+    const [isNarrow, setIsNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches);
+    const [navOpen, setNavOpen] = useState(false);
 
     useEffect(() => {
-      const onPop = () => setRoute(parseRoute());
+      const mq = window.matchMedia("(max-width: 760px)");
+      const onChange = () => { setIsNarrow(mq.matches); if (!mq.matches) setNavOpen(false); };
+      mq.addEventListener("change", onChange);
+      // The editor app has no viewport tag (it's desktop-only); the public
+      // wiki gets one so phones render it at their own width.
+      let meta = document.querySelector('meta[name="viewport"]') as HTMLMetaElement | null;
+      const added = !meta;
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.name = "viewport";
+        document.head.appendChild(meta);
+      }
+      meta.content = "width=device-width, initial-scale=1";
+      return () => {
+        mq.removeEventListener("change", onChange);
+        if (added) meta?.remove();
+      };
+    }, []);
+
+    useEffect(() => {
+      const onPop = () => { setRoute(parseRoute()); setNavOpen(false); };
       window.addEventListener("popstate", onPop);
       return () => window.removeEventListener("popstate", onPop);
     }, []);
@@ -997,6 +1020,7 @@ export const AuthGate: React.FC = () => {
     const goto = (path: string) => {
       window.history.pushState({}, "", path);
       setRoute(parseRoute());
+      setNavOpen(false);
     };
 
     if (wikiLoading) {
@@ -1318,8 +1342,8 @@ export const AuthGate: React.FC = () => {
 
     const tooltipBox = (() => {
       if (!hoverRect) return null;
-      const width = 360;
       const pad = 12;
+      const width = Math.min(360, window.innerWidth - pad * 2);
       const left = Math.min(window.innerWidth - width - pad, Math.max(pad, hoverRect.left));
       const top = Math.min(window.innerHeight - pad, hoverRect.bottom + 10);
       return { left, top, width };
@@ -1429,18 +1453,48 @@ export const AuthGate: React.FC = () => {
             gap: 12,
           }}
         >
-          <div style={{ fontWeight: 800, fontSize: 15 }}>{String(snapshot.name ?? route.slug)}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            {isNarrow && (
+              <button
+                type="button"
+                aria-label={navOpen ? "Close pages menu" : "Open pages menu"}
+                aria-expanded={navOpen}
+                aria-controls="wiki-nav"
+                onClick={() => setNavOpen((o) => !o)}
+                style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text)", width: 40, height: 40, cursor: "pointer", fontSize: 18, lineHeight: 1, flexShrink: 0 }}
+              >
+                {navOpen ? "\u2715" : "\u2630"}
+              </button>
+            )}
+            <div style={{ fontWeight: 800, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{String(snapshot.name ?? route.slug)}</div>
+          </div>
           <button
             type="button"
             onClick={() => goto(`/${route.slug}`)}
-            style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-2)", padding: "6px 12px", cursor: "pointer", fontSize: 13 }}
+            style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-2)", padding: "6px 12px", minHeight: isNarrow ? 40 : undefined, cursor: "pointer", fontSize: 13, flexShrink: 0 }}
           >
             Home
           </button>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "264px 1fr", height: "calc(100vh - 49px)" }}>
-          <div style={{ borderRight: "1px solid var(--border-2)", background: "var(--bg-panel)", padding: 10, overflowY: "auto" }}>
+        {isNarrow && navOpen && (
+          <div
+            aria-hidden="true"
+            onClick={() => setNavOpen(false)}
+            style={{ position: "fixed", inset: 0, top: 61, background: "rgba(0,0,0,0.45)", zIndex: 29 }}
+          />
+        )}
+        <div style={isNarrow ? { minHeight: "calc(100vh - 61px)" } : { display: "grid", gridTemplateColumns: "264px 1fr", height: "calc(100vh - 49px)" }}>
+          <nav
+            id="wiki-nav"
+            aria-label="Pages"
+            hidden={isNarrow && !navOpen}
+            style={
+              isNarrow
+                ? { position: "fixed", top: 61, left: 0, bottom: 0, width: "min(300px, 85vw)", zIndex: 30, borderRight: "1px solid var(--border-2)", background: "var(--bg-panel)", padding: 10, overflowY: "auto", boxShadow: "8px 0 30px rgba(0,0,0,0.35)" }
+                : { borderRight: "1px solid var(--border-2)", background: "var(--bg-panel)", padding: 10, overflowY: "auto" }
+            }
+          >
             {docs.length > 0 && (
               <>
                 <div style={sectionLabelStyle}>{t("nav.documents")}</div>
@@ -1482,9 +1536,9 @@ export const AuthGate: React.FC = () => {
                 </button>
               </>
             )}
-          </div>
+          </nav>
 
-          <div style={{ overflowY: "auto", padding: "22px 28px" }}>
+          <main id="main" style={{ overflowY: isNarrow ? undefined : "auto", padding: isNarrow ? "16px 16px 32px" : "22px 28px", minWidth: 0 }}>
             <div style={{ maxWidth: route.kind === "collection" ? 1100 : 820, margin: "0 auto" }}>
             {route.kind === "map" && snapshot.worldMap ? (
               <WorldMapWiki
@@ -1520,9 +1574,9 @@ export const AuthGate: React.FC = () => {
                 }
 
                 return (
-                  <div style={{ display: "flex", gap: 22, alignItems: "flex-start" }}>
-                    {/* Record list (sub-sidebar) */}
-                    <div style={{ width: 220, flexShrink: 0 }}>
+                  <div style={{ display: "flex", flexDirection: isNarrow ? "column" : "row", gap: isNarrow ? 16 : 22, alignItems: isNarrow ? "stretch" : "flex-start" }}>
+                    {/* Record list (sub-sidebar; a short scrolling list above the record on phones) */}
+                    <div style={isNarrow ? { maxHeight: "34vh", overflowY: "auto", borderBottom: "1px solid var(--border-2)", paddingBottom: 10 } : { width: 220, flexShrink: 0 }}>
                       <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 10 }}>{activeCol.name || activeCol.id}</div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                         {rows.length === 0 && (
@@ -1752,7 +1806,7 @@ export const AuthGate: React.FC = () => {
               </div>
             )}
             </div>
-          </div>
+          </main>
         </div>
       </div>
     );
