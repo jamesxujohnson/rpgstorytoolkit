@@ -1,0 +1,21 @@
+# Evenrift
+
+> Evenrift is an upcoming narrative-driven pixel-art sidescroller RPG for PC, made by solo indie developer James Xu-Johnson. Three siblings travel through the world of Evenra in an old Gimba Jet; Sil, the sister, has carried a strange amulet her whole life. No generative AI is used in the art, story or music: every sprite and animation is drawn by hand and the music is human-made. James uses AI only as a coding assistant.
+
+## Key facts
+
+- Status: in development. No release date yet, and no Steam page yet. The newsletter is the first place news is announced.
+- Platform: PC first; consoles and mobile maybe later.
+- Expected price: about $9 to $15 USD.
+- Engine and tools: built in Godot; story, lore, dialogue and game data are written in RPG Story Toolkit (https://rpgstorytoolkit.com/), a tool James built while making the game.
+- Developer: James Xu-Johnson, https://jamesxujohnson.com/ (first full game).
+- Contact: hello@evenrift.com
+
+## Follow
+
+- [Newsletter](https://evenrift.substack.com/): dev journals and lore
+- [Discord](https://discord.gg/hb7t4BkZm9)
+- [YouTube](https://www.youtube.com/channel/UCiTKd2lKdDePRSkCI5q7zmA)
+- [Instagram](https://www.instagram.com/evenrift)
+- [Reddit r/evenrift](https://reddit.com/r/evenrift)
+- [Bluesky](https://bsky.app/profile/jamesxujohnson.com) and [X](https://x.com/jamesxujohnson): James's own accounts

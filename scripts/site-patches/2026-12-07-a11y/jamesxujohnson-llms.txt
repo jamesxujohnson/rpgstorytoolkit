@@ -1,0 +1,18 @@
+# James Xu-Johnson
+
+> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-drawn narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He left a product manager job in tech to build Evenrift full-time.
+
+## Projects
+
+- [Evenrift](https://evenrift.com/): narrative pixel sidescroller RPG, in development, no AI art, story or music
+- [RPG Story Toolkit](https://rpgstorytoolkit.com/): worldbuilding toolkit for game developers, game masters and writers; free desktop app for macOS and Windows that saves plain files a game engine can read; source at https://github.com/jamesxujohnson/rpgstorytoolkit
+
+## Elsewhere
+
+- GitHub: https://github.com/jamesxujohnson
+- X: https://x.com/jamesxujohnson
+- Bluesky: https://bsky.app/profile/jamesxujohnson.com
+- Threads: https://www.threads.com/@jamesxujohnson
+- LinkedIn: https://www.linkedin.com/in/jamesxujohnson
+- YouTube: https://www.youtube.com/channel/UCiTKd2lKdDePRSkCI5q7zmA
+- Newsletter: https://evenrift.substack.com/

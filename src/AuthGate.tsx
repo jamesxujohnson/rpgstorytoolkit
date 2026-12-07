@@ -61,8 +61,6 @@ function upsertFavicon(href: string) {
 function applyNoIndex(title?: string) {
   if (title) document.title = title;
   upsertMetaByName("robots", "noindex,nofollow");
-  // keep description minimal; optional
-  upsertMetaByName("description", "");
 }
 
 function applySeoFromSettings(settings: WikiSeoSettings | null | undefined, fallbackTitle: string) {
