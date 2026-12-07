@@ -24,6 +24,7 @@ import {
   vaultAssetExists,
   listVaultAssetFiles,
   reconcileVaultAssets,
+  writeEngineFilesLive,
   type RecentVault,
   type VaultBackup,
 } from './desktop';
@@ -56,6 +57,7 @@ export {
   vaultAssetExists,
   listVaultAssetFiles,
   reconcileVaultAssets,
+  writeEngineFilesLive,
 };
 export type { RecentVault, VaultBackup };
 export type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';

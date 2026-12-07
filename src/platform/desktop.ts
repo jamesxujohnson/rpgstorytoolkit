@@ -678,16 +678,70 @@ async function syncRenames(vault: string, prev: Project, next: Project): Promise
   }
 }
 
+// Engine-file content that changes as you type: one entry per condition, table and
+// document, keyed by its path inside the vault. Shared by the full save
+// (writeGameFiles) and the fast live write (writeEngineFilesLive).
+function conditionFileEntries(project: Project): Array<[string[], string]> {
+  const used = new Set<string>();
+  return (project.datasets ?? []).map((ds) => {
+    let slug = toSlug(ds.name) || ds.id;
+    while (used.has(`${slug}.json`)) slug = `${slug}_2`;
+    used.add(`${slug}.json`);
+    return [["conditions", `${slug}.json`], JSON.stringify(buildDatasetFile(project, ds), null, 2)];
+  });
+}
+
+function liveEngineFileEntries(project: Project): Array<[string[], string]> {
+  const out = conditionFileEntries(project);
+  for (const collection of project.collections) {
+    const parts = colVaultSegments(collection.folderPath, collection.name);
+    out.push([["tables", `${parts.join('/')}.json`], JSON.stringify(buildCollectionExport(collection, project.collections), null, 2)]);
+  }
+  for (const doc of project.documents) {
+    const parts = docVaultSegments(doc.folderPath, doc.title);
+    out.push([["documents", `${parts.join('/')}.md`], buildDocumentMarkdown(project, doc)]);
+  }
+  return out;
+}
+
+// Last content written by the live path, per absolute file path, so it only touches
+// files whose content actually changed (a game engine watching the folder then
+// reloads just those).
+const liveWritten = new Map<string, string>();
+let liveVault: string | null = null;
+
+/**
+ * Fast path, run shortly after each edit (well before the debounced full save), so a
+ * game engine watching the vault sees a renamed record or an edited line almost at
+ * once. It only rewrites engine files that already exist and whose content changed:
+ * anything structural (a new or renamed table, document or condition) is left to the
+ * full save, which handles renames, new folders and pruning. Never touches
+ * .evenstory/project.json, so it can't affect what the app itself loads.
+ */
+export async function writeEngineFilesLive(vault: string, project: Project): Promise<number> {
+  if (liveVault !== vault) { liveWritten.clear(); liveVault = vault; }
+  let written = 0;
+  for (const [segs, content] of liveEngineFileEntries(project)) {
+    const path = joinPath(vault, ...segs);
+    if (liveWritten.get(path) === content) continue;
+    if (!(await fsExists(path))) continue;
+    try {
+      if ((await fsRead(path)) === content) { liveWritten.set(path, content); continue; }
+    } catch { /* unreadable: write it */ }
+    await fsWrite(path, content);
+    liveWritten.set(path, content);
+    written++;
+  }
+  return written;
+}
+
 async function writeGameFiles(vault: string, project: Project): Promise<void> {
   // Every condition (incl. Dialogue) is written to conditions/<slug>.json.
-  const datasets = project.datasets ?? [];
   await fsMkdir(joinPath(vault, "conditions"));
   const usedFiles = new Set<string>();
-  for (const ds of datasets) {
-    let slug = toSlug(ds.name) || ds.id;
-    while (usedFiles.has(`${slug}.json`)) slug = `${slug}_2`;
-    usedFiles.add(`${slug}.json`);
-    await fsWrite(joinPath(vault, "conditions", `${slug}.json`), JSON.stringify(buildDatasetFile(project, ds), null, 2));
+  for (const [segs, content] of conditionFileEntries(project)) {
+    usedFiles.add(segs[1]);
+    await fsWrite(joinPath(vault, ...segs), content);
   }
 
   // Prune stale condition files (from renamed/deleted conditions) so the folder mirrors state.

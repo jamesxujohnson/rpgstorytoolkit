@@ -66,6 +66,7 @@ import {
   vaultAssetExists,
   listVaultAssetFiles,
   reconcileVaultAssets,
+  writeEngineFilesLive,
   type RecentVault,
 } from "./platform";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
@@ -4946,6 +4947,26 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     if (dirty) scheduleAutoSave();
   }, [project, projectRowId]);
+
+  // Desktop: write the engine files (tables / conditions / documents) ~300ms after an
+  // edit, ahead of the full autosave, so a game reading the vault live (e.g. Godot
+  // reloading a table) sees a rename almost as you type. Only changed, already-existing
+  // files are touched; the full save still does renames, new files and project.json.
+  const liveEngineTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isDesktop || !project || !projectRowId || needsVaultPicker) return;
+    if (liveEngineTimerRef.current != null) window.clearTimeout(liveEngineTimerRef.current);
+    const vault = projectRowId;
+    liveEngineTimerRef.current = window.setTimeout(() => {
+      liveEngineTimerRef.current = null;
+      const latest = projectRef.current;
+      if (!latest) return;
+      writeEngineFilesLive(vault, latest).catch((e) => console.warn("live engine write failed:", e));
+    }, 300);
+    return () => {
+      if (liveEngineTimerRef.current != null) window.clearTimeout(liveEngineTimerRef.current);
+    };
+  }, [project, projectRowId, needsVaultPicker]);
 
   // If an autosave was requested while saving, run it right after save completes
   useEffect(() => {
