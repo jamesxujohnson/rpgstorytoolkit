@@ -17,7 +17,7 @@ if (sheetIdx.length !== 1) die(`expected 1 Google Fonts stylesheet line, found $
 const [sheetLine, si] = sheetIdx[0];
 if ((sheetLine.match(/<link/g) || []).length !== 1) die('stylesheet line holds more than one tag');
 const cssUrl = sheetLine.match(/href="([^"]+)"/)[1].replace(/&amp;/g, '&');
-const pre = lines.map((l, i) => [l, i]).filter(([l]) => /^\s*<link[^>]+rel="preconnect"[^>]+href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\s*$/.test(l)).map(([, i]) => i);
+const pre = lines.map((l, i) => [l, i]).filter(([l]) => /^\s*<link[^>]+rel="preconnect"[^>]+href="https:\/\/fonts\.(googleapis|gstatic)\.com\/?"[^>]*>\s*$/.test(l)).map(([, i]) => i);
 const others = lines.filter((l, i) => /fonts\.(googleapis|gstatic)\.com/.test(l) && i !== si && !pre.includes(i));
 if (others.length) die('other Google Fonts references found, handle by hand:\n' + others.join('\n'));
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
