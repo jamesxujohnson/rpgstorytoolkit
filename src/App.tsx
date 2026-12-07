@@ -201,6 +201,9 @@ const MONTHLY_COSTS: { key: string; pct: number; color: string; noted?: boolean 
   { key: "domain", pct: 3, color: "#b070ff" },
   { key: "work", pct: 20, color: "#e8a33d", noted: true },
 ];
+// One-off, pay-what-you-want tip (Stripe Payment Link, from $1). Shown in the quiet
+// "Support development" dialog in the profile menu, after Pro. Never a popup or nag.
+const TIP_URL = "https://buy.stripe.com/aFaaEW5WBadN5Dz0jC2Ji00";
 const MONTHLY_EARNINGS_PCT = 6; // how far Pro revenue currently gets us toward break-even
 
 // A small "are we breaking even yet?" bar. The full width is the monthly goal
@@ -859,6 +862,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [isUpgrading, setIsUpgrading] = useState(false);
   // Pro plan picker (monthly / yearly), opened by goPro before checkout.
   const [planPickerOpen, setPlanPickerOpen] = useState(false);
+  // "Support development" dialog (profile menu): Pro first, one-off tip second.
+  const [supportOpen, setSupportOpen] = useState(false);
   const [pickedPlan, setPickedPlan] = useState<"monthly" | "yearly">("yearly");
   const [isCancelling, setIsCancelling] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
@@ -9362,6 +9367,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     </button>
                   )}
 
+                  {!(isDesktop ? syncIsPro : profile?.is_pro) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setSupportOpen(true);
+                        track("support_opened");
+                      }}
+                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "left" }}
+                    >
+                      ♥ {t("support.menu")}
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => { platform.openExternal("https://forms.gle/P2NBsNxSXrJ8pMHG8"); }}
@@ -10932,6 +10951,62 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             <div style={{ marginTop: 10 }}>
               {profileMsg && <div style={{ fontSize: 12, color: "var(--accent-text)" }}>{profileMsg}</div>}
               {profileErr && <div style={{ fontSize: 12, color: "var(--error-text)" }}>{profileErr}</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {supportOpen && (
+        <div
+          style={{ position: "fixed", inset: 0, backgroundColor: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 130, padding: 16 }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSupportOpen(false); }}
+        >
+          <div
+            role="dialog"
+            aria-label={t("support.title")}
+            style={{ width: 460, maxWidth: "100%", backgroundColor: "var(--bg-panel)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 16, boxShadow: "0 12px 30px var(--overlay-2)" }}
+          >
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>{t("support.title")}</div>
+            <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5, marginBottom: 14 }}>{t("support.intro")}</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  track("support_choice", { choice: "pro" });
+                  setSupportOpen(false);
+                  if (isDesktop) {
+                    platform.openExternal("https://app.rpgstorytoolkit.com/?upgrade=1");
+                  } else if (requireAccount("get Pro")) {
+                    goPro();
+                  }
+                }}
+                style={{ textAlign: "left", borderRadius: 10, border: "2px solid var(--accent)", backgroundColor: "var(--accent-bg)", color: "var(--text)", cursor: "pointer", padding: "11px 13px", display: "flex", flexDirection: "column", gap: 4 }}
+              >
+                <span style={{ fontSize: 14, fontWeight: 700 }}>{t("support.proTitle")}</span>
+                <span style={{ fontSize: 12, color: "var(--text-2)" }}>{t("support.proBody")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  track("support_choice", { choice: "tip" });
+                  setSupportOpen(false);
+                  platform.openExternal(TIP_URL);
+                }}
+                style={{ textAlign: "left", borderRadius: 10, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text)", cursor: "pointer", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 4 }}
+              >
+                <span style={{ fontSize: 14, fontWeight: 700 }}>{t("support.tipTitle")} ↗</span>
+                <span style={{ fontSize: 12, color: "var(--text-2)" }}>{t("support.tipBody")}</span>
+              </button>
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.75, margin: "12px 0" }}>{t("support.free")}</div>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                onClick={() => setSupportOpen(false)}
+                style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 12px", fontSize: 13 }}
+              >
+                {t("common.close")}
+              </button>
             </div>
           </div>
         </div>

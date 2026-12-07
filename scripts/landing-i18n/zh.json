@@ -272,5 +272,7 @@
  "t8028b10": "导出可直接用于游戏的 JSON",
  "te47b061": "旅途",
  "t45cf0d5": "一位前往 <span class=\"wlk\">Emberfall</span> 的旅人，身上带着<span class=\"wlk\">余烬之刃</span>。",
- "a11y.skip": "跳到正文"
+ "a11y.skip": "跳到正文",
+ "tfd1f826": "喜欢免费的桌面版，并想帮助它继续发展？<a href=\"https://app.rpgstorytoolkit.com/?upgrade=1\">升级到 Pro</a> 就是对开发的直接支持。你也可以<a href=\"https://buy.stripe.com/aFaaEW5WBadN5Dz0jC2Ji00\" target=\"_blank\" rel=\"noopener\">一次性打赏</a>：金额随意，最低 $1。打赏不会解锁任何功能，只是一份心意。",
+ "t3bcc92c": "支持开发"
 }

@@ -272,5 +272,7 @@
  "t8028b10": "Exporte JSON pronto para o jogo",
  "te47b061": "A estrada",
  "t45cf0d5": "Uma viajante a caminho de <span class=\"wlk\">Emberfall</span>, levando a <span class=\"wlk\">Lâmina de Brasa</span>.",
- "a11y.skip": "Pular para o conteúdo"
+ "a11y.skip": "Pular para o conteúdo",
+ "tfd1f826": "Gosta do app gratuito para desktop e quer ajudar a mantê-lo? <a href=\"https://app.rpgstorytoolkit.com/?upgrade=1\">Assinar o Pro</a> apoia o desenvolvimento diretamente. Ou você pode <a href=\"https://buy.stripe.com/aFaaEW5WBadN5Dz0jC2Ji00\" target=\"_blank\" rel=\"noopener\">deixar uma gorjeta única</a>: pague o quanto quiser, a partir de $1. A gorjeta não libera nada, é só um agradecimento.",
+ "t3bcc92c": "Apoiar o desenvolvimento"
 }
