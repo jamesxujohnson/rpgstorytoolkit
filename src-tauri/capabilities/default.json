@@ -19,6 +19,8 @@
     "core:window:allow-center",
     "dialog:allow-open",
     "dialog:allow-save",
+    "updater:default",
+    "process:allow-restart",
     {
       "identifier": "fs:allow-exists",
       "allow": [{ "path": "$HOME/**" }]

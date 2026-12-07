@@ -4858,6 +4858,27 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
   };
 
+  // Desktop updater (UpdateBanner): save before installing an update and relaunching.
+  useEffect(() => {
+    if (!isDesktop) return;
+    const onFlush = async () => {
+      try {
+        if (autoSaveTimerRef.current != null) {
+          window.clearTimeout(autoSaveTimerRef.current);
+          autoSaveTimerRef.current = null;
+        }
+        pendingAutoSaveRef.current = false;
+        await saveProjectToSupabase();
+      } catch (err) {
+        console.warn("[updater] save before update failed", err);
+      } finally {
+        window.dispatchEvent(new Event("rpgst:flush-save-done"));
+      }
+    };
+    window.addEventListener("rpgst:flush-save", onFlush);
+    return () => window.removeEventListener("rpgst:flush-save", onFlush);
+  });
+
   const scheduleAutoSave = () => {
     if (!projectRowId) return;
 
@@ -9983,6 +10004,27 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       }}
                     >
                       {t("file.switchProject")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFileMenuOpen(false);
+                        window.dispatchEvent(new Event("rpgst:check-updates"));
+                      }}
+                      style={{
+                        width: "100%",
+                        borderRadius: 8,
+                        border: "1px solid var(--border-3)",
+                        backgroundColor: "transparent",
+                        color: "var(--text-2)",
+                        cursor: "pointer",
+                        padding: "8px 10px",
+                        fontSize: 13,
+                        textAlign: "left",
+                        marginTop: 6,
+                      }}
+                    >
+                      {t("update.check")}
                     </button>
                   </>
                 )}

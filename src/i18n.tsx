@@ -27,6 +27,7 @@ const LANG_KEY = "evenstory_lang";
 // Curated translation dictionary. Keys missing from a language fall back to English.
 type Dict = Record<string, string>;
 const en: Dict = {
+  "update.check": "Check for updates…", "update.available": "Update available:", "update.availableBody": "A new version of RPG Story Toolkit is ready.", "update.youHave": "you have", "update.later": "Later", "update.install": "Install and restart", "update.downloading": "Downloading update…", "update.restartNote": "Your work is saved first. The app restarts when it's done.", "update.upToDate": "You're on the latest version", "update.failed": "Couldn't install the update", "update.failedBody": "You can download the latest version from the website instead. Your projects are safe.", "update.close": "Close", "update.openDownload": "Open download page",
   "guest.saveChip": "Save your work", "guest.saveChipTitle": "Your work is only reachable from this browser. A free account keeps it safe and lets you open it anywhere.", "guest.saveChipDismiss": "Hide",
   "lang.label": "Language",
 
@@ -575,6 +576,7 @@ const en: Dict = {
 };
 
 const zh: Dict = {
+  "update.check": "检查更新…", "update.available": "有可用更新：", "update.availableBody": "RPG Story Toolkit 的新版本已准备好。", "update.youHave": "当前版本", "update.later": "稍后", "update.install": "安装并重启", "update.downloading": "正在下载更新…", "update.restartNote": "会先保存你的作品，完成后应用将重启。", "update.upToDate": "你使用的是最新版本", "update.failed": "无法安装更新", "update.failedBody": "你可以改为从网站下载最新版本。你的项目是安全的。", "update.close": "关闭", "update.openDownload": "打开下载页面",
   "guest.saveChip": "保存你的作品", "guest.saveChipTitle": "你的作品只能在此浏览器中访问。免费账户可以保护它，并让你在任何地方打开。", "guest.saveChipDismiss": "隐藏",
   "lang.label": "语言",
   "common.save": "保存", "common.cancel": "取消", "common.close": "关闭", "common.delete": "删除",
@@ -988,6 +990,7 @@ const zh: Dict = {
 };
 
 const es: Dict = {
+  "update.check": "Buscar actualizaciones…", "update.available": "Actualización disponible:", "update.availableBody": "Hay una nueva versión de RPG Story Toolkit lista.", "update.youHave": "tienes", "update.later": "Más tarde", "update.install": "Instalar y reiniciar", "update.downloading": "Descargando actualización…", "update.restartNote": "Primero se guarda tu trabajo. La app se reinicia al terminar.", "update.upToDate": "Tienes la última versión", "update.failed": "No se pudo instalar la actualización", "update.failedBody": "Puedes descargar la última versión desde la web. Tus proyectos están a salvo.", "update.close": "Cerrar", "update.openDownload": "Abrir página de descarga",
   "guest.saveChip": "Guarda tu trabajo", "guest.saveChipTitle": "Tu trabajo solo es accesible desde este navegador. Una cuenta gratuita lo protege y te permite abrirlo en cualquier lugar.", "guest.saveChipDismiss": "Ocultar",
   "lang.label": "Idioma",
   "common.save": "Guardar", "common.cancel": "Cancelar", "common.close": "Cerrar", "common.delete": "Eliminar",
@@ -1401,6 +1404,7 @@ const es: Dict = {
 };
 
 const de: Dict = {
+  "update.check": "Nach Updates suchen…", "update.available": "Update verfügbar:", "update.availableBody": "Eine neue Version von RPG Story Toolkit ist bereit.", "update.youHave": "du hast", "update.later": "Später", "update.install": "Installieren und neu starten", "update.downloading": "Update wird geladen…", "update.restartNote": "Deine Arbeit wird zuerst gespeichert. Danach startet die App neu.", "update.upToDate": "Du hast die neueste Version", "update.failed": "Update konnte nicht installiert werden", "update.failedBody": "Du kannst die neueste Version stattdessen von der Website laden. Deine Projekte sind sicher.", "update.close": "Schließen", "update.openDownload": "Downloadseite öffnen",
   "guest.saveChip": "Arbeit sichern", "guest.saveChipTitle": "Deine Arbeit ist nur in diesem Browser erreichbar. Ein kostenloses Konto sichert sie und du kannst sie überall öffnen.", "guest.saveChipDismiss": "Ausblenden",
   "lang.label": "Sprache",
   "common.save": "Speichern", "common.cancel": "Abbrechen", "common.close": "Schließen", "common.delete": "Löschen",
@@ -1814,6 +1818,7 @@ const de: Dict = {
 };
 
 const pt: Dict = {
+  "update.check": "Verificar atualizações…", "update.available": "Atualização disponível:", "update.availableBody": "Uma nova versão do RPG Story Toolkit está pronta.", "update.youHave": "você tem", "update.later": "Depois", "update.install": "Instalar e reiniciar", "update.downloading": "Baixando atualização…", "update.restartNote": "Seu trabalho é salvo primeiro. O app reinicia ao terminar.", "update.upToDate": "Você está na versão mais recente", "update.failed": "Não foi possível instalar a atualização", "update.failedBody": "Você pode baixar a versão mais recente no site. Seus projetos estão seguros.", "update.close": "Fechar", "update.openDownload": "Abrir página de download",
   "guest.saveChip": "Salve seu trabalho", "guest.saveChipTitle": "Seu trabalho só pode ser acessado neste navegador. Uma conta gratuita o mantém seguro e permite abri-lo em qualquer lugar.", "guest.saveChipDismiss": "Ocultar",
   "lang.label": "Idioma",
   "common.save": "Salvar", "common.cancel": "Cancelar", "common.close": "Fechar", "common.delete": "Excluir",
@@ -2227,6 +2232,7 @@ const pt: Dict = {
 };
 
 const hi: Dict = {
+  "update.check": "अपडेट जाँचें…", "update.available": "अपडेट उपलब्ध:", "update.availableBody": "RPG Story Toolkit का नया संस्करण तैयार है।", "update.youHave": "आपके पास", "update.later": "बाद में", "update.install": "इंस्टॉल करें और फिर से शुरू करें", "update.downloading": "अपडेट डाउनलोड हो रहा है…", "update.restartNote": "पहले आपका काम सहेजा जाता है। पूरा होने पर ऐप फिर से शुरू होगा।", "update.upToDate": "आप नवीनतम संस्करण पर हैं", "update.failed": "अपडेट इंस्टॉल नहीं हो सका", "update.failedBody": "आप वेबसाइट से नवीनतम संस्करण डाउनलोड कर सकते हैं। आपके प्रोजेक्ट सुरक्षित हैं।", "update.close": "बंद करें", "update.openDownload": "डाउनलोड पेज खोलें",
   "guest.saveChip": "अपना काम सहेजें", "guest.saveChipTitle": "आपका काम केवल इसी ब्राउज़र से खुलता है। मुफ़्त खाता इसे सुरक्षित रखता है और आप इसे कहीं भी खोल सकते हैं।", "guest.saveChipDismiss": "छिपाएँ",
   "lang.label": "भाषा",
   "common.save": "सहेजें", "common.cancel": "रद्द करें", "common.close": "बंद करें", "common.delete": "हटाएँ",
@@ -2640,6 +2646,7 @@ const hi: Dict = {
 };
 
 const ar: Dict = {
+  "update.check": "التحقق من التحديثات…", "update.available": "تحديث متاح:", "update.availableBody": "إصدار جديد من RPG Story Toolkit جاهز.", "update.youHave": "لديك", "update.later": "لاحقًا", "update.install": "التثبيت وإعادة التشغيل", "update.downloading": "جارٍ تنزيل التحديث…", "update.restartNote": "يُحفظ عملك أولًا، ثم يُعاد تشغيل التطبيق عند الانتهاء.", "update.upToDate": "لديك أحدث إصدار", "update.failed": "تعذر تثبيت التحديث", "update.failedBody": "يمكنك تنزيل أحدث إصدار من الموقع بدلًا من ذلك. مشاريعك بأمان.", "update.close": "إغلاق", "update.openDownload": "فتح صفحة التنزيل",
   "guest.saveChip": "احفظ عملك", "guest.saveChipTitle": "لا يمكن الوصول إلى عملك إلا من هذا المتصفح. الحساب المجاني يحفظه ويتيح لك فتحه من أي مكان.", "guest.saveChipDismiss": "إخفاء",
   "lang.label": "اللغة",
   "common.save": "حفظ", "common.cancel": "إلغاء", "common.close": "إغلاق", "common.delete": "حذف",
@@ -3053,6 +3060,7 @@ const ar: Dict = {
 };
 
 const ja: Dict = {
+  "update.check": "アップデートを確認…", "update.available": "アップデートがあります：", "update.availableBody": "RPG Story Toolkit の新しいバージョンの準備ができました。", "update.youHave": "現在", "update.later": "あとで", "update.install": "インストールして再起動", "update.downloading": "アップデートをダウンロード中…", "update.restartNote": "先に作業を保存します。完了するとアプリが再起動します。", "update.upToDate": "最新バージョンです", "update.failed": "アップデートをインストールできませんでした", "update.failedBody": "代わりにウェブサイトから最新版をダウンロードできます。プロジェクトは安全です。", "update.close": "閉じる", "update.openDownload": "ダウンロードページを開く",
   "guest.saveChip": "作品を保存", "guest.saveChipTitle": "作品はこのブラウザからしか開けません。無料アカウントがあれば安全に保管でき、どこからでも開けます。", "guest.saveChipDismiss": "非表示",
   "lang.label": "言語",
   "common.save": "保存", "common.cancel": "キャンセル", "common.close": "閉じる", "common.delete": "削除",
