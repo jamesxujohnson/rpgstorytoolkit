@@ -37,11 +37,48 @@ VOID = {'br', 'img', 'input', 'meta', 'link', 'hr', 'source', 'wbr', 'area', 'co
 INLINE = {'a', 'b', 'strong', 'em', 'i', 'span', 'br', 'code', 'small', 'sup', 'sub', 'kbd', 'u', 's', 'abbr', 'mark'}
 BLOCKISH = INLINE | {'p', 'h1', 'h2', 'h3', 'h4', 'div', 'li', 'button', 'label', 'td', 'th', 'dt', 'dd',
                      'summary', 'figcaption', 'blockquote'}
-# App mock-ups and code samples stay as they are (they picture the English app / real code).
+# File/folder trees and file-name bars stay English (they are real paths). The app mock-ups
+# are translated like the rest of the page; inside code samples (<pre class="aw-code">) only
+# comments and human-readable string values are, by tag_code() below.
 EXCL_TAGS = {'script', 'style', 'pre', 'code', 'svg', 'select', 'head', 'noscript', 'template'}
-EXCL_CLASS = {'appwin', 'er-bar', 'ef-tree', 'ef-tl', 'aw-code', 'nav-logo', 'divider', 'ornament',
+EXCL_CLASS = {'er-bar', 'ef-tree', 'ef-tl', 'aw-code', 'nav-logo', 'divider', 'ornament',
               'feature-icon', 'usecase-icon'}
 WORD = re.compile(r'[A-Za-z]{2,}')
+# Mock-up text that stays as it is: character/place names, record IDs, abbreviations.
+KEEP = {'Aria', 'Theron', 'Vesk', 'Emberfall', 'Gloomwood', 'ARIA', 'THERON', 'VESK', 'HP', 'ID',
+        'conditions', 'assets'}  # (vault folder names)
+# Single-word string values in code samples that are user data shown translated in the mock-ups.
+CODE_WORDS = {'Protagonist', 'Guardian', 'Stage', 'Interaction'}
+
+
+def keep_text(t):
+    """Names, file names, paths and addresses: never translated."""
+    return t in KEEP or (' ' not in t and bool(re.search(r'/|\.(json|md|png|gd|cs|cpp|com)$', t)))
+
+
+def tag_code(src):
+    """Wrap comments and readable string values inside code samples in data-i18n spans."""
+    def qualifies(x):
+        return (' ' in x and WORD.search(x) and not re.search(r'[/%{}$]', x)) or x in CODE_WORDS
+
+    def span(cls_attr, body):
+        if 'data-i18n' in body or '<' in body:
+            return None
+        m = re.fullmatch(r'(//+|#)( *)(.*)', body, re.S)
+        if m and WORD.search(m.group(3)):
+            return m.group(1) + m.group(2) + '<span data-i18n="%s">%s</span>' % (key_for(m.group(3)), m.group(3))
+        m = re.fullmatch(r'"(.*)"', body, re.S)
+        if m and re.search(r'\b(s|out)\b', cls_attr) and qualifies(m.group(1)):
+            return '"<span data-i18n="%s">%s</span>"' % (key_for(m.group(1)), m.group(1))
+        return None
+
+    def block(bm):
+        def one(sm):
+            r = span(sm.group(1), sm.group(2))
+            return sm.group(0) if r is None else '<span class="%s">%s</span>' % (sm.group(1), r)
+        return re.sub(r'<span class="([^"]*)">([^<]*)</span>', one, bm.group(0))
+
+    return re.sub(r'<pre class="aw-code"[^>]*>.*?</pre>', block, src, flags=re.S)
 
 
 class Node:
@@ -158,13 +195,19 @@ def cmd_tag():
             if excluded(k):
                 continue
             has_key = 'data-i18n' in k.attrs
-            if not inside_key and k.tag in BLOCKISH and WORD.search(alltext(k)) and inline_only(k) and not splittable(k):
+            # A row of icons + a label, e.g. "<span class=ic>📁</span>Story": key just the label.
+            icons_only = k.kids and not any(WORD.search(alltext(c)) for c in k.kids)
+            if (not k.kids or icons_only) and keep_text(norm(alltext(k))):
+                continue
+            # A wrapper with no text of its own around one element: key the element instead.
+            wrapper = len(k.kids) == 1 and not k.text.strip()
+            if not inside_key and k.tag in BLOCKISH and WORD.search(alltext(k)) and inline_only(k) and not splittable(k) and not icons_only and not wrapper:
                 if not has_key:
                     ins.append((k.stend - (2 if src[k.stend - 2] == '/' else 1), ' data-i18n="%s"' % key_for(src[k.stend:k.end])))
                 continue
             if not inside_key and not has_key and WORD.search(k.text):
                 for off, d in k.texts:  # loose text beside an icon, e.g. "Download for Mac"
-                    if WORD.search(d):
+                    if WORD.search(d) and not keep_text(norm(d)):
                         t = d.strip()
                         a = off + d.index(t)
                         ins.append((a, '<span data-i18n="%s">' % key_for(t)))
@@ -180,6 +223,7 @@ def cmd_tag():
         else:
             pos, txt = item
             src = src[:pos] + txt + src[pos:]
+    src = tag_code(src)
     write(SRC, src)
     print('tagged or re-keyed %d strings' % len([i for i in ins if not (len(i) == 2 and i[1] == '</span>')]))
 
