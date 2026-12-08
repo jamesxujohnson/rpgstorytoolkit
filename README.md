@@ -34,7 +34,8 @@ commercial service (see [License](#license)).
   get icons, colours and private notes, can outline regions, and are listed in
   a searchable pins panel with layer toggles. Write sea, region and road names
   straight onto the map in your own size, colour and angle. Measure routes in
-  your own units once you set a map's scale, and open a city's own map
+  your own units once you set a map's scale, see how many days the trip takes
+  on foot, on horseback, by ship or at your own speeds, and open a city's own map
   straight from its pin. Running a game? Mark pins and text as secret and
   switch to player view to show the map with no tools, no notes and the
   secrets hidden. Turn on fog of war to keep unexplored parts of the map dark
