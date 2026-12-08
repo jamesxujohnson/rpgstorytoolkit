@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { Id, Document, Collection, WorldMapDocPin, WorldMapLabelPin, WorldNameCtx, MapScale, MapTextLabel, MapPinPatch, MapFog, MapBorderPoint, MapTravelSpeed } from "./types";
 import { entityLabel } from "./entityLabel";
 import { useLang } from "./i18n";
+import { MapIcon, Tip, ToolButton, PickerPopover, MenuItem, type PickerItem } from "./mapUi";
 import { MAP_PIN_ICONS, pinGlyph, MAP_TEXT_SIZES, MAP_TEXT_COLORS, MAP_TEXT_DEFAULT_COLOR, MAP_TEXT_FONT, mapTextFontPx, mapTextHalo, isLightColor as isLightText, travelPresetsFor, fmtTravelDays } from "./mapLabels";
 
 const MAP_PIN_COLORS = ["#4f8cff", "#e5484d", "#f5a524", "#30a46c", "#12a594", "#8e4ec6", "#e93d82", "#a18072", "#9aa0a6", "#f1f1f1"];
@@ -166,6 +167,11 @@ const WorldMap: React.FC<WorldMapProps> = ({
   const [pendingDocId, setPendingDocId] = useState<string>("");
   const [pendingLabelCollectionId, setPendingLabelCollectionId] = useState<string>("");
   const [pendingLabelEntityId, setPendingLabelEntityId] = useState<string>("");
+  // Which "what does the pin point at" picker is open (it opens before placing a pin).
+  const [picker, setPicker] = useState<"doc" | "label" | null>(null);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  // Cursor position in the viewport while placing, for the ghost pin that follows it.
+  const [ghostPt, setGhostPt] = useState<{ x: number; y: number } | null>(null);
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(worldName);
@@ -792,12 +798,14 @@ const WorldMap: React.FC<WorldMapProps> = ({
       armedRef.current = false;
       onAddDocPin(pendingDocId as Id, x, y);
       onSave();
+      setGhostPt(null);
       setAddMode("none");
       setPendingDocId("");
     } else if (addMode === "addLabel" && pendingLabelCollectionId && pendingLabelEntityId) {
       armedRef.current = false;
       onAddLabelPin(pendingLabelCollectionId as Id, pendingLabelEntityId as Id, x, y);
       onSave();
+      setGhostPt(null);
       setAddMode("none");
       setPendingLabelCollectionId("");
       setPendingLabelEntityId("");
@@ -823,6 +831,67 @@ const WorldMap: React.FC<WorldMapProps> = ({
     armedRef.current = next !== "none";
   };
 
+  // ── Pin tools: pick what the pin points at (searchable popover), then click to place ──
+  const cancelPlacement = () => {
+    setAddMode("none");
+    armedRef.current = false;
+    setPendingDocId("");
+    setPendingLabelCollectionId("");
+    setPendingLabelEntityId("");
+    setGhostPt(null);
+  };
+  const selectTool = () => {
+    setPicker(null);
+    stopMeasuring();
+    if (fogMode) exitFogMode();
+    cancelPlacement();
+  };
+  const openPicker = (kind: "doc" | "label") => {
+    if (picker === kind) { setPicker(null); return; }
+    stopMeasuring();
+    if (fogMode) exitFogMode();
+    setPopupPinId(null);
+    setTextEditor(null);
+    cancelPlacement();
+    setPicker(kind);
+  };
+  const armPlacement = (kind: "doc" | "label", id: string) => {
+    setPicker(null);
+    if (kind === "doc") {
+      setPendingDocId(id);
+      setAddMode("addDoc");
+    } else {
+      const [colId, rowId] = id.split("::");
+      setPendingLabelCollectionId(colId);
+      setPendingLabelEntityId(rowId);
+      setAddMode("addLabel");
+    }
+    armedRef.current = true;
+  };
+  const isSelectTool = addMode === "none" && !measuring && !fogMode && !picker;
+  const onMapTag = t("wmap.onMapTag", "On map");
+  const docPickerItems: PickerItem[] = documents.map((d) => ({
+    id: d.id,
+    label: d.title || d.id,
+    sub: (d.folderPath ?? []).join(" / ") || undefined,
+    tag: docPins.some((p) => p.docId === d.id) ? onMapTag : undefined,
+  }));
+  const recordPickerItems: PickerItem[] = collections.flatMap((c) =>
+    c.rows.map((r) => ({
+      id: `${c.id}::${r.id}`,
+      label: entityLabel(r),
+      sub: c.name,
+      group: c.id,
+      color: c.color,
+      tag: labelPins.some((p) => p.collectionId === c.id && p.entityId === r.id) ? onMapTag : undefined,
+    }))
+  );
+  const placingName =
+    addMode === "addDoc" && pendingDocId ? (documents.find((d) => d.id === pendingDocId)?.title || pendingDocId)
+    : addMode === "addLabel" && pendingLabelEntityId ? (() => { const r = collections.find((c) => c.id === pendingLabelCollectionId)?.rows.find((x) => x.id === pendingLabelEntityId); return r ? entityLabel(r) : pendingLabelEntityId; })()
+    : "";
+  const placingColor = addMode === "addLabel" ? (collections.find((c) => c.id === pendingLabelCollectionId)?.color ?? "var(--accent)") : "var(--accent)";
+
   // Switch to player view: drop every in-progress tool so nothing editable shows.
   const enterPlayerView = () => {
     stopMeasuring();
@@ -840,6 +909,9 @@ const WorldMap: React.FC<WorldMapProps> = ({
     setCursorPt(null);
     setFogMode(false);
     setFogCtx(null);
+    setPicker(null);
+    setViewMenuOpen(false);
+    setGhostPt(null);
     setPlayerView(true);
   };
 
@@ -875,8 +947,10 @@ const WorldMap: React.FC<WorldMapProps> = ({
     else if (k === "v") enterPlayerView();
     else if (k === "m") toggleMeasure();
     else if (k === "p") setPanelOpen(!panelOpen);
-    else if (k === "t" && onAddText) toggleTextMode();
-    else if (e.key === "Escape" && addMode !== "none") { setAddMode("none"); armedRef.current = false; }
+    else if (k === "t" && onAddText) { setPicker(null); toggleTextMode(); }
+    else if (k === "d") openPicker("doc");
+    else if (k === "r") openPicker("label");
+    else if (e.key === "Escape" && (addMode !== "none" || picker || viewMenuOpen)) { setPicker(null); setViewMenuOpen(false); cancelPlacement(); }
     else return;
     e.preventDefault();
   };
@@ -987,7 +1061,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
     const recAssets = recordImageAssets(worldNameCollectionId, worldNameEntityId);
     return (
       <div style={{ position: "relative" }}>
-        <button type="button" style={fileMenuOpen ? btnActive : btnBase} onClick={() => setFileMenuOpen((o) => !o)}>{t("menu.file")} ▾</button>
+        <button type="button" className={`wm-ghost${fileMenuOpen ? " is-open" : ""}`} onClick={() => setFileMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={fileMenuOpen}>{t("menu.file")}<MapIcon name="chevron" size={14} style={{ opacity: 0.6 }} /></button>
         {fileMenuOpen && (
           <>
             <div onClick={closeMenu} style={{ position: "fixed", inset: 0, zIndex: 110 }} />
@@ -1590,164 +1664,14 @@ const WorldMap: React.FC<WorldMapProps> = ({
       {pickerModal}
       {confirmModal}
       {/* Toolbar (hidden in player view) */}
-      {!playerView && <div style={toolbarStyle}>
+      {!playerView && <div className="wm-bar">
         {/* File menu (left, next to the name) */}
         {renderFileMenu(true)}
 
-        <div style={{ width: 1, height: 20, background: "var(--border-2)", margin: "0 4px" }} />
-
-        {/* Add doc pin */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => {
-              const next = addMode === "addDoc" ? "none" : "addDoc";
-              stopMeasuring();
-              if (fogMode) exitFogMode();
-              setAddMode(next);
-              armedRef.current = next !== "none";
-            }}
-            style={addMode === "addDoc" ? btnActive : btnBase}
-          >
-            {t("wmap.addDocPin")}
-          </button>
-          {addMode === "addDoc" && (
-            <select
-              className="themed-select"
-              style={{ ...inputStyle, maxWidth: 180 }}
-              value={pendingDocId}
-              onChange={(e) => setPendingDocId(e.target.value)}
-            >
-              <option value="">{t("wmap.selectDocument")}</option>
-              {documents.map((d) => (
-                <option key={d.id} value={d.id}>{d.title || d.id}</option>
-              ))}
-            </select>
-          )}
-          {addMode === "addDoc" && pendingDocId && (
-            <span style={{ fontSize: 11, color: "var(--accent-text)", opacity: 0.8 }}>
-              {t("wmap.clickToPlace")}
-            </span>
-          )}
-        </div>
-
-        {/* Add record pin */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => {
-              const next = addMode === "addLabel" ? "none" : "addLabel";
-              stopMeasuring();
-              if (fogMode) exitFogMode();
-              setAddMode(next);
-              armedRef.current = next !== "none";
-            }}
-            style={addMode === "addLabel" ? btnActive : btnBase}
-          >
-            {t("wmap.addRecordPin")}
-          </button>
-          {addMode === "addLabel" && (
-            <>
-              <select
-                className="themed-select"
-                style={{ ...inputStyle, maxWidth: 140 }}
-                value={pendingLabelCollectionId}
-                onChange={(e) => { setPendingLabelCollectionId(e.target.value); setPendingLabelEntityId(""); }}
-              >
-                <option value="">{t("cond.phTable")}</option>
-                {collections.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-              {pendingLabelCollectionId && (
-                <select
-                  className="themed-select"
-                  style={{ ...inputStyle, maxWidth: 160 }}
-                  value={pendingLabelEntityId}
-                  onChange={(e) => setPendingLabelEntityId(e.target.value)}
-                >
-                  <option value="">{t("cond.phRecord")}</option>
-                  {(collections.find((c) => c.id === pendingLabelCollectionId)?.rows ?? []).map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {entityLabel(r)}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {pendingLabelCollectionId && pendingLabelEntityId && (
-                <span style={{ fontSize: 11, color: "var(--accent-text)", opacity: 0.8 }}>
-                  {t("wmap.clickToPlace")}
-                </span>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Pins panel + measure tool */}
-        <button
-          type="button"
-          onClick={() => setPanelOpen(!panelOpen)}
-          style={panelOpen ? btnActive : btnBase}
-          title={`${t("wmap.pinsTitle", "List, search and filter the pins on this map")} (P)`}
-        >
-          ☰ {t("wmap.pins", "Pins")} ({docPins.length + labelPins.length})
-        </button>
-        <button
-          type="button"
-          onClick={toggleMeasure}
-          style={measuring ? btnActive : btnBase}
-          title={`${t("wmap.measureHint", "Click points on the map to measure a route. Backspace removes the last point, Esc stops.")} (M)`}
-        >
-          ⟷ {t("wmap.measure", "Measure")}
-        </button>
-        {onAddText && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <button
-              type="button"
-              onClick={toggleTextMode}
-              style={addMode === "addText" ? btnActive : btnBase}
-              title={`${t("wmap.addTextTitle", "Write a name or note on the map, like a sea, a region or a road")} (T)`}
-            >
-              <span style={{ fontFamily: MAP_TEXT_FONT, fontWeight: 700 }}>T</span> {t("wmap.addText", "Text")}
-            </button>
-            {addMode === "addText" && (
-              <span style={{ fontSize: 11, color: "var(--accent-text)", opacity: 0.8 }}>
-                {t("wmap.clickToPlaceText", "Click the map where the text goes")}
-              </span>
-            )}
-          </div>
-        )}
-
-        {onSetFog && (
-          <button
-            type="button"
-            onClick={() => (fogMode ? exitFogMode() : enterFogMode())}
-            style={fogMode ? btnActive : btnBase}
-            title={t("wmap.fogTitle", "Fog of war: keep unexplored parts of the map dark in Player view, and reveal them as the party explores")}
-          >
-            ☁ {t("wmap.fog", "Fog")}
-            {fogOn && !fogMode && (
-              <span style={{ marginInlineStart: 6, fontSize: 9.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--accent-text)", border: "1px solid var(--accent)", borderRadius: 4, padding: "0 4px" }}>
-                {t("wmap.fogOnTag", "on")}
-              </span>
-            )}
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={enterPlayerView}
-          style={btnBase}
-          title={`${t("wmap.playerViewTitle", "Show the map to your players: no tools, no notes, secret pins and text hidden")} (V)`}
-        >
-          ◉ {t("wmap.playerView", "Player view")}
-        </button>
-
-        <div style={{ width: 1, height: 20, background: "var(--border-2)", margin: "0 4px" }} />
-
         {mapStack.length > 0 && (
-          <button type="button" onClick={goBackMap} style={btnBase} title={t("wmap.backTo", "Back to")}>
+          <button type="button" onClick={goBackMap} className="wm-ghost">
             ◂ {savedMaps.find((m) => m.id === mapStack[mapStack.length - 1])?.name || t("wmap.backTo", "Back to")}
+            <Tip label={t("wmap.backTo", "Back to")} />
           </button>
         )}
 
@@ -1763,25 +1687,11 @@ const WorldMap: React.FC<WorldMapProps> = ({
               setNameEntityId(worldNameEntityId ?? "");
               setEditingName(true);
             }}
-            style={{
-              border: "1px solid transparent",
-              borderRadius: 6,
-              background: "transparent",
-              color: "var(--text)",
-              fontWeight: 700,
-              cursor: "pointer",
-              padding: "4px 8px",
-              fontSize: 14,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.border = "1px solid var(--border-3)")}
-            onMouseLeave={(e) => (e.currentTarget.style.border = "1px solid transparent")}
-            title={t("wmap.editWorldName")}
+            className={`wm-ghost wm-title${editingName ? " is-open" : ""}`}
           >
             {worldName || entityDisplayName || "Unnamed World"}
-            <span style={{ opacity: 0.5, fontSize: 12 }}>✎</span>
+            <span className="wm-pen" style={{ fontSize: 12 }}>✎</span>
+            <Tip label={t("wmap.editWorldName")} />
           </button>
 
           {editingName && (
@@ -1860,12 +1770,91 @@ const WorldMap: React.FC<WorldMapProps> = ({
           )}
         </div>
 
-        {saveMessage && <span style={{ fontSize: 12, opacity: 0.8 }}>{saveMessage}</span>}
+        <div className="wm-sep" />
+
+        {/* Tool palette: select, document pin, record pin, text, measure */}
+        <div className="wm-palette" role="toolbar" aria-label={t("wmap.tools", "Map tools")}>
+          <ToolButton icon="select" label={t("wmap.toolSelect", "Select and move")} keys="Esc" active={isSelectTool} onClick={selectTool} tipAlign="start" />
+          <ToolButton icon="docPin" label={t("wmap.addDocPin")} keys="D" active={addMode === "addDoc" || picker === "doc"} onClick={() => openPicker("doc")} />
+          <ToolButton icon="recordPin" label={t("wmap.addRecordPin")} keys="R" active={addMode === "addLabel" || picker === "label"} onClick={() => openPicker("label")} />
+          {onAddText && (
+            <ToolButton icon="text" label={t("wmap.toolText", "Text on the map")} keys="T" active={addMode === "addText"} onClick={() => { setPicker(null); toggleTextMode(); }} />
+          )}
+          <ToolButton icon="measure" label={t("wmap.measure", "Measure")} keys="M" active={measuring} onClick={() => { setPicker(null); toggleMeasure(); }} />
+
+          {picker === "doc" && (
+            <PickerPopover
+              title={t("wmap.pickDocTitle", "Pin a document")}
+              icon="docPin"
+              placeholder={t("wmap.searchDocs", "Search documents…")}
+              items={docPickerItems}
+              emptyText={t("wmap.noDocsYet", "No documents yet. Write one first, then pin it here.")}
+              noMatchText={t("wmap.noMatches", "Nothing matches that search.")}
+              footer={t("wmap.pickerFooter", "↑↓ to move · Enter to choose · Esc to close")}
+              onPick={(it) => armPlacement("doc", it.id)}
+              onClose={() => setPicker(null)}
+            />
+          )}
+          {picker === "label" && (
+            <PickerPopover
+              title={t("wmap.pickRecordTitle", "Pin a record")}
+              icon="recordPin"
+              placeholder={t("wmap.searchRecords", "Search records…")}
+              items={recordPickerItems}
+              filters={collections.filter((c) => c.rows.length > 0).map((c) => ({ id: c.id, label: c.name, color: c.color }))}
+              allLabel={t("wmap.allTables", "All tables")}
+              emptyText={t("wmap.noRecordsYet", "No records yet. Add some in the Database, then pin them here.")}
+              noMatchText={t("wmap.noMatches", "Nothing matches that search.")}
+              footer={t("wmap.pickerFooter", "↑↓ to move · Enter to choose · Esc to close")}
+              onPick={(it) => armPlacement("label", it.id)}
+              onClose={() => setPicker(null)}
+            />
+          )}
+        </div>
+
+        <div style={{ flex: 1 }} />
+
+        {saveMessage && <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{saveMessage}</span>}
+
+        <button type="button" className={`wm-ghost${panelOpen ? " is-open" : ""}`} onClick={() => setPanelOpen(!panelOpen)} aria-pressed={panelOpen}>
+          <MapIcon name="list" />
+          {t("wmap.pins", "Pins")}
+          <span style={{ fontSize: 11, color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>{docPins.length + labelPins.length}</span>
+          <Tip label={t("wmap.pinsTitle", "List, search and filter the pins on this map")} keys="P" align="end" />
+        </button>
+
+        {/* View menu: secondary, presentation-type features */}
+        <div style={{ position: "relative" }}>
+          <button type="button" className={`wm-ghost${viewMenuOpen ? " is-open" : ""}`} onClick={() => setViewMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={viewMenuOpen}>
+            <MapIcon name="eye" />
+            {t("wmap.viewMenu", "View")}
+            <MapIcon name="chevron" size={14} style={{ opacity: 0.6 }} />
+            {fogOn && <span className="wm-dot" style={{ background: "var(--accent)" }} />}
+          </button>
+          {viewMenuOpen && (
+            <>
+              <div className="wm-scrim" onMouseDown={() => setViewMenuOpen(false)} />
+              <div className="wm-popover wm-menu" role="menu" style={{ insetInlineStart: "auto", insetInlineEnd: 0 }}>
+                <MenuItem icon="player" label={t("wmap.playerView", "Player view")} hint={t("wmap.playerViewHint", "Present the map: no tools or notes, secrets hidden")} keys="V" onClick={() => { setViewMenuOpen(false); enterPlayerView(); }} />
+                {onSetFog && (
+                  <MenuItem
+                    icon="fog"
+                    label={t("wmap.fogOfWar", "Fog of war")}
+                    on={fogOn ? t("wmap.fogOnTag", "on") : undefined}
+                    hint={t("wmap.fogMenuHint", "Keep unexplored areas dark in Player view")}
+                    onClick={() => { setViewMenuOpen(false); setPicker(null); if (fogMode) exitFogMode(); else enterFogMode(); }}
+                  />
+                )}
+                <div className="wm-menu-sep" />
+                <MenuItem icon="fit" label={t("wmap.fitToView")} keys="F" onClick={() => { setViewMenuOpen(false); fitToView(); }} />
+              </div>
+            </>
+          )}
+        </div>
 
         {showWikiOption && (
           <>
-            <div style={{ width: 1, height: 20, background: "var(--border-2)", margin: "0 4px" }} />
-
+            <div className="wm-sep" />
             {/* Wiki toggle */}
             <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-dim)", cursor: "pointer" }}>
               <input
@@ -1878,10 +1867,13 @@ const WorldMap: React.FC<WorldMapProps> = ({
           </>
         )}
 
-        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
-          <button type="button" onClick={onClose} style={btnBase}>{t("common.close")}</button>
-        </div>
+        <div className="wm-sep" />
+        <button type="button" onClick={onClose} className="wm-ghost" aria-label={t("common.close")}>
+          <MapIcon name="close" />
+          <Tip label={t("common.close")} align="end" />
+        </button>
       </div>}
+
 
       {/* Map canvas (pan + zoom) */}
       <div
@@ -1900,7 +1892,11 @@ const WorldMap: React.FC<WorldMapProps> = ({
         }}
         onClick={() => { setPopupPinId(null); }}
         onMouseDown={startPan}
-        onMouseMove={(e) => { if (drawing) { const p = pctFromEvent(e.clientX, e.clientY); if (p) setCursorPt(p); } }}
+        onMouseMove={(e) => {
+          if (drawing) { const p = pctFromEvent(e.clientX, e.clientY); if (p) setCursorPt(p); }
+          if (placingName) { const r = e.currentTarget.getBoundingClientRect(); setGhostPt({ x: e.clientX - r.left, y: e.clientY - r.top }); }
+        }}
+        onMouseLeave={() => setGhostPt(null)}
         onContextMenu={(e) => {
           // Fog tool: right-click a revealed area to cover it again.
           if (!fogMode || playerView || drawPoints.length > 0) return;
@@ -1913,6 +1909,32 @@ const WorldMap: React.FC<WorldMapProps> = ({
         }}
         onWheel={onCanvasWheel}
       >
+        {/* Placing a pin / text: what's armed, how to place it, how to get out */}
+        {!playerView && !imageBroken && (placingName || addMode === "addText") && (
+          <div className="wm-placing" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} role="status">
+            <MapIcon name={addMode === "addDoc" ? "docPin" : addMode === "addLabel" ? "recordPin" : "text"} size={16} style={{ color: addMode === "addText" ? "var(--accent)" : placingColor }} />
+            {addMode === "addText" ? (
+              <span>{t("wmap.clickToPlaceText", "Click the map where the text goes")}</span>
+            ) : (
+              <>
+                <b>{placingName}</b>
+                <span>{t("wmap.clickToPlace")}</span>
+              </>
+            )}
+            {addMode !== "addText" && (
+              <button type="button" className="wm-ghost" onClick={() => openPicker(addMode === "addDoc" ? "doc" : "label")}>{t("wmap.changePick", "Change")}</button>
+            )}
+            <button type="button" className="wm-ghost" onClick={() => { if (addMode === "addText") toggleTextMode(); else cancelPlacement(); }}>
+              {t("common.cancel")} <kbd>Esc</kbd>
+            </button>
+          </div>
+        )}
+        {/* Ghost pin that follows the cursor while placing */}
+        {placingName && ghostPt && !playerView && (
+          <div className="wm-ghost-pin" style={{ left: ghostPt.x, top: ghostPt.y }}>
+            <div style={{ width: 22, height: 22, borderRadius: "50% 50% 50% 0", transform: "rotate(-45deg)", background: placingColor, border: "2px solid white" }} />
+          </div>
+        )}
         {/* Zoom controls */}
         {!imageBroken && (
           <div style={{ position: "absolute", right: 14, bottom: 14, zIndex: 60, display: "flex", flexDirection: "column", gap: 6 }} onMouseDown={(e) => e.stopPropagation()}>
@@ -2703,6 +2725,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
             return (
               <div
                 key={pin.id}
+                className="wm-rpin"
                 style={{
                   position: "absolute",
                   left: `${toScreen(pin.x, pin.y).left}px`,
@@ -2717,16 +2740,16 @@ const WorldMap: React.FC<WorldMapProps> = ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: 4,
-                  background: dotOnly ? (c ?? "var(--accent)") : c ? `${c}22` : "var(--bg-elevated)",
+                  background: dotOnly ? (c ?? "var(--accent)") : "var(--bg-elevated)",
                   border: dotOnly ? `2px ${pin.secret ? "dashed" : "solid"} #fff` : `1px ${pin.secret ? "dashed" : "solid"} ${c ?? "var(--border-2)"}`,
                   borderRadius: 20,
-                  padding: dotOnly ? 0 : "3px 8px 3px 8px",
+                  padding: dotOnly ? 0 : "3px 8px 3px 4px",
                   width: dotOnly ? (glyph ? 22 : 14) : undefined,
                   height: dotOnly ? (glyph ? 22 : 14) : undefined,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: dotOnly ? "#fff" : c ?? "var(--text)",
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  gap: dotOnly ? 4 : 6,
+                  color: dotOnly ? "#fff" : "var(--text)",
                   boxShadow: highlightPinId === pin.id ? `0 0 0 2px ${c ?? "var(--accent)"}, 0 0 10px 1px ${c ?? "var(--accent)"}` : "0 2px 6px rgba(0,0,0,0.4)",
                   backdropFilter: "blur(4px)",
                 }}
@@ -2743,7 +2766,9 @@ const WorldMap: React.FC<WorldMapProps> = ({
                   setPopupPinId(pin.id === popupPinId ? null : pin.id);
                 }}
               >
-                {glyph && <span style={{ fontSize: dotOnly ? 12 : 12, lineHeight: 1, textShadow: dotOnly ? "0 1px 2px rgba(0,0,0,0.6)" : undefined }}>{glyph}</span>}
+                {dotOnly
+                  ? glyph && <span style={{ fontSize: 12, lineHeight: 1, textShadow: "0 1px 2px rgba(0,0,0,0.6)" }}>{glyph}</span>
+                  : <span style={{ width: 16, height: 16, borderRadius: 8, background: c ?? "var(--accent)", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10, lineHeight: 1, flexShrink: 0 }}>{glyph}</span>}
                 {!dotOnly && label}
                 {!dotOnly && !playerView && <button
                   type="button"
@@ -2759,9 +2784,9 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     padding: 0,
                     fontSize: 10,
                     lineHeight: 1,
-                    color: "inherit",
-                    opacity: 0.6,
+                    color: "var(--text-dim)",
                   }}
+                  className="wm-rpin-x"
                   title={t("wmap.removeLabel")}
                 >
                   ✕

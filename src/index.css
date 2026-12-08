@@ -1070,3 +1070,79 @@ body {
 html[data-theme="light"] .themed-select {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='%23374151' d='M1 1l4 4 4-4'/></svg>");
 }
+
+/* ── World map toolbar (src/mapUi.tsx, WorldMap.tsx) ─────────────────────────── */
+.wm-bar { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--border-2); background: var(--bg-panel); flex-wrap: wrap; min-height: 48px; box-sizing: border-box; }
+.wm-sep { width: 1px; height: 20px; background: var(--border-2); flex-shrink: 0; }
+.wm-palette { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-2); position: relative; }
+.wm-tool { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 30px; padding: 0 7px; border: none; border-radius: 7px; background: transparent; color: var(--text-2); cursor: pointer; font-size: 12px; font-weight: 500; transition: background 120ms, color 120ms; }
+.wm-tool:hover { background: var(--bg-hover); color: var(--text); }
+.wm-tool:focus-visible, .wm-ghost:focus-visible, .wm-option:focus-visible, .wm-menu-item:focus-visible, .wm-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wm-tool.is-active { background: var(--accent); color: #fff; }
+.wm-tool.is-active:hover { background: var(--accent); color: #fff; }
+.wm-tool .wm-count { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.wm-tool.is-active .wm-count { color: #fff; opacity: 0.85; }
+.wm-ghost { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-2); cursor: pointer; font-size: 12.5px; font-weight: 500; }
+.wm-ghost:hover, .wm-ghost.is-open { background: var(--bg-hover); color: var(--text); }
+.wm-ghost.is-open { border-color: var(--border-2); }
+.wm-title { font-size: 14px; font-weight: 650; color: var(--text); }
+.wm-title .wm-pen { opacity: 0; transition: opacity 120ms; color: var(--text-dim); }
+.wm-title:hover .wm-pen, .wm-title:focus-visible .wm-pen { opacity: 1; }
+
+/* Tooltips: appear under the control after a short delay. */
+.wm-tip { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%) translateY(-2px); z-index: 130; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; padding: 5px 8px; border-radius: 6px; background: #0b0b0c; color: #f3f3f3; font-size: 11.5px; font-weight: 500; line-height: 1.2; box-shadow: 0 6px 16px rgba(0,0,0,0.35); opacity: 0; pointer-events: none; transition: opacity 100ms, transform 100ms; transition-delay: 0ms; }
+.wm-tip-start { left: 0; transform: translateY(-2px); }
+.wm-tip-end { left: auto; right: 0; transform: translateY(-2px); }
+[dir="rtl"] .wm-tip-start { left: auto; right: 0; }
+[dir="rtl"] .wm-tip-end { right: auto; left: 0; }
+.wm-tool:hover > .wm-tip, .wm-tool:focus-visible > .wm-tip, .wm-ghost:hover > .wm-tip { opacity: 1; transform: translateX(-50%); transition-delay: 350ms; }
+.wm-tool:hover > .wm-tip-start, .wm-tool:hover > .wm-tip-end, .wm-ghost:hover > .wm-tip-start, .wm-ghost:hover > .wm-tip-end { transform: none; }
+.wm-tool.no-tip > .wm-tip, .wm-ghost.is-open > .wm-tip { display: none; }
+.wm-tip kbd, .wm-menu-item kbd { font: 600 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18); color: inherit; opacity: 0.8; }
+.wm-menu-item kbd { border-color: var(--border-3); color: var(--text-dim); margin-inline-start: auto; }
+
+/* Popovers + menus */
+.wm-scrim { position: fixed; inset: 0; z-index: 110; }
+.wm-popover { position: absolute; top: calc(100% + 8px); inset-inline-start: 0; z-index: 120; background: var(--bg-elevated); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,0.45), 0 2px 6px rgba(0,0,0,0.25); animation: wm-pop 120ms ease-out; cursor: default; text-align: start; }
+[data-theme="light"] .wm-popover { box-shadow: 0 16px 40px rgba(15,23,42,0.16), 0 2px 6px rgba(15,23,42,0.08); }
+@keyframes wm-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wm-popover, .wm-placing { animation: none !important; } }
+.wm-picker { width: 340px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; overflow: hidden; }
+.wm-picker-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; font-size: 12px; font-weight: 650; color: var(--text); }
+.wm-search { display: flex; align-items: center; gap: 8px; margin: 6px 10px 8px; padding: 0 10px; height: 34px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--bg-surface); color: var(--text-dim); }
+.wm-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.wm-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--text); font-size: 13px; }
+.wm-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; }
+.wm-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-2); background: transparent; color: var(--text-2); font-size: 11.5px; cursor: pointer; }
+.wm-chip:hover { background: var(--bg-hover); color: var(--text); }
+.wm-chip.is-active { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+.wm-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.wm-picker-list { max-height: 300px; overflow-y: auto; padding: 4px 6px 6px; border-top: 1px solid var(--border); }
+.wm-option, .wm-menu-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: none; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; font-size: 13px; text-align: start; }
+.wm-option.is-hi, .wm-menu-item:hover { background: var(--bg-hover); }
+.wm-option.is-hi { box-shadow: inset 0 0 0 1px var(--border-2); }
+.wm-avatar { width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--bg-surface); border: 1px solid var(--border-2); text-shadow: 0 1px 1px rgba(0,0,0,0.3); }
+.wm-avatar svg { color: var(--text-dim); }
+.wm-option-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+.wm-option-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.wm-option-sub { font-size: 11.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wm-option-sub.wm-wrap { white-space: normal; line-height: 1.35; }
+.wm-tag { flex-shrink: 0; font-size: 10.5px; color: var(--text-dim); border: 1px solid var(--border-2); border-radius: 999px; padding: 1px 7px; }
+.wm-on { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--accent-text); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+.wm-empty { padding: 18px 12px; font-size: 12.5px; color: var(--text-dim); text-align: center; line-height: 1.5; }
+.wm-picker-foot { padding: 7px 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-dim); background: var(--bg-surface); }
+.wm-menu { min-width: 280px; padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.wm-menu-item { align-items: flex-start; padding: 8px 10px; }
+.wm-menu-item > svg { margin-top: 1px; color: var(--text-2); }
+.wm-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+
+/* "Placing a pin" bar over the map */
+.wm-placing { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 57; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 28px); padding: 6px 6px 6px 12px; border-radius: 999px; background: var(--bg-elevated); border: 1px solid var(--border-2); box-shadow: 0 10px 28px rgba(0,0,0,0.4); font-size: 12.5px; color: var(--text-2); cursor: default; animation: wm-drop 160ms ease-out; }
+[dir="rtl"] .wm-placing { padding: 6px 12px 6px 6px; }
+@keyframes wm-drop { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translateX(-50%); } }
+.wm-placing b { color: var(--text); font-weight: 650; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wm-placing .wm-ghost { height: 26px; padding: 0 9px; border-radius: 999px; font-size: 12px; border-color: var(--border-2); }
+.wm-placing kbd { font: 600 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--border-3); color: var(--text-dim); }
+.wm-ghost-pin { position: absolute; pointer-events: none; z-index: 30; transform: translate(-50%, -100%); opacity: 0.85; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.45)); }
+.wm-rpin .wm-rpin-x { opacity: 0; transition: opacity 120ms; }
+.wm-rpin:hover .wm-rpin-x { opacity: 1; }
