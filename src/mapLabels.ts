@@ -43,3 +43,41 @@ export const isLightColor = (hex: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b > 140;
 };
 export const mapTextHalo = (color: string) => (isLightColor(color) ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.85)");
+
+// Travel-time presets for the measure tool, per day, keyed by the kind of unit the
+// author typed for the map scale. Names are i18n keys (with English fallbacks).
+export type TravelPreset = { key: string; fallback: string; perDay: number };
+const TRAVEL_PRESETS: Record<"mi" | "km" | "lea", TravelPreset[]> = {
+  mi: [
+    { key: "wmap.travelFoot", fallback: "On foot", perDay: 24 },
+    { key: "wmap.travelHorse", fallback: "On horseback", perDay: 40 },
+    { key: "wmap.travelShip", fallback: "By ship", perDay: 100 },
+  ],
+  km: [
+    { key: "wmap.travelFoot", fallback: "On foot", perDay: 30 },
+    { key: "wmap.travelHorse", fallback: "On horseback", perDay: 65 },
+    { key: "wmap.travelShip", fallback: "By ship", perDay: 160 },
+  ],
+  lea: [
+    { key: "wmap.travelFoot", fallback: "On foot", perDay: 8 },
+    { key: "wmap.travelHorse", fallback: "On horseback", perDay: 13 },
+    { key: "wmap.travelShip", fallback: "By ship", perDay: 33 },
+  ],
+};
+const UNIT_KIND: Record<string, "mi" | "km" | "lea"> = {};
+for (const u of ["mi", "mile", "miles", "meile", "meilen", "milla", "millas", "milha", "milhas", "英里", "मील", "ميل", "ميلا", "أميال", "マイル"]) UNIT_KIND[u] = "mi";
+for (const u of ["km", "kms", "kilometre", "kilometres", "kilometer", "kilometers", "kilómetro", "kilómetros", "quilômetro", "quilômetros", "公里", "千米", "किमी", "किलोमीटर", "كم", "كيلومتر", "キロ", "キロメートル", "km."]) UNIT_KIND[u] = "km";
+for (const u of ["league", "leagues", "legua", "leguas", "légua", "léguas", "里格", "リーグ"]) UNIT_KIND[u] = "lea";
+
+export const travelPresetsFor = (unit: string): TravelPreset[] => {
+  const kind = UNIT_KIND[unit.trim().toLowerCase()];
+  return kind ? TRAVEL_PRESETS[kind] : [];
+};
+
+// "2.5" / "12" / "<0.1": days of travel, short and rounded.
+export const fmtTravelDays = (days: number) => {
+  if (!(days > 0)) return "0";
+  if (days < 0.1) return "<0.1";
+  if (days < 10) return String(Math.round(days * 10) / 10);
+  return String(Math.round(days));
+};

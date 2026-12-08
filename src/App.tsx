@@ -5097,6 +5097,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           docPins: (p.worldMapDocPins ?? []).filter((pin) => !pin.secret).map(withoutPinNote),
           labelPins: (p.worldMapLabelPins ?? []).filter((pin) => !pin.secret).map(withoutPinNote),
           ...(publicTexts.length > 0 ? { texts: publicTexts } : {}),
+          // Distance + unit only, so the wiki map can draw a scale bar.
+          ...(p.view?.worldMapScale && p.view.worldMapScale.distance > 0
+            ? { scale: { distance: p.view.worldMapScale.distance, unit: p.view.worldMapScale.unit } }
+            : {}),
         }
       : null;
 
@@ -7425,7 +7429,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setProject((prev) => {
       if (!prev) return prev;
       const view = { ...(prev.view ?? {}) };
-      if (scale && scale.distance > 0) view.worldMapScale = { distance: scale.distance, unit: scale.unit };
+      if (scale && scale.distance > 0) {
+        const travel = Array.isArray(scale.travel)
+          ? scale.travel
+              .filter((s) => s && typeof s.name === "string" && s.perDay > 0)
+              .map((s) => ({ name: s.name, perDay: s.perDay }))
+          : undefined;
+        view.worldMapScale = { distance: scale.distance, unit: scale.unit, ...(travel ? { travel } : {}) };
+      }
       else delete view.worldMapScale;
       return { ...prev, view };
     });

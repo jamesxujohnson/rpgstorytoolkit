@@ -253,6 +253,14 @@ export interface MapTextLabel {
 export interface MapScale {
   distance: number;
   unit: string;
+  // Optional travel speeds for the measure tool ("On foot: 24 miles a day"), in the
+  // scale's unit per day. Absent = sensible presets for miles / km / leagues; [] = none.
+  travel?: MapTravelSpeed[];
+}
+
+export interface MapTravelSpeed {
+  name: string;
+  perDay: number;
 }
 
 // Fog of war for a map's player view. When `on`, everything outside the revealed areas

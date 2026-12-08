@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { Id, Document, Collection, WorldMapDocPin, WorldMapLabelPin, WorldNameCtx, MapScale, MapTextLabel, MapPinPatch, MapFog, MapBorderPoint } from "./types";
+import type { Id, Document, Collection, WorldMapDocPin, WorldMapLabelPin, WorldNameCtx, MapScale, MapTextLabel, MapPinPatch, MapFog, MapBorderPoint, MapTravelSpeed } from "./types";
 import { entityLabel } from "./entityLabel";
 import { useLang } from "./i18n";
-import { MAP_PIN_ICONS, pinGlyph, MAP_TEXT_SIZES, MAP_TEXT_COLORS, MAP_TEXT_DEFAULT_COLOR, MAP_TEXT_FONT, mapTextFontPx, mapTextHalo, isLightColor as isLightText } from "./mapLabels";
+import { MAP_PIN_ICONS, pinGlyph, MAP_TEXT_SIZES, MAP_TEXT_COLORS, MAP_TEXT_DEFAULT_COLOR, MAP_TEXT_FONT, mapTextFontPx, mapTextHalo, isLightColor as isLightText, travelPresetsFor, fmtTravelDays } from "./mapLabels";
 
 const MAP_PIN_COLORS = ["#4f8cff", "#e5484d", "#f5a524", "#30a46c", "#12a594", "#8e4ec6", "#e93d82", "#a18072", "#9aa0a6", "#f1f1f1"];
 
@@ -356,6 +356,8 @@ const WorldMap: React.FC<WorldMapProps> = ({
   const [measuring, setMeasuring] = useState(false);
   const [measurePts, setMeasurePts] = useState<{ x: number; y: number }[]>([]);
   const [scaleForm, setScaleForm] = useState<{ distance: string; unit: string } | null>(null);
+  // Travel speeds editor (rows as typed), open inside the measure readout.
+  const [travelForm, setTravelForm] = useState<{ name: string; perDay: string }[] | null>(null);
   const panMovedRef = useRef(false);
 
   // Maps opened by drilling into a pin ("Open map"), so "Back" returns to the parent.
@@ -400,7 +402,29 @@ const WorldMap: React.FC<WorldMapProps> = ({
       ? `${fmtNum(fraction * scale.distance)} ${scale.unit}`
       : `${fmtNum(fraction * 100)}% ${t("wmap.ofMapWidth", "of map width")}`;
 
-  const stopMeasuring = () => { setMeasuring(false); setMeasurePts([]); setScaleForm(null); };
+  // Travel speeds for the open map: the author's own list, or presets for miles / km / leagues.
+  const travelSpeeds: MapTravelSpeed[] = scale
+    ? scale.travel ?? travelPresetsFor(scale.unit).map((p) => ({ name: t(p.key, p.fallback), perDay: p.perDay }))
+    : [];
+  const describeDays = (days: number) => {
+    const n = fmtTravelDays(days);
+    return (n === "1" ? t("wmap.travelDay", "{n} day") : t("wmap.travelDays", "{n} days")).replace("{n}", n);
+  };
+  const openTravelForm = () => {
+    setScaleForm(null);
+    setTravelForm(travelSpeeds.length > 0 ? travelSpeeds.map((s) => ({ name: s.name, perDay: String(s.perDay) })) : [{ name: "", perDay: "" }]);
+  };
+  const saveTravelForm = () => {
+    if (!scale || !onSetScale || !travelForm) return;
+    const travel = travelForm
+      .map((r) => ({ name: r.name.trim(), perDay: parseFloat(r.perDay) }))
+      .filter((r) => r.name && r.perDay > 0);
+    onSetScale({ ...scale, travel });
+    onSave();
+    setTravelForm(null);
+  };
+
+  const stopMeasuring = () => { setMeasuring(false); setMeasurePts([]); setScaleForm(null); setTravelForm(null); };
 
   useEffect(() => {
     if (!measuring) return;
@@ -2059,7 +2083,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                   <span style={{ fontSize: 14, fontWeight: 800, color: "var(--text)" }}>{describeLength(frac)}</span>
                 )}
                 {measurePts.length >= 2 && onSetScale && !scaleForm && (
-                  <button type="button" style={{ ...btnBase, fontSize: 11 }} onClick={() => setScaleForm({ distance: "", unit: scale?.unit ?? "" })}>
+                  <button type="button" style={{ ...btnBase, fontSize: 11 }} onClick={() => { setTravelForm(null); setScaleForm({ distance: "", unit: scale?.unit ?? "" }); }}>
                     {t("wmap.setScale", "Set scale from this line")}
                   </button>
                 )}
@@ -2075,7 +2099,10 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     e.preventDefault();
                     const d = parseFloat(scaleForm.distance);
                     if (!(d > 0) || !(frac > 0)) return;
-                    onSetScale({ distance: d / frac, unit: scaleForm.unit.trim() || t("wmap.unitPh", "miles") });
+                    const unit = scaleForm.unit.trim() || t("wmap.unitPh", "miles");
+                    // Keep the travel speeds only while they are still in the same unit.
+                    const keepTravel = scale?.travel && scale.unit === unit ? { travel: scale.travel } : {};
+                    onSetScale({ distance: d / frac, unit, ...keepTravel });
                     onSave();
                     setScaleForm(null);
                   }}
@@ -2087,9 +2114,77 @@ const WorldMap: React.FC<WorldMapProps> = ({
                   <button type="button" style={{ ...btnBase, fontSize: 11 }} onClick={() => setScaleForm(null)}>{t("common.cancel")}</button>
                 </form>
               )}
-              {scale && onSetScale && !scaleForm && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-dim)" }}>
+              {scale && scale.distance > 0 && measurePts.length >= 2 && !scaleForm && !travelForm && travelSpeeds.length > 0 && (
+                <div data-testid="wmap-travel" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  {travelSpeeds.map((sp, i) => (
+                    <span key={i} style={{ fontSize: 12, color: "var(--text-2)", background: "var(--bg-hover)", borderRadius: 999, padding: "2px 9px", whiteSpace: "nowrap" }}>
+                      {sp.name} <b style={{ color: "var(--text)" }}>≈ {describeDays((frac * scale.distance) / sp.perDay)}</b>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {travelForm && scale && onSetScale && (
+                <form
+                  style={{ display: "flex", flexDirection: "column", gap: 6 }}
+                  onSubmit={(e) => { e.preventDefault(); saveTravelForm(); }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text)" }}>{t("wmap.travelTitle", "Travel speeds")}</span>
+                  {travelForm.map((row, i) => (
+                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <input
+                        autoFocus={i === 0}
+                        aria-label={t("wmap.travelName", "How (e.g. On foot)")}
+                        placeholder={t("wmap.travelName", "How (e.g. On foot)")}
+                        style={{ ...inputStyle, width: 150 }}
+                        value={row.name}
+                        onChange={(e) => setTravelForm(travelForm.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))}
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        aria-label={t("wmap.travelPerDay", "{unit} a day").replace("{unit}", scale.unit)}
+                        style={{ ...inputStyle, width: 70 }}
+                        value={row.perDay}
+                        onChange={(e) => setTravelForm(travelForm.map((r, j) => (j === i ? { ...r, perDay: e.target.value } : r)))}
+                      />
+                      <span style={{ fontSize: 11, color: "var(--text-dim)", whiteSpace: "nowrap" }}>{t("wmap.travelPerDay", "{unit} a day").replace("{unit}", scale.unit)}</span>
+                      <button
+                        type="button"
+                        aria-label={t("wmap.travelRemove", "Remove speed")}
+                        title={t("wmap.travelRemove", "Remove speed")}
+                        style={{ ...btnBase, fontSize: 11, padding: "2px 7px" }}
+                        onClick={() => setTravelForm(travelForm.filter((_, j) => j !== i))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <button type="button" style={{ ...btnBase, fontSize: 11 }} onClick={() => setTravelForm([...travelForm, { name: "", perDay: "" }])}>
+                      + {t("wmap.travelAdd", "Add speed")}
+                    </button>
+                    {travelPresetsFor(scale.unit).length > 0 && (
+                      <button
+                        type="button"
+                        style={{ ...btnBase, fontSize: 11 }}
+                        onClick={() => setTravelForm(travelPresetsFor(scale.unit).map((p) => ({ name: t(p.key, p.fallback), perDay: String(p.perDay) })))}
+                      >
+                        {t("wmap.travelReset", "Use presets")}
+                      </button>
+                    )}
+                    <span style={{ flex: 1 }} />
+                    <button type="submit" style={{ ...btnActive, fontSize: 11 }}>{t("common.save")}</button>
+                    <button type="button" style={{ ...btnBase, fontSize: 11 }} onClick={() => setTravelForm(null)}>{t("common.cancel")}</button>
+                  </div>
+                </form>
+              )}
+              {scale && onSetScale && !scaleForm && !travelForm && (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-dim)", flexWrap: "wrap" }}>
                   <span>{t("wmap.scaleIs", "Map width")} = {fmtNum(scale.distance)} {scale.unit}</span>
+                  <button type="button" style={{ border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 11, textDecoration: "underline", padding: 0 }} onClick={openTravelForm}>
+                    {t("wmap.travelEdit", "Travel speeds…")}
+                  </button>
                   <button type="button" style={{ border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 11, textDecoration: "underline", padding: 0 }} onClick={() => { onSetScale(null); onSave(); }}>
                     {t("wmap.clearScale", "Remove scale")}
                   </button>

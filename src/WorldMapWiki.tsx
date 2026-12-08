@@ -32,7 +32,17 @@ interface WorldMapData {
   docPins: DocPin[];
   labelPins: LabelPin[];
   texts?: MapTextLabel[];
+  scale?: { distance: number; unit: string };
 }
+
+// 1-2-5 "nice" number at or below n, for the scale bar (same rule as the editor).
+const niceFloor = (n: number) => {
+  if (!(n > 0)) return 0;
+  const p = Math.pow(10, Math.floor(Math.log10(n)));
+  const m = n / p;
+  return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p;
+};
+const fmtScale = (n: number) => (n >= 1 ? n.toLocaleString() : String(n));
 
 interface WorldMapWikiProps {
   worldMap: WorldMapData;
@@ -47,6 +57,16 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [popupPinId, setPopupPinId] = useState<string | null>(null);
   const [natural, setNatural] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  // On-screen width of the map image, for the scale bar (it shrinks on phones).
+  const [shownW, setShownW] = useState(0);
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setShownW(img.clientWidth));
+    ro.observe(img);
+    setShownW(img.clientWidth);
+    return () => ro.disconnect();
+  }, [imageUrl]);
 
   useEffect(() => {
     if (!worldMap.imagePath) return;
@@ -105,7 +125,7 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
           src={imageUrl}
           alt={worldMap.name || "World map"}
           draggable={false}
-          onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          onLoad={(e) => { setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); setShownW(e.currentTarget.clientWidth); }}
           style={{ display: "block", maxWidth: "100%", borderRadius: 10, userSelect: "none" }}
         />
 
@@ -299,6 +319,24 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
             </div>
           );
         })}
+
+        {/* Scale bar, when the author set a scale with the measure tool */}
+        {worldMap.scale && worldMap.scale.distance > 0 && shownW > 0 && (() => {
+          const unitsPerPx = worldMap.scale.distance / shownW;
+          const nice = niceFloor(Math.min(120, shownW * 0.3) * unitsPerPx);
+          if (!(nice > 0)) return null;
+          return (
+            <div
+              aria-label={`Scale: ${fmtScale(nice)} ${worldMap.scale.unit}`}
+              style={{ position: "absolute", left: 12, bottom: 12, pointerEvents: "none", display: "flex", flexDirection: "column", gap: 3 }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#fff", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>
+                {fmtScale(nice)} {worldMap.scale.unit}
+              </span>
+              <div style={{ width: nice / unitsPerPx, height: 6, border: "2px solid #fff", borderTop: "none", boxShadow: "0 1px 3px rgba(0,0,0,0.8)" }} />
+            </div>
+          );
+        })()}
 
         {/* Doc pin popup */}
         {popupPin && popupDoc && (
