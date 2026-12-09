@@ -120,7 +120,7 @@ import { useAppModal } from "./AppModal";
 import { LanguageSelect, useLang } from "./i18n";
 import { PersonaPrompt } from "./PersonaPrompt";
 import { getPersona, experienceFor, type PersonaId } from "./persona";
-import { track } from "./analytics";
+import { track, trackFeature, trackFirstLink } from "./analytics";
 
 /** =========================
  *  Colors / starter data
@@ -1260,6 +1260,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!files || !project || !projectRowId || !userId) return;
     if (!requireAccount("upload assets")) return;
     if (!(await requireAssetCapacity(files.length))) return;
+    trackFeature("asset_upload");
 
     // Reveal the Assets sidebar once the user has assets to see.
     if (files.length > 0) setShowAssetsTree(true);
@@ -1459,6 +1460,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const exportAssetsZip = async (collectionIds?: Id[]) => {
     if (!project || !userId) return;
+    trackFeature("export", { what: "assets", format: "zip" });
 
     const zip = new JSZip();
     const cols = collectionIds ? project.collections.filter((c) => collectionIds.includes(c.id)) : project.collections;
@@ -2024,6 +2026,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       entries: [],
     };
     setProject((prev) => (prev ? { ...prev, datasets: [...getDatasets(prev), ds] } : prev));
+    trackFeature("condition");
     setActiveDatasetId(ds.id);
     setFocusView("dataset");
   }, [appModal]);
@@ -4562,6 +4565,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const exportProjectArchive = async () => {
     setFileMenuOpen(false);
     if (!requireAccount("export projects")) return;
+    trackFeature("export", { format: "rpgproject" });
     if (!project || !projectRowId) {
       appModal.alert("No project loaded.", { title: "Export failed" });
       return;
@@ -4695,6 +4699,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   const importProjectArchive = async (file: File) => {
+    trackFeature("import");
     setTransferBusy(true);
     try {
       const archive = await readProjectArchive(file);
@@ -5353,6 +5358,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const publishOrUpdateWiki = async () => {
     if (!project || !projectRowId || !userId) return;
+    trackFeature("wiki_publish");
 
     setWikiBusy(true);
     setWikiErr(null);
@@ -6084,6 +6090,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     const trimmed = name.trim();
     if (!trimmed) return;
+    trackFeature("table");
 
     // Parse "Folder: Sub: Name" typed at creation; nest under the button's folder if given.
     const parsed = parseTitlePath(trimmed);
@@ -6911,6 +6918,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const addRowToActiveCollection = () => {
     if (!project || !activeCollectionId) return;
+    trackFeature("record");
 
     setProject((prev) => {
       if (!prev) return prev;
@@ -7043,6 +7051,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!requireAccount("upload assets")) return;
     const replacingCover = !!(project.view as any)?.timelineCovers?.[beat];
     if (!(await requireAssetCapacity(replacingCover ? 0 : 1))) return;
+    trackFeature("timeline_cover");
 
     const safeName = file.name.replace(/[^\w.-]/g, "_");
     const uploadFile = isDesktop ? file : await compressImageForWeb(file);
@@ -7225,6 +7234,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!project || !projectRowId || !userId) return;
     if (!requireAccount("create a map")) return;
     if (!(await requireAssetCapacity(1))) return;
+    trackFeature("map_image");
 
     const safeName = sanitizeSegment(file.name) || "map_image";
     const assetId = crypto.randomUUID();
@@ -7490,6 +7500,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   const addWorldMapDocPin = (docId: Id, x: number, y: number) => {
+    trackFeature("map_doc_pin");
     setProject((prev) => {
       if (!prev) return prev;
       const pin = { id: `wmdoc_${Date.now()}` as Id, docId, x, y };
@@ -7582,6 +7593,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // Free text labels on the open map (sea names, regions, notes).
   const addWorldMapText = (label: MapTextLabel) => {
+    trackFeature("map_text");
     setProject((prev) => {
       if (!prev) return prev;
       return { ...prev, worldMapTexts: [...(prev.worldMapTexts ?? []), label] };
@@ -7601,6 +7613,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   const addWorldMapLabelPin = (collectionId: Id, entityId: Id, x: number, y: number) => {
+    trackFeature("map_record_pin");
     setProject((prev) => {
       if (!prev) return prev;
       const pin = { id: `wmlbl_${Date.now()}` as Id, collectionId, entityId, x, y };
@@ -8313,6 +8326,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // ── Record "as a page" ──────────────────────────────────────────────────────
   const openRecordPage = (collectionId: Id, rowId: Id) => {
+    trackFeature("record_page");
     setRecordPage({ collectionId, rowId });
     setActiveCollectionId(collectionId);
     setFocusView("doc"); // ensure the primary editor slot is visible (no-op in dual)
@@ -8469,6 +8483,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   }) => {
     if (!project || !hasActiveEditor) return;
     const label = labelResolver(payload.collectionId, payload.entityId) ?? payload.newText.slice(payload.start, payload.end);
+    trackFirstLink();
     linkApiRef.current?.wrapRange(payload.start, payload.end, label, {
       linkId: newLinkId(),
       collectionId: payload.collectionId,
@@ -8506,6 +8521,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       }
       const selText = activeEditorContent.slice(linkingSelection.start, linkingSelection.end);
       const single = isSingleWord(selText);
+      trackFirstLink();
       linkApiRef.current?.wrapRange(linkingSelection.start, linkingSelection.end, single ? (label || selText) : selText, {
         linkId: newLinkId(),
         collectionId: linkingCollectionId,
@@ -8560,6 +8576,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const exportCollectionsZip = async (format: "csv" | "tsv" | "md", collectionIds?: Id[]) => {
     if (!project) return;
+    trackFeature("export", { what: "tables", format });
 
     const zip = new JSZip();
     const cols = collectionIds ? project.collections.filter((c) => collectionIds.includes(c.id)) : project.collections;
@@ -8599,6 +8616,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const exportDocumentsZip = async (format: "txt" | "doc" | "md", documentIds?: Id[]) => {
     if (!project) return;
+    trackFeature("export", { what: "documents", format });
 
     const zip = new JSZip();
     const docs = documentIds ? project.documents.filter((d) => documentIds.includes(d.id)) : project.documents;
@@ -8635,6 +8653,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const exportCollections = async (format: "csv" | "tsv" | "json" | "md", collectionIds?: Id[]) => {
     if (!project) return;
+    trackFeature("export", { what: "tables", format });
 
     const cols = collectionIds ? project.collections.filter((c) => collectionIds.includes(c.id)) : project.collections;
 
@@ -8648,6 +8667,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const exportDocuments = async (format: "txt" | "doc" | "json" | "md", documentIds?: Id[]) => {
     if (!project) return;
+    trackFeature("export", { what: "documents", format });
 
     const docs = documentIds ? project.documents.filter((d) => documentIds.includes(d.id)) : project.documents;
 
@@ -8665,6 +8685,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       return;
     }
     const chosen = getDatasets(project).filter((d) => datasetIds.includes(d.id));
+    trackFeature("export", { what: "conditions", format: "json" });
     for (const ds of chosen) {
       const slug = sanitizeSegment(ds.name) || ds.id;
       downloadJson(`${slug}.json`, buildDatasetFile(project, ds));
@@ -10402,14 +10423,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               >
                 <button
                   type="button"
-                  onClick={() => { isDesktop ? openTimelineWindow() : setTimelineVisible(true); setToolsMenuOpen(false); }}
+                  onClick={() => { trackFeature("timeline"); isDesktop ? openTimelineWindow() : setTimelineVisible(true); setToolsMenuOpen(false); }}
                   style={viewMenuItemStyle}
                 >
                   {t("tools.openTimeline")}
                 </button>
                 <button
                   type="button"
-                  onClick={() => { isDesktop ? openWorldMapWindow() : setWorldMapOpen(true); setToolsMenuOpen(false); }}
+                  onClick={() => { trackFeature("world_map"); isDesktop ? openWorldMapWindow() : setWorldMapOpen(true); setToolsMenuOpen(false); }}
                   style={viewMenuItemStyle}
                 >
                   {t("tools.openWorldMap")}
@@ -12438,7 +12459,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 <button
                   key={opt.mode}
                   type="button"
-                  onClick={() => { setLayoutMode(opt.mode); setPanelSizes([]); }}
+                  onClick={() => { trackFeature("layout", { mode: opt.mode }); setLayoutMode(opt.mode); setPanelSizes([]); }}
                   style={{
                     textAlign: "left",
                     border: active ? "2px solid var(--accent)" : "1px solid var(--border-2)",
