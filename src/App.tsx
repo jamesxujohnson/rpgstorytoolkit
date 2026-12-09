@@ -40,6 +40,7 @@ import type {
   TimelineLine,
 } from "./types";
 import StoryEditor from "./StoryEditor";
+import { AiConnectDialog } from "./AiConnectDialog";
 import Timeline from "./Timeline";
 import WorldMap from "./WorldMap";
 import { supabase } from "./supabaseClient";
@@ -66,10 +67,13 @@ import {
   vaultAssetExists,
   listVaultAssetFiles,
   reconcileVaultAssets,
+  readExternalEditStamp,
+  readVaultProject,
+  syncAgentRegistry,
   type RecentVault,
 } from "./platform";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
-import { webPlatform } from "./platform/web";
+import { webPlatform, getWebRowVersion, setWebRowVersion, fetchWebProjectRow, fetchWebRowUpdatedAt, WebProjectChangedError } from "./platform/web";
 import { createSeedProject } from "./platform/seedProject";
 import type { ProjectSummary } from "./platform/types";
 import { openTimelineWindow } from "./platform/timelineWindow";
@@ -864,6 +868,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [planPickerOpen, setPlanPickerOpen] = useState(false);
   // "Support development" dialog (profile menu): Pro first, one-off tip second.
   const [supportOpen, setSupportOpen] = useState(false);
+  const [aiConnectOpen, setAiConnectOpen] = useState(false);
   const [pickedPlan, setPickedPlan] = useState<"monthly" | "yearly">("yearly");
   const [isCancelling, setIsCancelling] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
@@ -3202,6 +3207,113 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     return () => window.removeEventListener("focus", onFocus);
   }, [projectRowId]);
 
+  // ── Outside edits ────────────────────────────────────────────────────────────
+  // The project can change outside this window: the MCP server (an AI assistant editing
+  // the vault or the web project), another browser tab, or a desktop push. Desktop
+  // watches .evenstory/external-edit.json (the MCP server rewrites it after each edit);
+  // web watches the row's updated_at. Either way the outside copy is folded in: taken as
+  // is when nothing is unsaved here, else merged three-way against what we last saved, so
+  // neither side's work is lost (items edited on both sides are kept twice).
+  const extStampRef = useRef<{ key: string; stamp: string | null } | null>(null);
+  const externalBusyRef = useRef(false);
+
+  const foldInOutsideCopy = (outsideRaw: Project, local?: Project): Project | null => {
+    const current = local ?? projectRef.current;
+    if (!current) return null;
+    const outside = normalizeLoadedProject(outsideRaw);
+    outside.name = outsideRaw.name ?? outside.name;
+    let base: Project | null = null;
+    try { base = lastSavedJsonRef.current ? (JSON.parse(lastSavedJsonRef.current) as Project) : null; } catch { base = null; }
+    let next = outside;
+    let conflicts: MergeConflict[] = [];
+    if (dirtyRef.current || JSON.stringify(current) !== lastSavedJsonRef.current) {
+      const res = mergeProjects({
+        baseLocal: base, baseWeb: base, local: current, webRaw: outside, webLocal: outside,
+        copy: { label: "outside edit", idSuffix: "OUTSIDE" },
+      });
+      next = res.merged;
+      conflicts = res.conflicts;
+    }
+    // What's stored now is the outside copy; anything merged on top of it saves as usual.
+    lastSavedJsonRef.current = JSON.stringify(outside);
+    setProject(next);
+    setIsDirty(JSON.stringify(next) !== lastSavedJsonRef.current);
+    if (conflicts.length) {
+      void appModal.alert(
+        `This project was changed outside the app while you had unsaved edits. Both were kept; where the same thing changed on both sides, the outside version was added as an "(outside edit)" copy:\n\n${conflicts.map((c) => `• ${c.kind}: ${c.name}`).join("\n")}`,
+        { title: "Project changed outside the app" }
+      );
+    }
+    return next;
+  };
+
+  // Desktop: has the MCP server touched the vault since we last looked?
+  // Returns the project as it is after folding the edit in, or null when nothing changed.
+  const checkVaultOutsideEdit = async (): Promise<Project | null> => {
+    const vault = getVaultPath();
+    if (!isDesktop || !vault || !projectRef.current) return null;
+    const stamp = await readExternalEditStamp(vault);
+    if (stamp === null) return null;
+    const seen = extStampRef.current;
+    if (!seen || seen.key !== vault) {
+      extStampRef.current = { key: vault, stamp };
+      return null;
+    }
+    if (seen.stamp === stamp) return null;
+    const disk = await readVaultProject(vault);
+    if (!disk) return null;
+    extStampRef.current = { key: vault, stamp };
+    const next = foldInOutsideCopy(disk);
+    if (autoSyncOnSave) scheduleAutoSync();
+    return next;
+  };
+
+  // Web: has the row moved on (MCP server, another tab, a desktop push)?
+  const checkWebOutsideEdit = async (): Promise<boolean> => {
+    const rowId = projectRowId;
+    if (isDesktop || !rowId || !projectRef.current) return false;
+    const known = getWebRowVersion(rowId);
+    const now = await fetchWebRowUpdatedAt(rowId).catch(() => null);
+    if (!known || !now || now === known) return false;
+    const row = await fetchWebProjectRow(rowId).catch(() => null);
+    if (!row || rowId !== projectRowId) return false;
+    setWebRowVersion(rowId, row.updatedAt);
+    foldInOutsideCopy(row.project);
+    return true;
+  };
+
+  const checkOutsideEdit = async (): Promise<boolean> => {
+    if (externalBusyRef.current || savingRef.current) return false;
+    externalBusyRef.current = true;
+    try {
+      return isDesktop ? !!(await checkVaultOutsideEdit()) : await checkWebOutsideEdit();
+    } catch (e) {
+      console.warn("outside-edit check failed", e);
+      return false;
+    } finally {
+      externalBusyRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!projectRowId) return;
+    extStampRef.current = null;
+    void checkOutsideEdit(); // baseline
+    // Desktop reads one tiny local file; web asks for one timestamp, less often.
+    const timer = window.setInterval(() => { if (!document.hidden) void checkOutsideEdit(); }, isDesktop ? 1500 : 20000);
+    const onFocus = () => { void checkOutsideEdit(); };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [projectRowId]);
+
+  // Desktop: keep ~/.rpgstorytoolkit/projects.json (the MCP server's list of projects) fresh.
+  useEffect(() => {
+    if (isDesktop) syncAgentRegistry();
+  }, []);
+
   const loadOrCreateProject = async (uid: string): Promise<Project | null> => {
     // On web, reopen whichever project the user last had open.
     const preferred = !isDesktop && uid ? (localStorage.getItem(`web_active_project_${uid}`) ?? undefined) : undefined;
@@ -4833,15 +4945,30 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Returns true when the project was written (or there was nothing to write), false
   // when the save failed. Callers about to replace the open project must stop on false.
   const saveProjectToSupabase = async (projectOverride?: Project, rowIdOverride?: string): Promise<boolean> => {
-    const p = projectOverride ?? projectRef.current;
+    const p0 = projectOverride ?? projectRef.current;
     const rowId = rowIdOverride ?? projectRowId;
-    if (!p || !rowId) return true;
+    if (!p0 || !rowId) return true;
 
     setSaving(true);
     setSaveMessage(null);
 
     try {
-      await platform.saveProject(rowId, p);
+      let p = p0;
+      // Desktop: pick up an MCP edit that landed since the last poll before writing over it.
+      if (isDesktop && !projectOverride && rowId === projectRowId) {
+        p = (await checkVaultOutsideEdit().catch(() => null)) ?? p;
+      }
+      try {
+        await platform.saveProject(rowId, p);
+      } catch (e) {
+        // Web: the row changed elsewhere since we loaded it. Merge that in, then save once more.
+        if (!(e instanceof WebProjectChangedError) || rowId !== projectRowId) throw e;
+        const row = await fetchWebProjectRow(rowId);
+        if (!row) throw e;
+        setWebRowVersion(rowId, row.updatedAt);
+        p = foldInOutsideCopy(row.project, p) ?? p;
+        await platform.saveProject(rowId, p);
+      }
 
       // Keep published wiki snapshot in sync with saved changes (entities, collections, pages, etc.)
       queueWikiSnapshotSync(p);
@@ -9691,6 +9818,29 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 >
                   {t("file.replaceText")}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    if (!isDesktop && !requireAccount("connect an AI assistant")) return;
+                    setAiConnectOpen(true);
+                  }}
+                  style={{
+                    width: "100%",
+                    borderRadius: 8,
+                    border: "1px solid var(--border-3)",
+                    backgroundColor: "transparent",
+                    color: "var(--text-2)",
+                    cursor: "pointer",
+                    padding: "8px 10px",
+                    fontSize: 13,
+                    textAlign: "left",
+                    marginBottom: 8,
+                    marginTop: -2,
+                  }}
+                >
+                  {t("ai.menu")}{!isDesktop && !profile?.is_pro ? "  ·  Pro" : ""}
+                </button>
 
                 {/* Portable project transfer (web <-> desktop) */}
                 <button
@@ -10965,6 +11115,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {aiConnectOpen && (
+        <AiConnectDialog
+          isDesktop={isDesktop}
+          isPro={!!profile?.is_pro}
+          onClose={() => setAiConnectOpen(false)}
+          onUpgrade={() => { setAiConnectOpen(false); goPro(); }}
+          openExternal={(url) => void platform.openExternal(url)}
+        />
       )}
 
       {supportOpen && (

@@ -6,6 +6,7 @@ import WorldMapWiki from "./WorldMapWiki";
 import { useLang, LanguageSelect } from "./i18n";
 import { PersonaPicker } from "./PersonaPrompt";
 import { getPersona, setPersona, type PersonaId } from "./persona";
+import { OAuthConsent } from "./OAuthConsent";
 import { track } from "./analytics";
 
 type View = "app" | "auth" | "reset";
@@ -1882,6 +1883,9 @@ export const AuthGate: React.FC = () => {
   const isGuest = !!(session?.user as any)?.is_anonymous;
 
   if (view === "reset") return <ResetPasswordScreen />;
+
+  // AI app connection approval (remote MCP OAuth); handles its own sign-in.
+  if (isWikiRoute && window.location.pathname.replace(/\/+$/, "") === "/oauth/consent") return <OAuthConsent />;
 
   // ✅ Public wiki bypasses auth
   if (isWikiRoute) return <PublicWiki />;

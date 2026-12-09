@@ -100,8 +100,12 @@ export function mergeProjects(args: {
   local: Project;
   webRaw: Project;
   webLocal: Project;
+  // How the other side's copy of an item edited on both sides is named. Default: the web.
+  copy?: { label: string; idSuffix: string };
 }): { merged: Project; conflicts: MergeConflict[] } {
   const { baseLocal: b, baseWeb: bw, local: l, webRaw: w, webLocal: wl } = args;
+  const copyLabel = args.copy?.label ?? "web copy";
+  const copySuffix = args.copy?.idSuffix ?? "WEB";
   const hasBase = !!b && !!bw;
   const conflicts: MergeConflict[] = [];
   const at = <K extends keyof Project>(k: K) => ({ b: b?.[k], bw: bw?.[k], l: l[k], w: w[k], wl: wl[k] });
@@ -113,7 +117,7 @@ export function mergeProjects(args: {
     const copy: Document = {
       ...structuredClone(wd),
       id,
-      title: `${wd.title} (web copy)`,
+      title: `${wd.title} (${copyLabel})`,
       entityLinks: (wd.entityLinks ?? []).map((x) => ({ ...x, docId: id })),
       timelinePos: undefined, // don't double-place it on the timeline
     };
@@ -138,12 +142,12 @@ export function mergeProjects(args: {
       conflicts.push({ kind: "record", name: `${lc.name} / ${label}` });
       const copy: CollectionRow = structuredClone(wr);
       copy.id = newId("row");
-      const baseKey = `${String(wr.values?.id || "RECORD")}_WEB`;
+      const baseKey = `${String(wr.values?.id || "RECORD")}_${copySuffix}`;
       let key = baseKey;
       for (let n = 2; usedIds.has(key) || lc.rows.some((r) => String(r.values?.id) === key); n++) key = `${baseKey}_${n}`;
       usedIds.add(key);
       copy.values = { ...copy.values, id: key };
-      if (copy.values.name) copy.values.name = `${copy.values.name} (web copy)`;
+      if (copy.values.name) copy.values.name = `${copy.values.name} (${copyLabel})`;
       copy.descriptionLinks = copy.descriptionLinks?.map((x) => ({ ...x, docId: copy.id }));
       // Don't share asset files with the original: deleting either record deletes its
       // files. The copy keeps only images the original doesn't already have.

@@ -6,6 +6,34 @@ import { getExperience } from '../persona';
 
 const blankProject = () => createSeedProject(DEFAULT_PROJECT_NAME, getExperience());
 
+// The `updated_at` of each project row as this tab last loaded or wrote it. Saves only
+// go through while the row still has that value, so a change made elsewhere meanwhile
+// (the MCP server, another tab, a desktop push) is merged in rather than overwritten.
+const rowVersions = new Map<string, string>();
+export const getWebRowVersion = (rowId: string) => rowVersions.get(rowId) ?? null;
+export const setWebRowVersion = (rowId: string, updatedAt: string | null | undefined) => {
+  if (updatedAt) rowVersions.set(rowId, updatedAt);
+};
+
+// Thrown by saveProject when the row changed since this tab last saw it.
+export class WebProjectChangedError extends Error {
+  constructor() {
+    super('This project was changed somewhere else since it was opened.');
+    this.name = 'WebProjectChangedError';
+  }
+}
+
+// The row as stored now (for merging an outside change in), or null.
+export async function fetchWebProjectRow(rowId: string): Promise<{ project: Project; updatedAt: string } | null> {
+  const { data } = await supabase.from('projects').select('data, updated_at').eq('id', rowId).maybeSingle();
+  return data ? { project: data.data as Project, updatedAt: data.updated_at as string } : null;
+}
+
+export async function fetchWebRowUpdatedAt(rowId: string): Promise<string | null> {
+  const { data } = await supabase.from('projects').select('updated_at').eq('id', rowId).maybeSingle();
+  return (data?.updated_at as string | undefined) ?? null;
+}
+
 export const webPlatform: Platform = {
   async openExternal(url: string): Promise<void> {
     window.open(url, "_blank", "noopener,noreferrer");
@@ -42,7 +70,7 @@ export const webPlatform: Platform = {
     if (preferredId) {
       const res = await supabase
         .from('projects')
-        .select('id, name, data')
+        .select('id, name, data, updated_at')
         .eq('id', preferredId)
         .eq('user_id', userId)
         .maybeSingle();
@@ -53,7 +81,7 @@ export const webPlatform: Platform = {
     if (!data) {
       const res = await supabase
         .from('projects')
-        .select('id, name, data')
+        .select('id, name, data, updated_at')
         .eq('user_id', userId)
         .order('created_at')
         .limit(1)
@@ -67,12 +95,13 @@ export const webPlatform: Platform = {
       const { data: inserted } = await supabase
         .from('projects')
         .insert({ user_id: userId, name: DEFAULT_PROJECT_NAME, data: fresh })
-        .select('id, name, data')
+        .select('id, name, data, updated_at')
         .single();
       data = inserted;
     }
 
     if (!data) return null;
+    setWebRowVersion(data.id, data.updated_at);
     return { project: data.data as Project, rowId: data.id as string };
   },
 
@@ -93,9 +122,10 @@ export const webPlatform: Platform = {
     const { data, error } = await supabase
       .from('projects')
       .insert({ user_id: userId, name: project.name, data: project })
-      .select('id, name, data')
+      .select('id, name, data, updated_at')
       .single();
     if (error || !data) throw error ?? new Error('Failed to create project.');
+    setWebRowVersion(data.id, data.updated_at);
     return { project: data.data as Project, rowId: data.id as string };
   },
 
@@ -108,15 +138,23 @@ export const webPlatform: Platform = {
     // Supabase reports failures in `error` rather than throwing, and an update that
     // matches no row (expired session, RLS, deleted project) succeeds with zero rows.
     // Both must throw, or the app would show "Saved." and drop the unsaved changes.
-    const { data, error } = await supabase
+    const expected = rowVersions.get(rowId);
+    let q = supabase
       .from('projects')
       .update({ name: project.name, data: project, updated_at: new Date().toISOString() })
-      .eq('id', rowId)
-      .select('id');
+      .eq('id', rowId);
+    if (expected) q = q.eq('updated_at', expected);
+    const { data, error } = await q.select('id, updated_at');
     if (error) throw error;
     if (!Array.isArray(data) || data.length === 0) {
+      // Zero rows: either the row moved on (changed elsewhere) or we can't write it.
+      if (expected) {
+        const now = await fetchWebRowUpdatedAt(rowId).catch(() => null);
+        if (now && now !== expected) throw new WebProjectChangedError();
+      }
       throw new Error("The project wasn't saved. Check that you're still signed in.");
     }
+    setWebRowVersion(rowId, data[0].updated_at as string);
   },
 
   async saveProjectIfUnchanged(
@@ -134,6 +172,7 @@ export const webPlatform: Platform = {
     const { data, error } = await q.select('updated_at');
     if (error) throw error;
     const ok = Array.isArray(data) && data.length > 0;
+    if (ok) setWebRowVersion(rowId, data![0].updated_at as string);
     return { ok, updatedAt: ok ? (data![0].updated_at as string) : null };
   },
 

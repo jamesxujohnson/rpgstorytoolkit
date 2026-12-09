@@ -1,13 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';
-import type { Project, Collection } from '../types';
-import { toSlug, docVaultSegments, colVaultSegments } from './slugify';
-import { richContentToMarkdown, type ResolvedLink } from './docMarkdown';
-import { buildDatasetFile, serializeTextLinks } from '../dialogueExport';
+import type { Project } from '../types';
 import { createSeedProject, DEFAULT_PROJECT_NAME } from './seedProject';
 import { getExperience } from '../persona';
-import type { EntityLink } from '../types';
+import { joinPath, syncRenames, writeGameFiles, type VaultFs } from './vaultFiles';
+import { colVaultSegments } from './slugify';
 
 const VAULT_KEY = 'evenstory_vault_path';
 const RECENT_KEY = 'evenstory_recent_vaults';
@@ -71,6 +69,28 @@ export function getRecentVaults(): RecentVault[] {
 
 function saveRecentVaults(list: RecentVault[]): void {
   localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 12)));
+  void writeAgentRegistry(list.slice(0, 12));
+}
+
+// The local MCP server (mcp-server/) can't read the webview's localStorage, so the
+// recent-projects list is mirrored to ~/.rpgstorytoolkit/projects.json for it. That's
+// how Claude finds your projects with no setup. Best effort: never blocks the app.
+export const AGENT_REGISTRY_DIR = '.rpgstorytoolkit';
+async function writeAgentRegistry(list: RecentVault[]): Promise<void> {
+  try {
+    const { homeDir } = await import('@tauri-apps/api/path');
+    const dir = joinPath(await homeDir(), AGENT_REGISTRY_DIR);
+    await invoke('create_dir_all', { path: dir });
+    const body = { note: 'Written by RPG Story Toolkit for its MCP server: your recent projects, newest first.', projects: list };
+    await invoke('write_file', { path: joinPath(dir, 'projects.json'), content: JSON.stringify(body, null, 2) });
+  } catch (e) {
+    console.warn('agent registry write failed:', e);
+  }
+}
+
+// Refresh the registry once per launch (covers projects opened before this existed).
+export function syncAgentRegistry(): void {
+  void writeAgentRegistry(getRecentVaults());
 }
 
 export function addRecentVault(path: string, name?: string): void {
@@ -250,21 +270,7 @@ export async function openRecentVault(path: string): Promise<boolean> {
 
 // ── Path helpers ───────────────────────────────────────────────────────────
 
-// Join path segments with "/" (Windows accepts forward slashes, and our Rust
-// fs commands pass straight to std::fs which handles mixed separators). Trims
-// stray separators so we never produce "a//b". Keeps the first segment's root
-// (e.g. "C:\\Users\\x" or "/Users/x") intact.
-function joinPath(...parts: Array<string | undefined>): string {
-  const segs = parts.map((p) => String(p ?? "")).filter((p, i) => p.length > 0 || i === 0);
-  return segs
-    .map((s, i) => {
-      if (i > 0) s = s.replace(/^[/\\]+/, "");
-      if (i < segs.length - 1) s = s.replace(/[/\\]+$/, "");
-      return s;
-    })
-    .join("/");
-}
-
+// joinPath (vaultFiles.ts) builds every vault path.
 function evenstoryDir(vault: string): string {
   return joinPath(vault, ".evenstory");
 }
@@ -293,6 +299,47 @@ async function fsMkdir(path: string): Promise<void> {
 
 async function fsRename(from: string, to: string): Promise<void> {
   return invoke('rename_path', { from, to });
+}
+
+// The Tauri side of the shared vault writer (vaultFiles.ts).
+const tauriFs: VaultFs = {
+  exists: fsExists,
+  read: fsRead,
+  write: fsWrite,
+  mkdir: fsMkdir,
+  rename: fsRename,
+  listDir: (path) => invoke<string[]>('list_dir', { path }),
+  deleteFile: (path) => invoke('delete_file', { path }),
+  trash: (path) => invoke('trash_path', { path }),
+  pruneEmptyDirs: (path) => invoke('prune_empty_dirs', { path }),
+};
+
+// ── Outside edits (the local MCP server) ───────────────────────────────────
+// The MCP server (mcp-server/) edits .evenstory/project.json directly and then writes
+// .evenstory/external-edit.json. The app polls that small stamp file and, when it
+// changes, picks the project up again (merging with any unsaved edits).
+export const EXTERNAL_EDIT_FILE = "external-edit.json";
+
+export async function readExternalEditStamp(vault?: string): Promise<string | null> {
+  const v = vault ?? getVaultPath();
+  if (!v) return null;
+  try {
+    const path = joinPath(evenstoryDir(v), EXTERNAL_EDIT_FILE);
+    if (!(await fsExists(path))) return "";
+    return await fsRead(path);
+  } catch {
+    return null;
+  }
+}
+
+export async function readVaultProject(vault?: string): Promise<Project | null> {
+  const v = vault ?? getVaultPath();
+  if (!v) return null;
+  try {
+    return JSON.parse(await fsRead(projectFilePath(v))) as Project;
+  } catch {
+    return null;
+  }
 }
 
 // ── Sync link metadata (vault <-> web project) ──────────────────────────────
@@ -552,204 +599,6 @@ function guessMime(path: string): string {
   return map[ext] ?? 'application/octet-stream';
 }
 
-// ── Export builders ────────────────────────────────────────────────────────
-
-// Builds a link resolver bound to a document's folder depth, so relative paths
-// back to collections/ are correct for grouped (nested) documents.
-function makeLinkResolver(project: Project, doc: Project['documents'][number]) {
-  const upToRoot = '../'.repeat(docVaultSegments(doc.folderPath, doc.title).length);
-  return (collectionId: string, entityId: string): ResolvedLink | null => {
-    const col = project.collections.find(c => c.id === collectionId);
-    if (!col) return null;
-    const row = col.rows.find(r => r.id === entityId);
-    const anchor = String(row?.values['id'] ?? entityId);
-    return { path: `${upToRoot}tables/${colVaultSegments(col.folderPath, col.name).join('/')}.json`, anchor };
-  };
-}
-
-// Fallback for documents with no rich content: inject links into plain text.
-function injectEntityLinksPlain(
-  content: string,
-  links: EntityLink[],
-  resolve: (c: string, e: string) => ResolvedLink | null,
-): string {
-  const ordered = links
-    .filter(l => l.start >= 0 && l.end <= content.length && l.start < l.end)
-    .slice()
-    .sort((a, b) => b.start - a.start); // right-to-left so offsets stay valid
-  let result = content;
-  for (const link of ordered) {
-    const resolved = resolve(link.collectionId, link.entityId);
-    if (!resolved) continue;
-    const text = content.slice(link.start, link.end);
-    const md = `[${text}](${resolved.path}#${resolved.anchor})`;
-    result = result.slice(0, link.start) + md + result.slice(link.end);
-  }
-  return result;
-}
-
-function buildDocumentMarkdown(project: Project, doc: Project['documents'][number]): string {
-  const lines: string[] = [];
-  if (doc.title) lines.push(`# ${doc.title}`, '');
-
-  const resolve = makeLinkResolver(project, doc);
-  const links = doc.entityLinks ?? [];
-
-  // Prefer rich content (preserves headings/bold/italic/lists); fall back to plain text.
-  let body = richContentToMarkdown(doc.richContent, links, resolve);
-  if (body === null) body = injectEntityLinksPlain(doc.content ?? '', links, resolve);
-
-  if (body) lines.push(body);
-  return lines.join('\n');
-}
-
-function buildCollectionExport(collection: Collection, collections: Collection[]): Record<string, unknown>[] {
-  return collection.rows.map(row => {
-    const obj: Record<string, unknown> = {};
-    // Record links in String cells, per column label: `{ text, start, end, collection, record }`.
-    const links: Record<string, unknown[]> = {};
-    for (const field of collection.schema) {
-      obj[field.label] = row.values[field.id] ?? '';
-      const cell = field.type === 'string' ? row.cellLinks?.[field.id] : undefined;
-      const cellLinks = cell ? serializeTextLinks(collections, String(row.values[field.id] ?? ''), cell.links) : [];
-      if (cellLinks.length) links[field.label] = cellLinks;
-    }
-    // Only when a cell links a record, so plain rows keep their shape.
-    if (Object.keys(links).length) obj._links = links;
-    // The record's icon (the asset picked as its cover), as a path under assets/, so a game can use
-    // the same image. Underscored so it can't collide with a column label.
-    const icon = row.assets?.find(a => a.id === row.profileAssetId);
-    if (icon) obj._icon = icon.path;
-    return obj;
-  });
-}
-
-async function syncRenames(vault: string, prev: Project, next: Project): Promise<void> {
-  for (const nextCol of next.collections) {
-    const prevCol = prev.collections.find(c => c.id === nextCol.id);
-    if (!prevCol) continue;
-
-    const oldColParts = colVaultSegments(prevCol.folderPath, prevCol.name);
-    const newColParts = colVaultSegments(nextCol.folderPath, nextCol.name);
-    const oldColSlug = oldColParts.join('/');
-    const newColSlug = newColParts.join('/');
-
-    // Entity key renames — do inside old collection folder first
-    for (const nextRow of nextCol.rows) {
-      const prevRow = prevCol.rows.find(r => r.id === nextRow.id);
-      if (!prevRow) continue;
-      const oldKey = String(prevRow.values['id'] ?? '');
-      const newKey = String(nextRow.values['id'] ?? '');
-      if (oldKey && newKey && oldKey !== newKey) {
-        await fsRename(
-          joinPath(vault, "assets", oldColSlug, oldKey),
-          joinPath(vault, "assets", oldColSlug, newKey),
-        ).catch((e) => console.warn('entity folder rename failed:', e));
-      }
-    }
-
-    // Collection rename / regroup / move
-    if (oldColSlug !== newColSlug) {
-      if (newColParts.length > 1) {
-        const parent = newColParts.slice(0, -1).join('/');
-        await fsMkdir(joinPath(vault, "assets", parent)).catch(() => {});
-        await fsMkdir(joinPath(vault, "tables", parent)).catch(() => {});
-      }
-      await fsRename(joinPath(vault, "assets", oldColSlug), joinPath(vault, "assets", newColSlug))
-        .catch((e) => console.warn('collection assets rename failed:', e));
-      await fsRename(joinPath(vault, "tables", `${oldColSlug}.json`), joinPath(vault, "tables", `${newColSlug}.json`))
-        .catch((e) => console.warn('collection json rename failed:', e));
-    }
-  }
-
-  // Document renames/moves (folder path or leaf name changes)
-  for (const nextDoc of next.documents) {
-    const prevDoc = prev.documents.find(d => d.id === nextDoc.id);
-    if (!prevDoc) continue;
-    const oldParts = docVaultSegments(prevDoc.folderPath, prevDoc.title);
-    const newParts = docVaultSegments(nextDoc.folderPath, nextDoc.title);
-    if (oldParts.join('/') !== newParts.join('/')) {
-      if (newParts.length > 1) {
-        await fsMkdir(joinPath(vault, "documents", newParts.slice(0, -1).join('/'))).catch(() => {});
-      }
-      await fsRename(joinPath(vault, "documents", `${oldParts.join('/')}.md`), joinPath(vault, "documents", `${newParts.join('/')}.md`))
-        .catch((e) => console.warn('document rename failed:', e));
-    }
-  }
-}
-
-async function writeGameFiles(vault: string, project: Project): Promise<void> {
-  // Every condition (incl. Dialogue) is written to conditions/<slug>.json.
-  const datasets = project.datasets ?? [];
-  await fsMkdir(joinPath(vault, "conditions"));
-  const usedFiles = new Set<string>();
-  for (const ds of datasets) {
-    let slug = toSlug(ds.name) || ds.id;
-    while (usedFiles.has(`${slug}.json`)) slug = `${slug}_2`;
-    usedFiles.add(`${slug}.json`);
-    await fsWrite(joinPath(vault, "conditions", `${slug}.json`), JSON.stringify(buildDatasetFile(project, ds), null, 2));
-  }
-
-  // Prune stale condition files (from renamed/deleted conditions) so the folder mirrors state.
-  try {
-    const existing = await invoke<string[]>('list_dir', { path: joinPath(vault, "conditions") });
-    for (const name of existing) {
-      if (name.endsWith('.json') && !usedFiles.has(name)) {
-        await invoke('delete_file', { path: joinPath(vault, "conditions", name) }).catch(() => {});
-      }
-    }
-  } catch { /* list_dir unavailable on older desktop builds */ }
-
-  // Migrate away from the old folder names (dialogue/ and the earlier datasets/).
-  for (const old of ["dialogue", "datasets"]) {
-    if (await fsExists(joinPath(vault, old))) {
-      await invoke('trash_path', { path: joinPath(vault, old) }).catch(() => {});
-    }
-  }
-
-  // One-time migration: the tables folder was previously named "collections".
-  if ((await fsExists(joinPath(vault, "collections"))) && !(await fsExists(joinPath(vault, "tables")))) {
-    await fsRename(joinPath(vault, "collections"), joinPath(vault, "tables")).catch(() => {});
-  }
-
-  await fsMkdir(joinPath(vault, "tables"));
-  for (const collection of project.collections) {
-    const parts = colVaultSegments(collection.folderPath, collection.name);
-    if (parts.length > 1) {
-      await fsMkdir(joinPath(vault, "tables", parts.slice(0, -1).join('/')));
-    }
-    await fsWrite(
-      joinPath(vault, "tables", `${parts.join('/')}.json`),
-      JSON.stringify(buildCollectionExport(collection, project.collections), null, 2),
-    );
-  }
-
-  await fsMkdir(joinPath(vault, "documents"));
-  for (const doc of project.documents) {
-    const parts = docVaultSegments(doc.folderPath, doc.title);
-    if (parts.length > 1) {
-      await fsMkdir(joinPath(vault, "documents", parts.slice(0, -1).join('/')));
-    }
-    await fsWrite(
-      joinPath(vault, "documents", `${parts.join('/')}.md`),
-      buildDocumentMarkdown(project, doc),
-    );
-  }
-
-  // Clean up any empty folders left behind by renames/regroups
-  await invoke('prune_empty_dirs', { path: joinPath(vault, "assets") }).catch(() => {});
-  await invoke('prune_empty_dirs', { path: joinPath(vault, "tables") }).catch(() => {});
-  await invoke('prune_empty_dirs', { path: joinPath(vault, "documents") }).catch(() => {});
-
-  // Recreate explicitly-created (possibly empty) folders so they persist on disk.
-  for (const folder of project.documentFolders ?? []) {
-    if (folder.length) await fsMkdir(joinPath(vault, "documents", folder.map(toSlug).join('/'))).catch(() => {});
-  }
-  for (const folder of project.collectionFolders ?? []) {
-    if (folder.length) await fsMkdir(joinPath(vault, "tables", folder.map(toSlug).join('/'))).catch(() => {});
-  }
-}
-
 // ── Platform implementation ────────────────────────────────────────────────
 
 export const desktopPlatform: Platform = {
@@ -796,7 +645,7 @@ export const desktopPlatform: Platform = {
         await fsMkdir(evenstoryDir(vault));
         await fsWrite(filePath, JSON.stringify(blank, null, 2));
         // Also write the engine-readable files (documents/, tables/, dialogue/) immediately.
-        await writeGameFiles(vault, blank).catch((e) => console.warn('seed writeGameFiles failed:', e));
+        await writeGameFiles(tauriFs, vault, blank).catch((e) => console.warn('seed writeGameFiles failed:', e));
         return { project: blank, rowId: vault };
       }
 
@@ -865,14 +714,14 @@ export const desktopPlatform: Platform = {
       if (await fsExists(filePath)) {
         try {
           const prev = JSON.parse(await fsRead(filePath)) as Project;
-          await syncRenames(vault, prev, project);
+          await syncRenames(tauriFs, vault, prev, project);
         } catch (e) {
           console.warn('syncRenames failed:', e);
         }
       }
 
       await fsWrite(filePath, JSON.stringify(project, null, 2));
-      await writeGameFiles(vault, project);
+      await writeGameFiles(tauriFs, vault, project);
     } catch (e) {
       const msg = typeof e === 'string' ? e : (e as any)?.message ?? String(e);
       throw new Error(`Vault write failed: ${msg}`);

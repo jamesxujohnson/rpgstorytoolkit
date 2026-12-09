@@ -24,6 +24,9 @@ import {
   vaultAssetExists,
   listVaultAssetFiles,
   reconcileVaultAssets,
+  readExternalEditStamp,
+  readVaultProject,
+  syncAgentRegistry,
   type RecentVault,
   type VaultBackup,
 } from './desktop';
@@ -56,6 +59,9 @@ export {
   vaultAssetExists,
   listVaultAssetFiles,
   reconcileVaultAssets,
+  readExternalEditStamp,
+  readVaultProject,
+  syncAgentRegistry,
 };
 export type { RecentVault, VaultBackup };
 export type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';

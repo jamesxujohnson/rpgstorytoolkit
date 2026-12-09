@@ -1,0 +1,134 @@
+{
+  "manifest_version": "0.3",
+  "name": "rpg-story-toolkit",
+  "display_name": "RPG Story Toolkit",
+  "version": "1.0.0",
+  "description": "Read and edit your RPG Story Toolkit projects: documents, tables, records and dialogue.",
+  "long_description": "Connects Claude to the RPG Story Toolkit desktop app's projects on this computer. Claude can search your story, read and write documents, add and update records, link text to records, and edit conditions such as dialogue, all through the same rules the app uses (rename-safe links, unique IDs, engine files regenerated). Changes show up live in the open app, and a backup is kept before each editing session. Free, and nothing leaves your computer except what you share with Claude.",
+  "author": {
+    "name": "James Xu-Johnson",
+    "url": "https://rpgstorytoolkit.com"
+  },
+  "homepage": "https://rpgstorytoolkit.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jamesxujohnson/rpgstorytoolkit"
+  },
+  "icon": "icon.png",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": [
+    "worldbuilding",
+    "game development",
+    "story",
+    "rpg",
+    "dialogue"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "server/rpgst-mcp.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/rpgst-mcp.mjs",
+        "--vault",
+        "${user_config.projects}"
+      ],
+      "env": {
+        "RPGST_READ_ONLY": "${user_config.read_only}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "list_projects",
+      "description": "The projects you can work on"
+    },
+    {
+      "name": "get_overview",
+      "description": "Documents, tables and conditions at a glance"
+    },
+    {
+      "name": "search",
+      "description": "Find text across documents, records and dialogue"
+    },
+    {
+      "name": "read_document",
+      "description": "Read a document as Markdown with record links"
+    },
+    {
+      "name": "create_document",
+      "description": "Create a document"
+    },
+    {
+      "name": "update_document",
+      "description": "Edit, link, rename or move a document"
+    },
+    {
+      "name": "delete_document",
+      "description": "Delete a document"
+    },
+    {
+      "name": "get_table",
+      "description": "Read a table's records"
+    },
+    {
+      "name": "get_record",
+      "description": "Read one record and what links to it"
+    },
+    {
+      "name": "upsert_records",
+      "description": "Add or update records"
+    },
+    {
+      "name": "delete_records",
+      "description": "Delete records"
+    },
+    {
+      "name": "create_table",
+      "description": "Create a table"
+    },
+    {
+      "name": "update_table",
+      "description": "Add or rename fields"
+    },
+    {
+      "name": "get_condition",
+      "description": "Read a condition such as Dialogue"
+    },
+    {
+      "name": "edit_condition",
+      "description": "Add, change or delete condition entries"
+    },
+    {
+      "name": "create_condition",
+      "description": "Create a condition"
+    }
+  ],
+  "user_config": {
+    "projects": {
+      "type": "directory",
+      "title": "Project folders (optional)",
+      "description": "Leave empty to use the projects you've opened in the desktop app. Or pick project folders, or a folder that holds several.",
+      "multiple": true,
+      "required": false,
+      "default": []
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read only",
+      "description": "Let Claude read your projects but not change them.",
+      "required": false,
+      "default": false
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}

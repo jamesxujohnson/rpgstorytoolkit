@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node mcp-server/build.mjs --public",
+    "mcp:build": "tsc -p mcp-server && node mcp-server/build.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "tauri": "tauri"
