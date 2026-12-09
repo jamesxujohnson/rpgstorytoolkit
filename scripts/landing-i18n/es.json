@@ -284,5 +284,9 @@
  "t0d63b66": "Se está escribiendo: reintenta en la siguiente revisión.",
  "tad0e604": "Después, actualiza lo que hay en pantalla.",
  "tf9a7db3": "false = se está escribiendo: reintenta en la siguiente revisión.",
- "t6dd7069": "Evento Step. Desactiva el sandbox del sistema de archivos en Game Options para que pueda leer la carpeta del proyecto."
+ "t6dd7069": "Evento Step. Desactiva el sandbox del sistema de archivos en Game Options para que pueda leer la carpeta del proyecto.",
+ "t77b4e24": "Funciona con tu asistente de IA",
+ "t1fc81dd": "Conecta Claude, ChatGPT, Cursor o cualquier otra app compatible con MCP y pídele que lea tu mundo, escriba un borrador de una escena o rellene una tabla. Edita tu proyecto igual que la app, así que los enlaces, los ID de los registros y los archivos del motor se mantienen correctos. Gratis con la app de escritorio; conectar tus proyectos web requiere Pro.",
+ "td495cdf": "Conecta tu asistente de IA (MCP)",
+ "tf5def88": "Conecta asistentes de IA a tus proyectos web"
 }

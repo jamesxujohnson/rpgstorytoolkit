@@ -284,5 +284,9 @@
  "t0d63b66": "Wird gerade geschrieben: bei der nächsten Prüfung erneut versuchen.",
  "tad0e604": "Danach aktualisieren, was auf dem Bildschirm ist.",
  "tf9a7db3": "false = wird gerade geschrieben: bei der nächsten Prüfung erneut versuchen.",
- "t6dd7069": "Step-Event. Schalte in den Game Options die Dateisystem-Sandbox aus, damit es deinen Projektordner lesen kann."
+ "t6dd7069": "Step-Event. Schalte in den Game Options die Dateisystem-Sandbox aus, damit es deinen Projektordner lesen kann.",
+ "t77b4e24": "Funktioniert mit deinem KI-Assistenten",
+ "t1fc81dd": "Verbinde Claude, ChatGPT, Cursor oder jede andere App mit MCP-Unterstützung und lass sie deine Welt lesen, eine Szene entwerfen oder eine Tabelle ausfüllen. Sie bearbeitet dein Projekt so wie die App selbst, sodass Links, Datensatz-IDs und Engine-Dateien stimmen. Kostenlos mit der Desktop-App; die Verbindung zu deinen Web-Projekten erfordert Pro.",
+ "td495cdf": "Verbinde deinen KI-Assistenten (MCP)",
+ "tf5def88": "KI-Assistenten mit deinen Web-Projekten verbinden"
 }
