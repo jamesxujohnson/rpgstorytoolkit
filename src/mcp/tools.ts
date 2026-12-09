@@ -505,6 +505,7 @@ export const TOOLS: ToolDef[] = [
     name: "update_document",
     title: "Edit a document",
     readOnly: false,
+    destructive: true,
     description:
       "Edit a document. Prefer `replacements` (find/replace in unlinked text, keeps formatting and links) and `links` (link an exact phrase to a record) for small changes; `markdown` replaces the whole body; `append` adds Markdown at the end. Can also rename or move it. " +
       LINK_HELP,
@@ -872,6 +873,7 @@ export const TOOLS: ToolDef[] = [
     name: "edit_condition",
     title: "Edit a condition's entries",
     readOnly: false,
+    destructive: true,
     description:
       "Add, change or delete entries in a condition (e.g. dialogue lines). New entries go after the last entry with the same subject and field values, or at the end. Entry spec: { subject?: \"Table#ID\" | null, fields?: {label: value}, text? | value? (+valueType) | set?: {record, field, value} }. Record fields take a record ID. " +
       LINK_HELP,

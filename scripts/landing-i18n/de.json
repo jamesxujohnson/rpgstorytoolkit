@@ -288,5 +288,6 @@
  "t1fc81dd": "Verbinde Claude, ChatGPT, Cursor oder jede andere App mit MCP-Unterstützung und lass sie deine Welt lesen, eine Szene entwerfen oder eine Tabelle ausfüllen. Sie bearbeitet dein Projekt so wie die App selbst, sodass Links, Datensatz-IDs und Engine-Dateien stimmen. Kostenlos mit der Desktop-App; die Verbindung zu deinen Web-Projekten erfordert Pro.",
  "td495cdf": "Verbinde deinen KI-Assistenten (MCP)",
  "tf5def88": "KI-Assistenten mit deinen Web-Projekten verbinden",
- "t942780a": "Damit du eine Änderung ohne Neustart siehst, lass dein Spiel die Datei zweimal pro Sekunde prüfen und neu laden, sobald sich der Text ändert. Lässt sich die Datei noch nicht parsen, wird sie vielleicht gerade geschrieben: Behalte die alten Daten und versuche es bei der nächsten Prüfung erneut."
+ "t942780a": "Damit du eine Änderung ohne Neustart siehst, lass dein Spiel die Datei zweimal pro Sekunde prüfen und neu laden, sobald sich der Text ändert. Lässt sich die Datei noch nicht parsen, wird sie vielleicht gerade geschrieben: Behalte die alten Daten und versuche es bei der nächsten Prüfung erneut.",
+ "t64390be": "KI-Assistenten"
 }

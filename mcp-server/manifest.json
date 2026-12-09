@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "rpg-story-toolkit",
   "display_name": "RPG Story Toolkit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Read and edit your RPG Story Toolkit projects: documents, tables, records and dialogue.",
   "long_description": "Connects Claude to the RPG Story Toolkit desktop app's projects on this computer. Claude can search your story, read and write documents, add and update records, link text to records, and edit conditions such as dialogue, all through the same rules the app uses (rename-safe links, unique IDs, engine files regenerated). Changes show up live in the open app, and a backup is kept before each editing session. Free, and nothing leaves your computer except what you share with Claude.",
   "author": {
@@ -10,6 +10,11 @@
     "url": "https://rpgstorytoolkit.com"
   },
   "homepage": "https://rpgstorytoolkit.com",
+  "documentation": "https://rpgstorytoolkit.com/ai",
+  "support": "https://rpgstorytoolkit.com/ai#support",
+  "privacy_policies": [
+    "https://rpgstorytoolkit.com/privacy#ai-assistants"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/jamesxujohnson/rpgstorytoolkit"

@@ -288,5 +288,6 @@
  "t1fc81dd": "Conecta Claude, ChatGPT, Cursor o cualquier otra app compatible con MCP y pídele que lea tu mundo, escriba un borrador de una escena o rellene una tabla. Edita tu proyecto igual que la app, así que los enlaces, los ID de los registros y los archivos del motor se mantienen correctos. Gratis con la app de escritorio; conectar tus proyectos web requiere Pro.",
  "td495cdf": "Conecta tu asistente de IA (MCP)",
  "tf5def88": "Conecta asistentes de IA a tus proyectos web",
- "t942780a": "Para ver un cambio sin reiniciar, haz que tu juego revise el archivo dos veces por segundo y lo recargue cuando cambie el texto. Si el archivo aún no se puede analizar, puede que se esté escribiendo: conserva los datos anteriores y vuelve a intentarlo en la siguiente revisión."
+ "t942780a": "Para ver un cambio sin reiniciar, haz que tu juego revise el archivo dos veces por segundo y lo recargue cuando cambie el texto. Si el archivo aún no se puede analizar, puede que se esté escribiendo: conserva los datos anteriores y vuelve a intentarlo en la siguiente revisión.",
+ "t64390be": "Asistentes de IA"
 }
