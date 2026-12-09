@@ -443,7 +443,8 @@ const Modal: React.FC<{
   children: React.ReactNode;
   width?: number;
   title?: string;
-}> = ({ onClose, children, width = 860, title = "Assets" }) => {
+}> = ({ onClose, children, width = 860, title }) => {
+  const { t } = useLang();
   return (
     <div
       style={{
@@ -475,7 +476,7 @@ const Modal: React.FC<{
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-          <div style={{ fontSize: 14, fontWeight: 800 }}>{title}</div>
+          <div style={{ fontSize: 14, fontWeight: 800 }}>{title ?? t("nav.assets")}</div>
           <button
             type="button"
             onClick={onClose}
@@ -489,7 +490,7 @@ const Modal: React.FC<{
               height: 34,
             }}
           >
-            Close
+            {t("common.close")}
           </button>
         </div>
 
@@ -723,7 +724,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         title: t("dlg.createAccountTitle"),
         message,
         confirmText: t("profile.createAccount"),
-        cancelText: "Not now",
+        cancelText: t("plan.notNow"),
       })
       .then((ok) => {
         if (ok) {
@@ -737,7 +738,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Returns true if allowed; otherwise prompts to create one and returns false.
   const requireAccount = (action: string): boolean => {
     if (!isGuest) return true;
-    promptCreateAccount(`You'll need to create a free account to ${action}.`, action);
+    promptCreateAccount(t("gate." + action.replace(/ /g, "_"), `You'll need to create a free account to ${action}.`), action);
     return false;
   };
 
@@ -756,9 +757,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     track("upgrade_prompt_shown", { reason: "asset_limit" });
     const ok = await appModal.confirm({
       title: t("dlg.proFeature"),
-      message: `The free plan includes up to ${FREE_PROJECT_ASSET_LIMIT} uploaded images per project. Upgrade to Pro for unlimited uploads on the web, or use the desktop app, which is always free and unlimited.`,
+      message: t("gate.assetLimit").replace("{n}", String(FREE_PROJECT_ASSET_LIMIT)),
       confirmText: t("profile.upgradePro"),
-      cancelText: "Not now",
+      cancelText: t("plan.notNow"),
     });
     track("upgrade_prompt_result", { reason: "asset_limit", accepted: ok });
     if (ok) goPro();
@@ -798,7 +799,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   const themeIcon = themeMode === "dark" ? "🌙" : themeMode === "light" ? "☀️" : "⚙️";
-  const themeLabel = themeMode === "dark" ? "Dark" : themeMode === "light" ? "Light" : "System";
+  const themeLabel = themeMode === "dark" ? t("theme.dark") : themeMode === "light" ? t("theme.light") : t("theme.system");
 
   // Shared style for View/Tools dropdown menu items
   const viewMenuItemStyle: React.CSSProperties = {
@@ -810,7 +811,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     cursor: "pointer",
     padding: "8px 10px",
     fontSize: 13,
-    textAlign: "left",
+    textAlign: "start",
     display: "flex",
     justifyContent: "space-between",
     gap: 10,
@@ -1251,7 +1252,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setAssetPreview({ collectionId, rowId, assetId });
     } else {
       const url = await getSignedAssetUrl(a.path);
-      if (!url) { await appModal.alert("Could not open this asset.", { title: "Open failed" }); return; }
+      if (!url) { await appModal.alert(t("alert.openAssetFailed"), { title: t("alert.openFailed") }); return; }
       window.open(url, "_blank", "noopener,noreferrer");
     }
   };
@@ -1303,7 +1304,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         await platform.uploadAsset(uploadFile, path);
       } catch (uploadErr: any) {
         setUploadingCount((c) => Math.max(0, c - 1));
-        await appModal.alert(`Upload failed for "${f.name}": ${uploadErr.message}`, { title: "Upload failed" });
+        await appModal.alert(t("alert.uploadFailedFor").replace("{name}", f.name).replace("{err}", uploadErr.message), { title: t("alert.uploadFailed") });
         continue;
       }
 
@@ -1342,7 +1343,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       await platform.deleteAsset(asset.path);
     } catch (removeErr: any) {
-      await appModal.alert(`Delete failed: ${removeErr.message}`, { title: "Delete failed" });
+      await appModal.alert(t("alert.deleteFailedErr").replace("{err}", removeErr.message), { title: t("alert.deleteFailed") });
       return;
     }
 
@@ -1402,7 +1403,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       await platform.renameAssetFile(asset.path, newPath);
     } catch (e: any) {
-      await appModal.alert(`Rename failed: ${e?.message ?? e}`, { title: "Rename failed" });
+      await appModal.alert(t("alert.renameFailedErr").replace("{err}", String(e?.message ?? e)), { title: t("alert.renameFailed") });
       return;
     }
 
@@ -2013,7 +2014,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const name = await appModal.prompt({
       title: t("dlg.newCondition"),
       message: t("dlg.conditionName"),
-      defaultValue: "New condition",
+      defaultValue: t("dlg.newCondition"),
       placeholder: t("dlg.phConditionName"),
       confirmText: t("common.create"),
       cancelText: t("common.cancel"),
@@ -2054,7 +2055,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const ds = getDatasets(projectRef.current).find((d) => d.id === id);
       const ok = await appModal.confirm({
         title: t("dlg.deleteConditionQ"),
-        message: `Delete "${ds?.name ?? "this condition"}" and all its entries? This can't be undone.`,
+        message: t("dlg.deleteConditionMsg").replace("{name}", ds?.name ?? ""),
         confirmText: t("common.delete"),
         cancelText: t("common.cancel"),
         danger: true,
@@ -3243,8 +3244,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setIsDirty(JSON.stringify(next) !== lastSavedJsonRef.current);
     if (conflicts.length) {
       void appModal.alert(
-        `This project was changed outside the app while you had unsaved edits. Both were kept; where the same thing changed on both sides, the outside version was added as an "(outside edit)" copy:\n\n${conflicts.map((c) => `• ${c.kind}: ${c.name}`).join("\n")}`,
-        { title: "Project changed outside the app" }
+        `${t("alert.outsideEditBody")}\n\n${conflicts.map((c) => `• ${c.kind}: ${c.name}`).join("\n")}`,
+        { title: t("alert.outsideEditTitle") }
       );
     }
     return next;
@@ -3398,11 +3399,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setLoadingInit(true);
     try {
       const result = await platform.loadProject(userId, rowId);
-      if (!result) throw new Error("Couldn't open that project.");
+      if (!result) throw new Error(t("alert.openProjectFailed"));
       applyLoadedProject(result.project, result.rowId, userId);
       setWebProjects(await platform.listProjects(userId));
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Failed to open project.", { title: "Open project" });
+      appModal.alert(e?.message ?? t("alert.openProjectFailed"), { title: t("alert.openProject") });
     } finally {
       setLoadingInit(false);
     }
@@ -3411,7 +3412,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const createNewWebProject = async () => {
     setProjectSwitcherOpen(false);
     if (isGuest) {
-      promptCreateAccount("You'll need to create a free account to create more than one project.", "multi_project");
+      promptCreateAccount(t("gate.multiProject"), "multi_project");
       return;
     }
     if (!profile?.is_pro) {
@@ -3420,7 +3421,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         title: t("dlg.proFeature"),
         message: t("dlg.multiProjectPro"),
         confirmText: t("profile.upgradePro"),
-        cancelText: "Not now",
+        cancelText: t("plan.notNow"),
       });
       track("upgrade_prompt_result", { reason: "multi_project", accepted: ok });
       if (ok) goPro();
@@ -3433,7 +3434,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       applyLoadedProject(result.project, result.rowId, userId!);
       setWebProjects(await platform.listProjects(userId!));
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Failed to create project.", { title: "New project" });
+      appModal.alert(e?.message ?? t("alert.createProjectFailed"), { title: t("file.newProject") });
     } finally {
       setLoadingInit(false);
     }
@@ -3519,7 +3520,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const requireOnline = (): boolean => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      appModal.alert("You appear to be offline. Connect to the internet and try again.", { title: "Offline" });
+      appModal.alert(t("alert.offlineBody"), { title: t("sync.offline") });
       return false;
     }
     return true;
@@ -3560,7 +3561,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const desktopSignIn = async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setSignInError("You appear to be offline. Connect to the internet to sign in.");
+      setSignInError(t("alert.offlineSignIn"));
       return;
     }
     setSignInBusy(true);
@@ -3575,7 +3576,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setSignInContext("default");
       setSignInPassword("");
     } catch (e: any) {
-      setSignInError(e?.message ?? "Sign in failed.");
+      setSignInError(e?.message ?? t("alert.signInFailed"));
     } finally {
       setSignInBusy(false);
     }
@@ -3599,7 +3600,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           title: t("dlg.proRequired"),
           message: t("dlg.syncPro"),
           confirmText: t("profile.upgradePro"),
-          cancelText: "Not now",
+          cancelText: t("plan.notNow"),
         })
         .then((ok) => {
           if (ok) platform.openExternal("https://app.rpgstorytoolkit.com/?upgrade=1");
@@ -3673,7 +3674,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setWebPickerProjects(await webPlatform.listProjects(uid));
       setWebPickerOpen(true);
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Couldn't list your web projects.", { title: "Sync" });
+      appModal.alert(e?.message ?? t("alert.listWebFailed"), { title: t("dlg.sync") });
     } finally {
       setTransferBusy(false);
     }
@@ -3687,15 +3688,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const picked = await createVaultFolder();
     if (!picked) return;
     setLoadingInit(true);
-    setImportProgress({ title: "Importing from your web account", step: "Fetching the project…", done: 0, total: 0 });
+    setImportProgress({ title: t("import.title"), step: t("import.fetching"), done: 0, total: 0 });
     await resizeForLauncher(false);
     try {
       const result = await webPlatform.loadProject(uid, projectId);
-      if (!result) throw new Error("Project not found on your web account.");
+      if (!result) throw new Error(t("alert.webProjectNotFound"));
       const proj = normalizeLoadedProject(result.project, { keepAssetPaths: true });
       proj.name = result.project.name ?? proj.name;
       const webForm = structuredClone(proj);
-      const title = `Importing ${proj.name}`;
+      const title = t("import.importingName").replace("{name}", proj.name);
 
       const vault = (await renameVaultFolder(proj.name)) ?? picked;
 
@@ -3704,16 +3705,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const paths = collectAssetPaths(proj);
       const bytes = new Map<string, Uint8Array>();
       let fetched = 0;
-      setImportProgress({ title, step: "Downloading files", done: 0, total: paths.length });
+      setImportProgress({ title, step: t("import.downloading"), done: 0, total: paths.length });
       await runPool(paths, 8, async (p) => {
         const b = await webPlatform.readAssetBytes(p).catch(() => null);
         if (b) bytes.set(p, b);
         fetched += 1;
-        setImportProgress({ title, step: "Downloading files", done: fetched, total: paths.length });
+        setImportProgress({ title, step: t("import.downloading"), done: fetched, total: paths.length });
       });
       await rekeyAndUploadAssets(proj, bytes, (done, total) =>
-        setImportProgress({ title, step: "Saving files to your vault", done, total }));
-      setImportProgress({ title, step: "Writing project files…", done: 0, total: 0 });
+        setImportProgress({ title, step: t("import.saving"), done, total }));
+      setImportProgress({ title, step: t("import.writing"), done: 0, total: 0 });
       await platform.saveProject(vault, proj);
       await stampSynced(projectId, uid, proj, vault, webAssetPathsFor(proj, uid), null, webForm);
 
@@ -3727,10 +3728,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       lastSavedJsonRef.current = JSON.stringify(proj);
       setIsDirty(false);
       setImportProgress(null);
-      await appModal.alert("Imported from your web account and linked for sync.", { title: "Imported" });
+      await appModal.alert(t("alert.importedLinked"), { title: t("alert.imported") });
     } catch (e: any) {
       setImportProgress(null);
-      appModal.alert(e?.message ?? "Import failed.", { title: "Sync" });
+      appModal.alert(e?.message ?? t("alert.importFailedBody"), { title: t("dlg.sync") });
     } finally {
       setImportProgress(null);
       setLoadingInit(false);
@@ -3762,9 +3763,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setActiveCollectionId(norm.collections[0]?.id ?? "");
       lastSavedJsonRef.current = JSON.stringify(norm);
       setIsDirty(false);
-      await appModal.alert("New synced vault created and linked to a new project on your web account.", { title: "Synced vault" });
+      await appModal.alert(t("alert.syncedVaultBody"), { title: t("alert.syncedVault") });
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Failed to create synced project.", { title: "Sync" });
+      appModal.alert(e?.message ?? t("alert.createSyncedFailed"), { title: t("dlg.sync") });
     } finally {
       setLoadingInit(false);
     }
@@ -4013,7 +4014,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     opts: { download?: boolean; plan?: Map<string, { webPath: string; name: string; mime: string }> } = {}
   ) => {
     const result = await webPlatform.loadProject(accountId, webProjectId);
-    if (!result) throw new Error("The linked web project no longer exists.");
+    if (!result) throw new Error(t("alert.linkedWebGone"));
     const webProject = normalizeLoadedProject(result.project, { keepAssetPaths: true });
     webProject.name = result.project.name ?? webProject.name;
     const base = await getVaultSyncBase();
@@ -4055,7 +4056,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const syncMergeWithWeb = async (webProjectId: string, accountId: string): Promise<MergeConflict[]> => {
     if (dirtyRef.current) await saveProjectToSupabase();
     const local = projectRef.current;
-    if (!local) throw new Error("No project loaded.");
+    if (!local) throw new Error(t("alert.noProject"));
 
     // Read the web timestamp BEFORE the data: if the web changes after this, our push
     // is refused (optimistic concurrency) instead of overwriting that change.
@@ -4087,11 +4088,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   const describeConflicts = (conflicts: MergeConflict[]) => {
-    const label = (c: MergeConflict) => (c.kind === "document" ? "Document" : c.kind === "record" ? "Record" : "Condition entry in");
+    const label = (c: MergeConflict) => (c.kind === "document" ? t("conflict.document") : c.kind === "record" ? t("conflict.record") : t("conflict.conditionEntry"));
     const lines = conflicts.slice(0, 8).map((c) => `• ${label(c)} ${c.name}`);
-    if (conflicts.length > 8) lines.push(`• …and ${conflicts.length - 8} more`);
-    const count = conflicts.length === 1 ? "1 item was" : `${conflicts.length} items were`;
-    return `${count} edited both here and on the web, so both versions were kept (the web one is marked "(web copy)" or "_WEB"):\n\n${lines.join("\n")}\n\nReview them and delete the version you don't want.`;
+    if (conflicts.length > 8) lines.push(`• ${t("conflict.more").replace("{n}", String(conflicts.length - 8))}`);
+    const head = conflicts.length === 1 ? t("conflict.headOne") : t("conflict.headMany").replace("{n}", String(conflicts.length));
+    return `${head}\n\n${lines.join("\n")}\n\n${t("conflict.review")}`;
   };
 
   // File → Restore a backup… (desktop): replace the project with a backup snapshot.
@@ -4099,21 +4100,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setFileMenuOpen(false);
     const backups = await listVaultBackups();
     if (backups.length === 0) {
-      appModal.alert("There are no backups for this project yet. One is made automatically before a sync replaces or merges your work.", { title: "Restore a backup" });
+      appModal.alert(t("backup.none"), { title: t("backup.title") });
       return;
     }
     const reasonLabel: Record<string, string> = {
-      "before-pull": "before pulling from web",
-      "before-merge": "before merging with web",
-      "web-before-push": "web copy, before pushing over it",
-      "before-restore": "before restoring a backup",
+      "before-pull": t("backup.beforePull"),
+      "before-merge": t("backup.beforeMerge"),
+      "web-before-push": t("backup.webBeforePush"),
+      "before-restore": t("backup.beforeRestore"),
     };
     const file = await appModal.select({
-      title: "Restore a backup",
-      message: "Choose a snapshot to restore. Your current project is backed up first, so this can be undone.",
+      title: t("backup.title"),
+      message: t("backup.choose"),
       options: backups.map((b) => ({ value: b.file, label: `${b.date.toLocaleString()} (${reasonLabel[b.reason] ?? b.reason})` })),
       defaultValue: backups[0].file,
-      confirmText: "Restore",
+      confirmText: t("backup.restore"),
     });
     if (!file) return;
     try {
@@ -4126,9 +4127,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setActiveDocId(restored.documents[0]?.id ?? "");
       setActiveCollectionId(restored.collections[0]?.id ?? "");
       setIsDirty(true);
-      await appModal.alert("Backup restored.", { title: "Restore a backup" });
+      await appModal.alert(t("backup.restored"), { title: t("backup.title") });
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Couldn't read that backup.", { title: "Restore a backup" });
+      appModal.alert(e?.message ?? t("backup.readFailed"), { title: t("backup.title") });
     }
   };
 
@@ -4148,26 +4149,26 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       return;
     }
 
-    let webUpdated = "unknown";
+    let webUpdated = t("syncdlg.unknown");
     try {
       const { data } = await supabase.from("projects").select("updated_at").eq("id", syncMeta.webProjectId).maybeSingle();
       if (data?.updated_at) webUpdated = new Date(data.updated_at as string).toLocaleString();
     } catch { /* ignore */ }
     const localInfo = isDirty
-      ? "has unsaved changes right now"
+      ? t("syncdlg.unsaved")
       : syncMeta.lastSyncedAt
-        ? `last synced ${new Date(syncMeta.lastSyncedAt).toLocaleString()}`
-        : "not synced yet";
+        ? t("syncdlg.lastSynced").replace("{when}", new Date(syncMeta.lastSyncedAt).toLocaleString())
+        : t("syncdlg.notYet");
 
     // Merge is the safe default: it keeps changes from both sides. The overwrite
     // options remain for when you really want one side to win outright.
     const choice = await appModal.select({
       title: t("dlg.syncProject"),
-      message: `Web copy last updated: ${webUpdated}\nThis device: ${localInfo}\n\nMerge keeps changes from both sides (anything edited on both is kept twice). The overwrite options replace the other side entirely; a backup is saved on this device first.`,
+      message: t("syncdlg.message").replace("{web}", webUpdated).replace("{local}", localInfo),
       options: [
-        { value: "merge", label: "Merge: keep changes from both (recommended)" },
-        { value: "pull", label: "Pull: web → this device (overwrite local)" },
-        { value: "push", label: "Push: this device → web (overwrite web)" },
+        { value: "merge", label: t("syncdlg.merge") },
+        { value: "pull", label: t("syncdlg.pull") },
+        { value: "push", label: t("syncdlg.push") },
       ],
       defaultValue: "merge",
       confirmText: t("dlg.sync"),
@@ -4179,7 +4180,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       if (choice === "merge") {
         const conflicts = await syncMergeWithWeb(webProjectId, accountId);
-        await appModal.alert(conflicts.length ? describeConflicts(conflicts) : "Merged with your web account. Changes from both sides were kept.", { title: "Synced" });
+        await appModal.alert(conflicts.length ? describeConflicts(conflicts) : t("syncdlg.merged"), { title: t("launcher.synced") });
       } else if (choice === "push") {
         if (isDirty) await saveProjectToSupabase();
         // Keep the web copy we're about to replace (project data only; small download).
@@ -4187,17 +4188,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         if (current) await writeVaultBackup(normalizeLoadedProject(current.project, { keepAssetPaths: true }), "web-before-push");
         const res = await syncPushToWeb(webProjectId, accountId, { force: true });
         await stampSynced(webProjectId, accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
-        await appModal.alert("Pushed to your web account.", { title: "Synced" });
+        await appModal.alert(t("syncdlg.pushed"), { title: t("launcher.synced") });
       } else {
         const { project: pulled, webProject } = await syncPullFromWeb(webProjectId, accountId);
         await stampSynced(webProjectId, accountId, pulled, undefined, webAssetPathsFor(pulled, accountId), null, webProject);
-        await appModal.alert("Pulled from your web account.", { title: "Synced" });
+        await appModal.alert(t("syncdlg.pulled"), { title: t("launcher.synced") });
       }
     } catch (e: any) {
       const msg = e?.message === WEB_CONFLICT
-        ? "The web copy changed while syncing, so nothing on the web was overwritten. Run Sync now again to merge the latest changes."
-        : e?.message ?? "Sync failed.";
-      appModal.alert(msg, { title: "Sync" });
+        ? t("syncdlg.webConflict")
+        : e?.message ?? t("syncdlg.failed");
+      appModal.alert(msg, { title: t("dlg.sync") });
     } finally {
       setLoadingInit(false);
     }
@@ -4221,7 +4222,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       if (isDirty) await saveProjectToSupabase();
       const live = projectRef.current ?? project;
-      if (!live) throw new Error("No project loaded.");
+      if (!live) throw new Error(t("alert.noProject"));
       // Create the web row first to get its id, then push assets + data.
       const created = await webPlatform.createProject(uid, structuredClone(live) as Project);
       const clone = structuredClone(live) as Project;
@@ -4236,9 +4237,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       }
       await webPlatform.saveProject(created.rowId, clone);
       await stampSynced(created.rowId, uid, live, undefined, allWebPaths, null, clone);
-      await appModal.alert("This project is now synced to your web account.", { title: "Synced" });
+      await appModal.alert(t("syncdlg.nowSynced"), { title: t("launcher.synced") });
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Failed to sync this project.", { title: "Sync" });
+      appModal.alert(e?.message ?? t("syncdlg.syncProjectFailed"), { title: t("dlg.sync") });
     } finally {
       setLoadingInit(false);
     }
@@ -4318,7 +4319,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       if (unpushed) {
         const conflicts = await syncMergeWithWeb(webProjectId, accountId);
-        if (conflicts.length) void appModal.alert(describeConflicts(conflicts), { title: "Merged with web" });
+        if (conflicts.length) void appModal.alert(describeConflicts(conflicts), { title: t("syncdlg.mergedTitle") });
       } else {
         const { project: pulled, webProject } = await syncPullFromWeb(webProjectId, accountId);
         await stampSynced(webProjectId, accountId, pulled, undefined, webAssetPathsFor(pulled, accountId), null, webProject);
@@ -4354,13 +4355,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const ok = await openRecentVault(path);
       if (!ok) {
         setVaultStatus((s) => ({ ...s, [path]: false }));
-        appModal.alert("Can't find that project. It may have been moved or deleted.", { title: "Open project" });
+        appModal.alert(t("launcher.missingProject"), { title: t("alert.openProject") });
         return;
       }
       await loadOrCreateProject(userId ?? "local");
       setRecentVaults(getRecentVaults());
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Failed to open project.", { title: "Open project" });
+      appModal.alert(e?.message ?? t("alert.openProjectFailed"), { title: t("alert.openProject") });
     } finally {
       setLoadingInit(false);
     }
@@ -4458,12 +4459,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if (e?.message === NOT_A_VAULT_ERROR) {
         // Stay on the launcher and explain instead of bailing to an error screen.
         appModal.alert(
-          "That folder isn't a project. Pick a folder that already contains a project, or use Create new project to start one.",
+          t("alert.notAProjectBody"),
           { title: t("dlg.notAProject") }
         );
         return;
       }
-      setInitError(e?.message ?? "Failed to open vault.");
+      setInitError(e?.message ?? t("alert.openProjectFailed"));
       setNeedsVaultPicker(false);
     } finally {
       setVaultPickerBusy(false);
@@ -4497,7 +4498,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       await loadOrCreateProject(userId ?? "local");
       setRecentVaults(getRecentVaults());
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Failed to load project from vault.", { title: "Vault error" });
+      appModal.alert(e?.message ?? t("alert.loadProjectFailed"), { title: t("alert.projectError") });
     } finally {
       setVaultPickerBusy(false);
       setLoadingInit(false);
@@ -4532,8 +4533,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const msg =
         e?.message === "ALREADY_HERE" ? t("file.moveAlreadyHere") :
         e?.message === "MOVE_INTO_SELF" ? t("file.moveIntoSelf") :
-        (e?.message ?? "Failed to move project folder.");
-      appModal.alert(msg, { title: "Move project" });
+        (e?.message ?? t("alert.moveFailed"));
+      appModal.alert(msg, { title: t("alert.moveProject") });
     } finally {
       setVaultPickerBusy(false);
     }
@@ -4567,7 +4568,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!requireAccount("export projects")) return;
     trackFeature("export", { format: "rpgproject" });
     if (!project || !projectRowId) {
-      appModal.alert("No project loaded.", { title: "Export failed" });
+      appModal.alert(t("alert.noProject"), { title: t("alert.exportFailed") });
       return;
     }
     setTransferBusy(true);
@@ -4597,12 +4598,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       if (missing.length) {
         await appModal.alert(
-          `Project exported. ${missing.length} asset file(s) could not be found and were skipped.`,
+          t("alert.exportedMissing").replace("{n}", String(missing.length)),
           { title: t("dlg.exportComplete") }
         );
       }
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Export failed.", { title: "Export failed" });
+      appModal.alert(e?.message ?? t("alert.exportFailed"), { title: t("alert.exportFailed") });
     } finally {
       setTransferBusy(false);
     }
@@ -4735,14 +4736,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         const ok = await appModal.confirm({
           title: t("dlg.replaceProject"),
           message:
-            "Importing will replace your current project with the imported one. This can't be undone.",
+            t("alert.importReplaceMsg"),
           confirmText: t("replace.replace"),
           cancelText: t("common.cancel"),
         });
         if (!ok) return;
         setLoadingInit(true);
         await rekeyAndUploadAssets(imported, archive.assetBytes);
-        if (!projectRowId) throw new Error("No project to replace.");
+        if (!projectRowId) throw new Error(t("alert.noProjectToReplace"));
         await platform.saveProject(projectRowId, imported);
       }
 
@@ -4752,9 +4753,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setActiveCollectionId(imported.collections[0]?.id ?? "");
       lastSavedJsonRef.current = JSON.stringify(imported);
       setIsDirty(false);
-      await appModal.alert("Project imported.", { title: "Import complete" });
+      await appModal.alert(t("alert.projectImported"), { title: t("alert.importComplete") });
     } catch (e: any) {
-      appModal.alert(e?.message ?? "Import failed.", { title: "Import failed" });
+      appModal.alert(e?.message ?? t("alert.importFailedBody"), { title: t("alert.importFailed") });
     } finally {
       setTransferBusy(false);
       setLoadingInit(false);
@@ -4801,7 +4802,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         if (cancelled) return;
 
         if (!user) {
-          setInitError("Not authenticated. Please log in again.");
+          setInitError(t("alert.notAuthenticated"));
           setLoadingInit(false);
           return;
         }
@@ -4836,7 +4837,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
         await loadOrCreateProject(uid);
       } catch (e: any) {
-        const msg = typeof e === "string" ? e : (e?.message ?? JSON.stringify(e) ?? "Failed to initialize.");
+        const msg = typeof e === "string" ? e : (e?.message ?? JSON.stringify(e) ?? t("alert.initFailed"));
         setInitError(msg);
       } finally {
         if (!cancelled) setLoadingInit(false);
@@ -5368,7 +5369,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const docIds = Array.isArray(wikiDraftDocIds) ? wikiDraftDocIds : project.documents.map((d) => d.id);
       const colIds = Array.isArray(wikiDraftColIds) ? wikiDraftColIds : project.collections.map((c) => c.id);
 
-      if (docIds.length === 0) throw new Error("Select at least one page (document) to publish.");
+      if (docIds.length === 0) throw new Error(t("wikiPub.selectPage"));
 
       let homeDocId = wikiDraftHomeDocId;
       if (!homeDocId || !docIds.includes(homeDocId)) homeDocId = docIds[0];
@@ -5376,7 +5377,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const desired = normalizeWikiSlug(wikiDraftSlug || slugFromProjectName(project.name));
       const finalSlug = await ensureUniqueWikiSlug(desired, wikiRowId);
 
-      if (finalSlug !== desired) setWikiInfo(`That URL was taken. Using "${finalSlug}" instead.`);
+      if (finalSlug !== desired) setWikiInfo(t("wikiPub.slugTaken").replace("{slug}", finalSlug));
 
       const settings = {
         slugOverride: wikiDraftSlugOverride,
@@ -5447,7 +5448,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       setWikiModalOpen(false);
     } catch (e: any) {
-      setWikiErr(e?.message ?? "Failed to publish wiki.");
+      setWikiErr(e?.message ?? t("wikiPub.publishFailed"));
     } finally {
       setWikiBusy(false);
     }
@@ -5475,7 +5476,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setProject(nextProject);
       await saveProjectToSupabase(nextProject);
     } catch (e: any) {
-      setWikiErr(e?.message ?? "Failed to unpublish wiki.");
+      setWikiErr(e?.message ?? t("wikiPub.unpublishFailed"));
     } finally {
       setWikiBusy(false);
     }
@@ -5610,9 +5611,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if (error) throw error;
       setProfile(data as ProfileRow);
       setSavedUsername(editUsername.trim());
-      setProfileMsg("Username updated.");
+      setProfileMsg(t("acct.usernameUpdated"));
     } catch (e: any) {
-      setProfileErr(e?.message ?? "Failed to update username");
+      setProfileErr(e?.message ?? t("acct.usernameFailed"));
     } finally {
       setProfileBusy(false);
     }
@@ -5621,7 +5622,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const updateEmail = async () => {
     const next = editEmail.trim();
     if (!next) {
-      setProfileErr("Email cannot be empty.");
+      setProfileErr(t("acct.emailEmpty"));
       return;
     }
     setProfileBusy(true);
@@ -5630,11 +5631,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       const { data, error } = await supabase.auth.updateUser({ email: next });
       if (error) throw error;
-      setProfileMsg("Email update requested. Check your inbox to confirm the change.");
+      setProfileMsg(t("acct.emailRequested"));
       setSavedEmail(next);
       setUserEmail(data.user?.email ?? userEmail);
     } catch (e: any) {
-      setProfileErr(e?.message ?? "Failed to update email");
+      setProfileErr(e?.message ?? t("acct.emailFailed"));
     } finally {
       setProfileBusy(false);
     }
@@ -5647,7 +5648,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     const email = userEmail ?? editEmail.trim();
     if (!email) {
-      setProfileErr("No email address available.");
+      setProfileErr(t("acct.noEmail"));
       return;
     }
 
@@ -5657,9 +5658,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         redirectTo: window.location.origin,
       });
       if (error) throw error;
-      setProfileMsg("Password reset email sent. Check your inbox.");
+      setProfileMsg(t("acct.resetSent"));
     } catch (e: any) {
-      setProfileErr(e?.message ?? "Failed to send reset email");
+      setProfileErr(e?.message ?? t("acct.resetFailed"));
     } finally {
       setProfileBusy(false);
     }
@@ -5692,9 +5693,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if (error) throw error;
       setProfile(data as ProfileRow);
       await refreshAvatarSignedUrl((data as ProfileRow).avatar_path ?? null);
-      setProfileMsg("Profile picture updated.");
+      setProfileMsg(t("acct.avatarUpdated"));
     } catch (e: any) {
-      setProfileErr(e?.message ?? "Failed to upload avatar");
+      setProfileErr(e?.message ?? t("acct.avatarFailed"));
     } finally {
       setProfileBusy(false);
     }
@@ -5724,9 +5725,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       setProfile(data as ProfileRow);
       setAvatarUrl(null);
-      setProfileMsg("Profile picture removed.");
+      setProfileMsg(t("acct.avatarRemoved"));
     } catch (e: any) {
-      setProfileErr(e?.message ?? "Failed to remove avatar");
+      setProfileErr(e?.message ?? t("acct.avatarRemoveFailed"));
     } finally {
       setProfileBusy(false);
     }
@@ -5757,11 +5758,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
     try {
       const { data, error } = await supabase.functions.invoke("create-checkout", { body: { plan } });
-      if (error || !data?.url) throw error ?? new Error("No checkout URL returned.");
+      if (error || !data?.url) throw error ?? new Error(t("acct.noCheckoutUrl"));
       window.location.href = data.url;
     } catch {
       setPlanPickerOpen(false);
-      appModal.alert("Failed to start checkout.", { title: "Upgrade failed" });
+      appModal.alert(t("acct.checkoutFailed"), { title: t("acct.upgradeFailed") });
       setIsUpgrading(false);
     }
   };
@@ -5816,12 +5817,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       }
 
       const endNice = nextCancelAtIso ? new Date(nextCancelAtIso).toLocaleDateString() : null;
-      setProfileMsg(endNice ? `Subscription will cancel on ${endNice}. You keep Pro until then.` : "Subscription will cancel at period end.");
+      setProfileMsg(endNice ? t("acct.willCancelOn").replace("{date}", endNice) : t("acct.willCancel"));
 
       // Close modal only after success
       setCancelSubModalOpen(false);
     } catch (e: any) {
-      setProfileErr(e?.message ?? "Failed to cancel subscription.");
+      setProfileErr(e?.message ?? t("acct.cancelFailed"));
     } finally {
       setIsCancelling(false);
       setProfileBusy(false);
@@ -5843,7 +5844,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setIsDeletingAccount(true);
     setProfileBusy(true);
     setProfileErr(null);
-    setProfileMsg("Deleting your account…");
+    setProfileMsg(t("acct.deletingShort"));
 
     try {
       const { error } = await supabase.functions.invoke("delete-account");
@@ -5881,7 +5882,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         setLoadingInit(false);
       }
     } catch (e: any) {
-      await appModal.alert(e?.message ?? "Failed to delete project.", { title: "Delete failed" } as any);
+      await appModal.alert(e?.message ?? t("alert.deleteProjectFailed"), { title: t("alert.deleteFailed") } as any);
     } finally {
       setIsDeletingProject(false);
     }
@@ -5941,7 +5942,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     if (!profile.is_pro && project.documents.length >= FREE_DOC_LIMIT) {
       if (isGuest) {
-        promptCreateAccount("You'll need to create a free account to add more documents.", "doc_limit");
+        promptCreateAccount(t("gate.moreDocs"), "doc_limit");
       } else {
         // Don't dead-end on an alert: offer the upgrade right here.
         track("upgrade_prompt_shown", { reason: "doc_limit" });
@@ -5950,7 +5951,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             title: t("dlg.proFeature"),
             message: t("dlg.docLimitPro").replace("{n}", String(FREE_DOC_LIMIT)),
             confirmText: t("profile.upgradePro"),
-            cancelText: "Not now",
+            cancelText: t("plan.notNow"),
           })
           .then((ok) => {
             track("upgrade_prompt_result", { reason: "doc_limit", accepted: ok });
@@ -6034,7 +6035,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     // Rule: must keep at least one document OR one collection
     if (project.documents.length <= 1 && project.collections.length <= 0) {
-      appModal.alert("You must keep at least one document or one collection.", { title: "Cannot delete" });
+      appModal.alert(t("alert.keepOne"), { title: t("alert.cannotDelete") });
       return;
     }
 
@@ -6042,7 +6043,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (project.documents.length <= 1 && project.collections.length >= 1) {
       // ok
     } else if (project.documents.length <= 1) {
-      appModal.alert("You must keep at least one document or one collection.", { title: "Cannot delete" });
+      appModal.alert(t("alert.keepOne"), { title: t("alert.cannotDelete") });
       return;
     }
 
@@ -6189,7 +6190,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     // Rule: must keep at least one document OR one collection
     if (project.collections.length <= 1 && project.documents.length <= 0) {
-      appModal.alert("You must keep at least one document or one collection.", { title: "Cannot delete" });
+      appModal.alert(t("alert.keepOne"), { title: t("alert.cannotDelete") });
       return;
     }
 
@@ -6197,7 +6198,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (project.collections.length <= 1 && project.documents.length >= 1) {
       // ok
     } else if (project.collections.length <= 1) {
-      appModal.alert("You must keep at least one document or one collection.", { title: "Cannot delete" });
+      appModal.alert(t("alert.keepOne"), { title: t("alert.cannotDelete") });
       return;
     }
 
@@ -6357,7 +6358,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const deleteFolder = async (kind: "doc" | "col", path: string[]) => {
     const ok = await appModal.confirm({
       title: t("dlg.deleteFolder"),
-      message: `Delete "${path[path.length - 1]}" and everything inside it? This cannot be undone.`,
+      message: t("dlg.deleteFolderMsg").replace("{name}", path[path.length - 1]),
       confirmText: t("common.delete"),
       cancelText: t("common.cancel"),
       danger: true,
@@ -6370,7 +6371,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       );
       const remainingDocs = project.documents.length - removedIds.size;
       if (remainingDocs <= 0 && project.collections.length <= 0) {
-        appModal.alert("You must keep at least one document or one collection.", { title: "Cannot delete" });
+        appModal.alert(t("alert.keepOne"), { title: t("alert.cannotDelete") });
         return;
       }
       setProject((prev) => {
@@ -6392,7 +6393,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       );
       const remainingCols = project.collections.length - removedIds.size;
       if (remainingCols <= 0 && project.documents.length <= 0) {
-        appModal.alert("You must keep at least one document or one collection.", { title: "Cannot delete" });
+        appModal.alert(t("alert.keepOne"), { title: t("alert.cannotDelete") });
         return;
       }
       setProject((prev) => {
@@ -6814,7 +6815,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const label = await appModal.prompt({
       title: t("dlg.newColumn"),
       message: t("dlg.newColumnMsg"),
-      defaultValue: "New field",
+      defaultValue: t("dlg.newColumn"),
       placeholder: t("dlg.phColumnName"),
       confirmText: t("dlg.next"),
       cancelText: t("common.cancel"),
@@ -6828,12 +6829,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!normalizedId) return;
 
     if (normalizedId === "id" || normalizedId === "name") {
-      appModal.alert("'id' and 'name' are reserved column IDs.", { title: "Invalid column" });
+      appModal.alert(t("alert.reservedColumn"), { title: t("alert.invalidColumn") });
       return;
     }
 
     if (col.schema.some((f) => f.id === normalizedId)) {
-      appModal.alert("A column with that ID already exists in this collection.", { title: "Duplicate column" });
+      appModal.alert(t("alert.duplicateColumnMsg"), { title: t("alert.duplicateColumn") });
       return;
     }
 
@@ -6879,11 +6880,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const deleteFieldFromCollection = async (collectionId: Id, fieldId: Id) => {
     if (fieldId === "id" || fieldId === "name") {
-      appModal.alert("The 'id' and 'name' columns are required and cannot be deleted.", { title: "Cannot delete" });
+      appModal.alert(t("alert.requiredColumns"), { title: t("alert.cannotDelete") });
       return;
     }
     if (fieldId === "description") {
-      appModal.alert("The Description is a built-in field. You can hide it from this table instead of deleting it.", { title: "Cannot delete" });
+      appModal.alert(t("alert.descriptionBuiltIn"), { title: t("alert.cannotDelete") });
       return;
     }
 
@@ -7062,7 +7063,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       await platform.uploadAsset(uploadFile, path);
     } catch (error: any) {
-      appModal.alert(error.message, { title: "Upload failed" });
+      appModal.alert(error.message, { title: t("alert.uploadFailed") });
       return;
     }
 
@@ -7321,7 +7322,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       await platform.uploadAsset(uploadFile, path);
     } catch (error: any) {
-      appModal.alert(error.message, { title: "Upload failed" } as any);
+      appModal.alert(error.message, { title: t("alert.uploadFailed") } as any);
       return;
     }
 
@@ -8451,19 +8452,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         : project.collections;
 
       if (totalReplacements === 0) {
-        await appModal.alert("No unlinked text matched. Linked text is never changed.", { title: "Nothing to replace" });
+        await appModal.alert(t("replace.noMatch"), { title: t("replace.nothing") });
         return;
       }
 
       setProject((prev) => (prev ? { ...prev, documents, collections } : prev));
       setReplaceModalOpen(false);
       const where = [
-        docsChanged > 0 ? `${docsChanged} document${docsChanged === 1 ? "" : "s"}` : null,
-        recordsChanged > 0 ? `${recordsChanged} record${recordsChanged === 1 ? "" : "s"}` : null,
-      ].filter(Boolean).join(" and ");
+        docsChanged > 0 ? (docsChanged === 1 ? t("replace.doc1") : t("replace.docN").replace("{n}", String(docsChanged))) : null,
+        recordsChanged > 0 ? (recordsChanged === 1 ? t("replace.rec1") : t("replace.recN").replace("{n}", String(recordsChanged))) : null,
+      ].filter(Boolean).join(t("replace.and"));
       await appModal.alert(
-        `Replaced ${totalReplacements} occurrence${totalReplacements === 1 ? "" : "s"} across ${where}. Linked text was left untouched.`,
-        { title: "Replaced" }
+        (totalReplacements === 1 ? t("replace.done1") : t("replace.doneN").replace("{n}", String(totalReplacements))).replace("{where}", where),
+        { title: t("replace.doneTitle") }
       );
     } finally {
       setReplaceBusy(false);
@@ -8516,7 +8517,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         (l) => !(linkingSelection.end <= l.start || linkingSelection.start >= l.end)
       );
       if (overlapsNow) {
-        setLinkingNotice("Selection overlaps an existing link. Click the highlighted text to edit/unlink it.");
+        setLinkingNotice(t("link.overlap"));
         return;
       }
       const selText = activeEditorContent.slice(linkingSelection.start, linkingSelection.end);
@@ -8681,7 +8682,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const exportDatasetsJson = (datasetIds: Id[]) => {
     if (!project) {
-      appModal.alert("No project loaded.", { title: "Export failed" });
+      appModal.alert(t("alert.noProject"), { title: t("alert.exportFailed") });
       return;
     }
     const chosen = getDatasets(project).filter((d) => datasetIds.includes(d.id));
@@ -8728,15 +8729,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
           <button
             onClick={() => { setSignInModalOpen(false); setSignInContext("default"); }}
-            title={signInContext === "linkedOpen" ? "Keep editing offline; it won't sync until you sign in" : undefined}
+            title={signInContext === "linkedOpen" ? t("signin.workLocallyTip") : undefined}
             style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-2)", padding: "8px 12px", fontSize: 13, cursor: "pointer" }}
           >
-            {signInContext === "linkedOpen" ? "Work locally for now" : "Cancel"}
+            {signInContext === "linkedOpen" ? t("signin.workLocally") : t("common.cancel")}
           </button>
-          <button disabled={signInBusy} onClick={desktopSignIn} style={{ borderRadius: 8, border: "none", background: "var(--accent, #5b7fff)", color: "#fff", padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: signInBusy ? "default" : "pointer" }}>{signInBusy ? "Signing in…" : "Sign in"}</button>
+          <button disabled={signInBusy} onClick={desktopSignIn} style={{ borderRadius: 8, border: "none", background: "var(--accent, #5b7fff)", color: "#fff", padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: signInBusy ? "default" : "pointer" }}>{signInBusy ? t("signin.signingIn") : t("signin.signIn")}</button>
         </div>
         <div style={{ fontSize: 11, opacity: 0.6, marginTop: 12, lineHeight: 1.4 }}>
-          Use the same account as the web app. Login is free; syncing requires Pro.
+          {t("signin.sameAccount")}
         </div>
         <a
           href="https://app.rpgstorytoolkit.com/?auth=signup"
@@ -8744,7 +8745,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           rel="noreferrer"
           style={{ display: "inline-block", marginTop: 8, fontSize: 12, color: "var(--accent-text, #8ab4ff)", textDecoration: "underline", cursor: "pointer" }}
         >
-          Don't have an account? Sign up
+          {t("signin.noAccount")}
         </a>
       </div>
     </div>
@@ -8768,7 +8769,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           {total > 0 ? `${step} — ${done} of ${total}` : step}
         </div>
         <div style={{ fontSize: 12, color: "var(--splash-fg)", opacity: 0.5, maxWidth: 320, textAlign: "center" }}>
-          Large projects can take a few minutes. Keep the app open.
+          {t("import.keepOpen")}
         </div>
       </div>
     );
@@ -8820,7 +8821,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     style={{
                       flex: 1,
                       minWidth: 0,
-                      textAlign: "left",
+                      textAlign: "start",
                       border: "none",
                       background: "transparent",
                       color: "var(--text)",
@@ -8838,14 +8839,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   </button>
                   {vaultSyncStatus[v.path] && (
                     <span
-                      title={syncSession ? "Synced to your web account" : "Linked to a web account — sign in to sync"}
+                      title={syncSession ? t("launcher.syncedTip") : t("launcher.linkedTip")}
                       style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, borderRadius: 999, padding: "2px 8px", border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)" }}
                     >
                       {syncSession ? `☁ ${t("launcher.synced")}` : `☁ ${t("launcher.linked")}`}
                     </span>
                   )}
                   <span
-                    title="Stored on this device"
+                    title={t("launcher.localTip")}
                     style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, borderRadius: 999, padding: "2px 8px", border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-dim)" }}
                   >
                     {t("launcher.local")}
@@ -8888,14 +8889,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   type="button"
                   disabled={vaultPickerBusy || transferBusy}
                   onClick={() => doPullProject(p.id)}
-                  style={{ flex: 1, minWidth: 0, textAlign: "left", border: "none", background: "transparent", color: "var(--text)", cursor: "pointer", padding: 0 }}
-                  title="Import this project to a new folder on this device"
+                  style={{ flex: 1, minWidth: 0, textAlign: "start", border: "none", background: "transparent", color: "var(--text)", cursor: "pointer", padding: 0 }}
+                  title={t("launcher.importTip")}
                 >
                   <div style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name || t("common.untitled")}</div>
                   <div style={{ fontSize: 11, opacity: 0.6 }}>{t("launcher.notOnDevice")}</div>
                 </button>
                 <span
-                  title="On your web account"
+                  title={t("launcher.webTip")}
                   style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, borderRadius: 999, padding: "2px 8px", border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)" }}
                 >
                   ☁ {t("launcher.web")}
@@ -8996,15 +8997,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <button
                   onClick={() => { setImportChooserOpen(false); pullProjectFromWeb(); }}
-                  style={{ textAlign: "left", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "11px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
+                  style={{ textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "11px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
                 >
                   {t("launcher.fromWebAccount")}
                 </button>
                 <button
                   onClick={() => { setImportChooserOpen(false); importFileInputRef.current?.click(); }}
-                  style={{ textAlign: "left", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "11px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
+                  style={{ textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "11px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
                 >
-                  {t("launcher.fromFile")} (.{PROJECT_FILE_EXT})
+                  {t("launcher.fromFile")} <bdi>(.{PROJECT_FILE_EXT})</bdi>
                 </button>
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
@@ -9019,16 +9020,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           <div style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200 }}>
             <div style={{ width: 400, maxWidth: "90vw", maxHeight: "70vh", overflowY: "auto", background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 18 }}>
               <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>{t("dlg.importFromWeb")}</div>
-              <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 12 }}>Pick a project to copy into a new local vault (you'll choose a folder next).</div>
-              {webPickerProjects.length === 0 && <div style={{ fontSize: 13, opacity: 0.6, padding: "8px 0" }}>No projects found on this account.</div>}
+              <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 12 }}>{t("launcher.pickWeb")}</div>
+              {webPickerProjects.length === 0 && <div style={{ fontSize: 13, opacity: 0.6, padding: "8px 0" }}>{t("launcher.noWebProjects")}</div>}
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 {webPickerProjects.map((p) => (
                   <button
                     key={p.id}
                     onClick={() => doPullProject(p.id)}
-                    style={{ textAlign: "left", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "10px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
+                    style={{ textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "10px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
                   >
-                    {p.name || "Untitled"}
+                    {p.name || t("common.untitled")}
                   </button>
                 ))}
               </div>
@@ -9046,19 +9047,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>{t("dlg.allProjects")}</div>
               <div style={{ overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em" }}>On this device</div>
-                  {recentVaults.length === 0 && <div style={{ fontSize: 12, opacity: 0.6 }}>None.</div>}
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{t("launcher.onDevice")}</div>
+                  {recentVaults.length === 0 && <div style={{ fontSize: 12, opacity: 0.6 }}>{t("common.none")}</div>}
                   {recentVaults.map((v) => (
                     <button
                       key={v.path}
                       type="button"
                       onClick={() => { setAllProjectsModalOpen(false); openVaultAndLoad(v.path); }}
                       title={v.path}
-                      style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "left", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 12px", fontSize: 13, cursor: "pointer" }}
+                      style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 12px", fontSize: 13, cursor: "pointer" }}
                     >
                       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}>{v.name}</span>
                       <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, opacity: 0.85, color: vaultSyncStatus[v.path] ? "var(--accent-text)" : "var(--text-dim)" }}>
-                        {vaultSyncStatus[v.path] ? (syncSession ? "☁ Synced" : "☁ Linked") : "Local"}
+                        {vaultSyncStatus[v.path] ? (syncSession ? "☁ " + t("launcher.synced") : "☁ " + t("launcher.linked")) : t("launcher.local")}
                       </span>
                     </button>
                   ))}
@@ -9066,16 +9067,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                 {syncSession && launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Available from your web account</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{t("launcher.availableFromWeb")}</div>
                     {launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => { setAllProjectsModalOpen(false); doPullProject(p.id); }}
-                        style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "left", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 12px", fontSize: 13, cursor: "pointer" }}
+                        style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 12px", fontSize: 13, cursor: "pointer" }}
                       >
-                        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}>{p.name || "Untitled"}</span>
-                        <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, color: "var(--accent-text)" }}>☁ Web</span>
+                        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}>{p.name || t("common.untitled")}</span>
+                        <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, color: "var(--accent-text)" }}>☁ {t("launcher.web")}</span>
                       </button>
                     ))}
                   </div>
@@ -9226,7 +9227,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       {/* Offline indicator (fixed; doesn't affect layout) */}
       {isOffline && (
         <div
-          title={isDesktop ? "Local editing works; syncing is paused until you reconnect." : "Changes can't be saved until you reconnect."}
+          title={isDesktop ? t("offline.desktopTip") : t("offline.webTip")}
           style={{
             position: "fixed",
             bottom: 14,
@@ -9246,7 +9247,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           }}
         >
           <span style={{ width: 8, height: 8, borderRadius: 999, background: "currentColor", opacity: 0.8 }} />
-          Offline
+          {t("sync.offline")}
         </div>
       )}
 
@@ -9257,7 +9258,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         try { dismissed = sessionStorage.getItem(`desktop_notice_${project.id}`) === "1"; } catch { /* ignore */ }
         if (dismissed) return null;
         const mins = Math.max(0, Math.round((Date.now() - new Date(project.desktopSync.at).getTime()) / 60000));
-        const ago = mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : mins < 60 * 24 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`;
+        const ago = mins < 1 ? t("ago.now") : mins < 60 ? t("ago.min").replace("{n}", String(mins)) : mins < 60 * 24 ? t("ago.hour").replace("{n}", String(Math.round(mins / 60))) : t("ago.day").replace("{n}", String(Math.round(mins / 1440)));
         const dismiss = () => {
           try { sessionStorage.setItem(`desktop_notice_${project.id}`, "1"); } catch { /* ignore */ }
           setDesktopNoticeDismissed((d) => ({ ...d, [project.id]: true }));
@@ -9285,14 +9286,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             }}
           >
             <div>
-              <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>Also on your desktop app</div>
-              Last synced from desktop {ago}. If the desktop has changes that haven't synced yet, they'll be merged
-              with your edits here when it next syncs. Anything edited in both places is kept twice so you can choose.
+              <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{t("desktopNotice.title")}</div>
+              {t("desktopNotice.body").replace("{ago}", ago)}
             </div>
             <button
               type="button"
               onClick={dismiss}
-              title="Dismiss"
+              title={t("common.dismiss")}
               style={{ border: "none", background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 14, padding: 0, lineHeight: 1 }}
             >
               ✕
@@ -9339,14 +9339,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 display: "grid",
                 placeItems: "center",
               }}
-              title="Profile"
+              title={t("acct.profile")}
             >
               {isDesktop ? (
                 syncSession ? (
                   // Signed in to a web account on desktop — show its profile picture,
                   // falling back to the account initial.
                   avatarUrl ? (
-                    <img src={avatarUrl} alt="avatar" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    <img src={avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                   ) : (
                     <span style={{ fontSize: 14, fontWeight: 700, opacity: 0.9 }}>
                       {(syncSession.user?.email ?? "U").trim().charAt(0).toUpperCase()}
@@ -9359,7 +9359,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 // Guests have no account yet — show a neutral silhouette.
                 <span style={{ fontSize: 16, opacity: 0.7 }}>👤</span>
               ) : avatarUrl ? (
-                <img src={avatarUrl} alt="avatar" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               ) : (
                 <span style={{ fontSize: 14, fontWeight: 700, opacity: 0.9 }}>{avatarLabel}</span>
               )}
@@ -9395,7 +9395,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               <div
                 style={{
                   position: "absolute",
-                  left: 0,
+                  insetInlineStart: 0,
                   top: 40,
                   width: !isDesktop && !profile?.is_pro ? 360 : 280,
                   backgroundColor: "var(--bg-elevated)",
@@ -9445,7 +9445,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     <button
                       type="button"
                       onClick={() => { setProfileMenuOpen(false); setSignInModalOpen(true); }}
-                      style={{ borderRadius: 8, border: "1px solid var(--accent)", backgroundColor: "var(--accent-bg-2)", color: "var(--accent-text)", cursor: "pointer", padding: "8px 10px", fontSize: 13, fontWeight: 700, textAlign: "left" }}
+                      style={{ borderRadius: 8, border: "1px solid var(--accent)", backgroundColor: "var(--accent-bg-2)", color: "var(--accent-text)", cursor: "pointer", padding: "8px 10px", fontSize: 13, fontWeight: 700, textAlign: "start" }}
                     >
                       {t("profile.signInToSync")}
                     </button>
@@ -9457,7 +9457,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => setProfileMenuOpen(false)}
-                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "left", textDecoration: "none", display: "block" }}
+                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "start", textDecoration: "none", display: "block" }}
                     >
                       {t("profile.accountSettingsWeb")} ↗
                     </a>
@@ -9479,7 +9479,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         padding: "8px 10px",
                         fontSize: 13,
                         fontWeight: 700,
-                        textAlign: "left",
+                        textAlign: "start",
                       }}
                     >
                       {t("profile.createAccount")}
@@ -9498,7 +9498,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       cursor: "pointer",
                       padding: "8px 10px",
                       fontSize: 13,
-                      textAlign: "left",
+                      textAlign: "start",
                     }}
                   >
                     {t("profile.profileSettings")}
@@ -9519,7 +9519,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         opacity: isUpgrading ? 0.6 : 1,
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                       }}
                     >
                       {isUpgrading ? t("profile.openingCheckout") : t("profile.upgradePro")}
@@ -9534,7 +9534,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         setSupportOpen(true);
                         track("support_opened");
                       }}
-                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "left" }}
+                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "start" }}
                     >
                       ♥ {t("support.menu")}
                     </button>
@@ -9551,7 +9551,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       cursor: "pointer",
                       padding: "8px 10px",
                       fontSize: 13,
-                      textAlign: "left",
+                      textAlign: "start",
                       textDecoration: "none",
                       display: "block",
                       width: "100%",
@@ -9567,7 +9567,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         setProfileMenuOpen(false);
                         await desktopSignOut();
                       }}
-                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "left" }}
+                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "start" }}
                     >
                       {t("common.logOut")}
                     </button>
@@ -9593,7 +9593,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       cursor: "pointer",
                       padding: "8px 10px",
                       fontSize: 13,
-                      textAlign: "left",
+                      textAlign: "start",
                     }}
                   >
                     {t("common.logOut")}
@@ -9639,7 +9639,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               <div
                 style={{
                   position: "absolute",
-                  left: 0,
+                  insetInlineStart: 0,
                   top: 40,
                   width: 260,
                   backgroundColor: "var(--bg-elevated)",
@@ -9673,7 +9673,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                         marginBottom: 8,
                         display: "flex",
                         justifyContent: "space-between",
@@ -9705,7 +9705,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                         marginBottom: 6,
                       }}
                     >
@@ -9735,7 +9735,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                         marginBottom: 10,
                       }}
                     >
@@ -9761,7 +9761,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                         marginBottom: 10,
                       }}
                     >
@@ -9788,7 +9788,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       cursor: "pointer",
                       padding: "8px 10px",
                       fontSize: 13,
-                      textAlign: "left",
+                      textAlign: "start",
                       marginBottom: 8,
                     }}
                   >
@@ -9814,7 +9814,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     cursor: "pointer",
                     padding: "8px 10px",
                     fontSize: 13,
-                    textAlign: "left",
+                    textAlign: "start",
                     marginBottom: 8,
                   }}
                 >
@@ -9833,7 +9833,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     cursor: "pointer",
                     padding: "8px 10px",
                     fontSize: 13,
-                    textAlign: "left",
+                    textAlign: "start",
                     marginBottom: 8,
                   }}
                 >
@@ -9855,7 +9855,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     cursor: "pointer",
                     padding: "8px 10px",
                     fontSize: 13,
-                    textAlign: "left",
+                    textAlign: "start",
                     marginBottom: 8,
                     marginTop: -2,
                   }}
@@ -9877,11 +9877,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     cursor: transferBusy ? "default" : "pointer",
                     padding: "8px 10px",
                     fontSize: 13,
-                    textAlign: "left",
+                    textAlign: "start",
                     marginBottom: 6,
                   }}
                 >
-                  {transferBusy ? t("file.working") : `${t("file.exportProject")} (.${PROJECT_FILE_EXT})`}
+                  {transferBusy ? t("file.working") : <>{t("file.exportProject")} <bdi>(.{PROJECT_FILE_EXT})</bdi></>}
                 </button>
                 <button
                   type="button"
@@ -9896,7 +9896,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     cursor: transferBusy ? "default" : "pointer",
                     padding: "8px 10px",
                     fontSize: 13,
-                    textAlign: "left",
+                    textAlign: "start",
                     marginBottom: 8,
                   }}
                 >
@@ -9921,7 +9921,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       cursor: "pointer",
                       padding: "8px 10px",
                       fontSize: 13,
-                      textAlign: "left",
+                      textAlign: "start",
                       marginBottom: 10,
                       display: "flex",
                       alignItems: "center",
@@ -9930,14 +9930,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     }}
                   >
                     <span>{t("file.export")}</span>
-                    <span style={{ opacity: 0.9 }}>▸</span>
+                    <span className="flip-rtl" style={{ opacity: 0.9 }}>▸</span>
                   </button>
 
                   {exportMenuOpen && (
                     <div
                       style={{
                         position: "absolute",
-                        left: "100%",
+                        insetInlineStart: "100%",
                         top: 0,
                         width: 260,
                         backgroundColor: "var(--bg-elevated)",
@@ -9970,7 +9970,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                         }}
                       >
                         {t("file.exportConditionJson")}
@@ -9996,7 +9996,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                         }}
                       >
                         {t("file.exportTables")}
@@ -10020,7 +10020,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                         }}
                       >
                         {t("file.exportDocuments")}
@@ -10045,7 +10045,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                         }}
                       >
                         {t("file.exportAssets")}
@@ -10078,7 +10078,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                           fontWeight: 700,
                           display: "flex",
                           justifyContent: "space-between",
@@ -10109,7 +10109,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             return nv;
                           });
                         }}
-                        title="Automatically push to your web account a few seconds after each save (Pro). When the web copy is newer, changes from both sides are merged instead (backed up first)."
+                        title={t("file.autoSyncTip")}
                         style={{
                           width: "100%",
                           marginTop: 6,
@@ -10120,7 +10120,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
@@ -10147,7 +10147,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       <button
                         type="button"
                         onClick={restoreBackup}
-                        title="Snapshots saved on this device before a sync replaced or merged your work."
+                        title={t("backup.tip")}
                         style={{
                           width: "100%",
                           marginTop: 6,
@@ -10158,10 +10158,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                         }}
                       >
-                        Restore a backup…
+                        {t("backup.menu")}
                       </button>
                       </>
                     ) : (
@@ -10177,7 +10177,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           cursor: "pointer",
                           padding: "8px 10px",
                           fontSize: 13,
-                          textAlign: "left",
+                          textAlign: "start",
                         }}
                       >
                         {t("file.syncToWeb")}
@@ -10208,7 +10208,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                         marginBottom: 6,
                       }}
                     >
@@ -10227,7 +10227,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                         marginBottom: 6,
                       }}
                     >
@@ -10246,7 +10246,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                       }}
                     >
                       {t("file.switchProject")}
@@ -10266,7 +10266,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                         marginTop: 6,
                       }}
                     >
@@ -10295,7 +10295,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         cursor: "pointer",
                         padding: "8px 10px",
                         fontSize: 13,
-                        textAlign: "left",
+                        textAlign: "start",
                       }}
                     >
                       {t("file.deleteProject")}
@@ -10321,7 +10321,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 fontSize: 12,
                 padding: "6px 10px",
               }}
-              title="View"
+              title={t("menu.view")}
             >
               {t("menu.view")} ▾
             </button>
@@ -10330,7 +10330,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               <div
                 style={{
                   position: "absolute",
-                  left: 0,
+                  insetInlineStart: 0,
                   top: 40,
                   width: 260,
                   backgroundColor: "var(--bg-elevated)",
@@ -10398,7 +10398,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 fontSize: 12,
                 padding: "6px 10px",
               }}
-              title="Tools"
+              title={t("menu.tools")}
             >
               {t("menu.tools")} ▾
             </button>
@@ -10407,7 +10407,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               <div
                 style={{
                   position: "absolute",
-                  left: 0,
+                  insetInlineStart: 0,
                   top: 40,
                   width: 200,
                   backgroundColor: "var(--bg-elevated)",
@@ -10468,9 +10468,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 fontSize: 12,
                 padding: "6px 10px",
               }}
-              title="Open public wiki in a new tab"
+              title={t("wikiPub.openTip")}
             >
-              Wiki ↗
+              {t("wikiPub.openBtn")}
             </button>
           )}
           {/* ✅ 5: editable project name */}
@@ -10497,7 +10497,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 }}
                 onMouseEnter={(e) => (e.currentTarget.style.border = "1px solid var(--border-3)")}
                 onMouseLeave={(e) => (e.currentTarget.style.border = "1px solid transparent")}
-                title="Rename project"
+                title={t("file.renameProject")}
               >
                 {project.name}
                 <span style={{ opacity: 0.5, fontSize: 12 }}>✎</span>
@@ -10539,29 +10539,29 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             {isDesktop && (() => {
               const attention = localUnpushed || (!!syncSession && webHasNewer);
               const label = !syncMeta
-                ? "Local only"
+                ? t("chip.localOnly")
                 : !syncSession
-                  ? (localUnpushed ? "↑ Linked · changes" : "☁ Linked")
+                  ? (localUnpushed ? "↑ " + t("chip.linkedChanges") : "☁ " + t("launcher.linked"))
                   : webHasNewer && localUnpushed
-                    ? "⚠ Both changed"
+                    ? "⚠ " + t("chip.bothChanged")
                     : webHasNewer
-                      ? "⬇ Newer on web"
+                      ? "⬇ " + t("chip.newerOnWeb")
                       : localUnpushed
-                        ? "↑ Changes not synced"
-                        : "☁ Synced";
+                        ? "↑ " + t("chip.notSynced")
+                        : "☁ " + t("launcher.synced");
               const title = !syncMeta
-                ? "Local only — click to sync this project to your web account"
+                ? t("chip.localOnlyTip")
                 : !syncSession
                   ? (localUnpushed
-                    ? "Linked, with local changes not yet synced — sign in to sync"
-                    : "Linked to a web account — sign in to sync")
+                    ? t("chip.linkedChangesTip")
+                    : t("launcher.linkedTip"))
                   : webHasNewer && localUnpushed
-                    ? "Both this device and the web have changes — click to choose how to sync"
+                    ? t("chip.bothChangedTip")
                     : webHasNewer
-                      ? "A newer version is on the web — click to sync"
+                      ? t("chip.newerOnWebTip")
                       : localUnpushed
-                        ? "You have changes that aren't on the web yet — click to push them"
-                        : "Up to date with your web account";
+                        ? t("chip.notSyncedTip")
+                        : t("chip.syncedTip");
               return (
                 <button
                   type="button"
@@ -10588,7 +10588,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             <div ref={projectSwitcherRef} style={{ position: "relative" }}>
               <button
                 type="button"
-                title="Switch project"
+                title={t("file.switchProjectTip")}
                 onClick={() => {
                   if (!projectSwitcherOpen) {
                     if (isDesktop) refreshVaultSyncStatus();
@@ -10612,7 +10612,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 <div
                   style={{
                     position: "absolute",
-                    left: 0,
+                    insetInlineStart: 0,
                     top: 34,
                     width: 280,
                     background: "var(--bg-elevated)",
@@ -10626,13 +10626,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   }}
                 >
                   <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", padding: "4px 8px" }}>
-                    Your projects
+                    {t("switcher.yourProjects")}
                   </div>
 
                   {isDesktop ? (
                     <>
                       {recentVaults.length === 0 && (
-                        <div style={{ fontSize: 12, opacity: 0.6, padding: "6px 8px" }}>No recent projects.</div>
+                        <div style={{ fontSize: 12, opacity: 0.6, padding: "6px 8px" }}>{t("switcher.noRecent")}</div>
                       )}
                       {recentVaults.map((v) => {
                         const active = v.path === projectRowId;
@@ -10648,7 +10648,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               alignItems: "center",
                               gap: 6,
                               width: "100%",
-                              textAlign: "left",
+                              textAlign: "start",
                               border: "none",
                               borderRadius: 6,
                               background: active ? "var(--bg-row-sel)" : "transparent",
@@ -10662,17 +10662,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.name}</span>
                             {synced && (
                               <span
-                                title={syncSession ? "Synced to your web account" : "Linked to a web account. Sign in to sync."}
+                                title={syncSession ? t("launcher.syncedTip") : t("launcher.linkedTip")}
                                 style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, borderRadius: 999, padding: "1px 7px", border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)" }}
                               >
-                                {syncSession ? "☁ Synced" : "☁ Linked"}
+                                {syncSession ? "☁ " + t("launcher.synced") : "☁ " + t("launcher.linked")}
                               </span>
                             )}
                             <span
-                              title="Stored on this device"
+                              title={t("launcher.localTip")}
                               style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, borderRadius: 999, padding: "1px 7px", border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-dim)" }}
                             >
-                              Local
+                              {t("launcher.local")}
                             </span>
                           </button>
                         );
@@ -10682,22 +10682,22 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         <>
                           <div style={{ height: 1, background: "var(--border)", margin: "6px 0" }} />
                           <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", padding: "4px 8px" }}>
-                            From your web account
+                            {t("launcher.fromWebAccount")}
                           </div>
                           {launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).map((p) => (
                             <button
                               key={p.id}
                               type="button"
                               onClick={() => { setProjectSwitcherOpen(false); doPullProject(p.id); }}
-                              title="Import this project to a new folder on this device"
-                              style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                              title={t("launcher.importTip")}
+                              style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
                             >
-                              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name || "Untitled"}</span>
+                              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name || t("common.untitled")}</span>
                               <span
-                                title="On your web account — click to import"
+                                title={t("launcher.webImportTip")}
                                 style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, borderRadius: 999, padding: "1px 7px", border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)" }}
                               >
-                                ☁ Web
+                                ☁ {t("launcher.web")}
                               </span>
                             </button>
                           ))}
@@ -10708,22 +10708,22 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       <button
                         type="button"
                         onClick={() => { setProjectSwitcherOpen(false); handleCreateNewProject(); }}
-                        style={{ width: "100%", textAlign: "left", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                        style={{ width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
                       >
-                        ＋ Create new project
+                        ＋ {t("launcher.createProject")}
                       </button>
                       <button
                         type="button"
                         onClick={async () => { setProjectSwitcherOpen(false); if (isDirty) await saveProjectToSupabase(); openVaultAndLoad(null); }}
-                        style={{ width: "100%", textAlign: "left", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                        style={{ width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
                       >
-                        Open project…
+                        {t("launcher.openProject")}
                       </button>
                     </>
                   ) : (
                     <>
                       {webProjects.length === 0 && (
-                        <div style={{ fontSize: 12, opacity: 0.6, padding: "6px 8px" }}>No projects.</div>
+                        <div style={{ fontSize: 12, opacity: 0.6, padding: "6px 8px" }}>{t("switcher.noProjects")}</div>
                       )}
                       {webProjects.map((p) => {
                         const active = p.id === projectRowId;
@@ -10734,7 +10734,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             onClick={() => switchToProject(p.id)}
                             style={{
                               width: "100%",
-                              textAlign: "left",
+                              textAlign: "start",
                               border: "none",
                               borderRadius: 6,
                               background: active ? "var(--bg-row-sel)" : "transparent",
@@ -10748,7 +10748,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               textOverflow: "ellipsis",
                             }}
                           >
-                            {p.name || "Untitled"}
+                            {p.name || t("common.untitled")}
                           </button>
                         );
                       })}
@@ -10756,9 +10756,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       <button
                         type="button"
                         onClick={createNewWebProject}
-                        style={{ width: "100%", textAlign: "left", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                        style={{ width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
                       >
-                        ＋ New project{!profile?.is_pro ? "  ·  Pro" : ""}
+                        ＋ {t("file.newProject")}{!profile?.is_pro ? "  ·  Pro" : ""}
                       </button>
                     </>
                   )}
@@ -10828,9 +10828,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
               <div>
-                <div style={{ fontSize: 16, fontWeight: 700 }}>Profile</div>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>{t("acct.profile")}</div>
                 <div style={{ fontSize: 12, opacity: 0.75 }}>
-                  Avatar, username, email, password, subscription, logout, delete account.
+                  {t("acct.subtitle")}
                 </div>
               </div>
 
@@ -10867,7 +10867,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 }}
               >
                 {avatarUrl ? (
-                  <img src={avatarUrl} alt="avatar" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  <img src={avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                 ) : (
                   <span style={{ fontSize: 22, fontWeight: 800 }}>{avatarLabel}</span>
                 )}
@@ -10885,7 +10885,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     fontSize: 13,
                   }}
                 >
-                  Upload picture
+                  {t("acct.uploadPicture")}
                   <input
                     type="file"
                     accept="image/*"
@@ -10914,7 +10914,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       fontSize: 13,
                     }}
                   >
-                    Remove picture
+                    {t("acct.removePicture")}
                   </button>
                 )}
               </div>
@@ -10924,7 +10924,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ fontSize: 12, opacity: 0.8 }}>Username</div>
+                <div style={{ fontSize: 12, opacity: 0.8 }}>{t("acct.username")}</div>
                 <input
                   value={editUsername}
                   onChange={(e) => setEditUsername(e.target.value)}
@@ -10954,12 +10954,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     width: "fit-content",
                   }}
                 >
-                  Save username
+                  {t("acct.saveUsername")}
                 </button>
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ fontSize: 12, opacity: 0.8 }}>Email</div>
+                <div style={{ fontSize: 12, opacity: 0.8 }}>{t("auth.email")}</div>
                 <input
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
@@ -10989,18 +10989,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     width: "fit-content",
                   }}
                 >
-                  Update email
+                  {t("acct.updateEmail")}
                 </button>
-                <div style={{ fontSize: 11, opacity: 0.7 }}>Email changes usually require inbox confirmation.</div>
+                <div style={{ fontSize: 11, opacity: 0.7 }}>{t("acct.emailNote")}</div>
               </div>
             </div>
 
             <div style={{ height: 1, backgroundColor: "var(--border)", margin: "12px 0" }} />
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>Password</div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>{t("auth.password")}</div>
               <div style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.35 }}>
-                For security, password changes happen via email. We’ll send you a reset link.
+                {t("acct.passwordNote")}
               </div>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -11018,7 +11018,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     fontSize: 13,
                   }}
                 >
-                  Send password reset email
+                  {t("acct.sendReset")}
                 </button>
               </div>
             </div>
@@ -11027,11 +11027,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             <div style={{ height: 1, backgroundColor: "var(--border)", margin: "12px 0" }} />
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>Subscription</div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>{t("acct.subscription")}</div>
 
               {!profile?.is_pro ? (
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>You are on the Free plan. Upgrade to pro to unlock more features.</div>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>{t("acct.freePlan")}</div>
                   <button
                     type="button"
                     onClick={goPro}
@@ -11046,18 +11046,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       fontSize: 13,
                     }}
                   >
-                    {isUpgrading ? "Opening checkout…" : "Upgrade to Pro"}
+                    {isUpgrading ? t("profile.openingCheckout") : t("profile.upgradePro")}
                   </button>
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <div style={{ fontSize: 12, opacity: 0.75 }}>
                     {cancelScheduledAt
-                      ? `Cancellation scheduled — cancels on ${new Date(cancelScheduledAt).toLocaleDateString()}. You keep Pro until then.`
-                      : `Pro is active${profile.subscription_current_period_end
-                        ? ` (current period ends ${new Date(profile.subscription_current_period_end).toLocaleDateString()})`
-                        : ""
-                      }.`}
+                      ? t("acct.cancelScheduled").replace("{date}", new Date(cancelScheduledAt).toLocaleDateString())
+                      : profile.subscription_current_period_end
+                        ? t("acct.proActiveUntil").replace("{date}", new Date(profile.subscription_current_period_end).toLocaleDateString())
+                        : t("acct.proActive")}
                   </div>
 
                   {!cancelScheduledAt && (
@@ -11076,7 +11075,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         fontSize: 13,
                       }}
                     >
-                      {isCancelling ? "Cancelling…" : "Cancel subscription"}
+                      {isCancelling ? t("acct.cancelling") : t("acct.cancelSub")}
                     </button>
                   )}
                 </div>
@@ -11109,7 +11108,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   marginLeft: "auto",
                 }}
               >
-                Log out
+                {t("common.logOut")}
               </button>
 
               <button
@@ -11126,7 +11125,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   fontSize: 13,
                 }}
               >
-                Delete account
+                {t("acct.deleteAccount")}
               </button>
             </div>
 
@@ -11172,7 +11171,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     goPro();
                   }
                 }}
-                style={{ textAlign: "left", borderRadius: 10, border: "2px solid var(--accent)", backgroundColor: "var(--accent-bg)", color: "var(--text)", cursor: "pointer", padding: "11px 13px", display: "flex", flexDirection: "column", gap: 4 }}
+                style={{ textAlign: "start", borderRadius: 10, border: "2px solid var(--accent)", backgroundColor: "var(--accent-bg)", color: "var(--text)", cursor: "pointer", padding: "11px 13px", display: "flex", flexDirection: "column", gap: 4 }}
               >
                 <span style={{ fontSize: 14, fontWeight: 700 }}>{t("support.proTitle")}</span>
                 <span style={{ fontSize: 12, color: "var(--text-2)" }}>{t("support.proBody")}</span>
@@ -11184,7 +11183,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   setSupportOpen(false);
                   platform.openExternal(TIP_URL);
                 }}
-                style={{ textAlign: "left", borderRadius: 10, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text)", cursor: "pointer", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 4 }}
+                style={{ textAlign: "start", borderRadius: 10, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text)", cursor: "pointer", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 4 }}
               >
                 <span style={{ fontSize: 14, fontWeight: 700 }}>{t("support.tipTitle")} ↗</span>
                 <span style={{ fontSize: 12, color: "var(--text-2)" }}>{t("support.tipBody")}</span>
@@ -11246,7 +11245,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     onDoubleClick={() => startCheckout(plan)}
                     style={{
                       flex: "1 1 180px",
-                      textAlign: "left",
+                      textAlign: "start",
                       borderRadius: 10,
                       border: on ? "2px solid var(--accent)" : "1px solid var(--border-3)",
                       backgroundColor: on ? "var(--accent-bg)" : "transparent",
@@ -11334,9 +11333,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               boxShadow: "0 12px 30px var(--overlay-2)",
             }}
           >
-            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>Cancel subscription?</div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>{t("acct.cancelSubQ")}</div>
             <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 12, lineHeight: 1.4 }}>
-              Your subscription will be set to cancel at the end of your current billing period. You will keep Pro access until then.
+              {t("acct.cancelSubBody")}
             </div>
 
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
@@ -11354,7 +11353,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   fontSize: 13,
                 }}
               >
-                Never mind
+                {t("acct.neverMind")}
               </button>
 
               <button
@@ -11371,7 +11370,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   fontSize: 13,
                 }}
               >
-                {isCancelling ? "Cancelling…" : "Confirm cancel"}
+                {isCancelling ? t("acct.cancelling") : t("acct.confirmCancel")}
               </button>
             </div>
           </div>
@@ -11405,16 +11404,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               boxShadow: "0 12px 30px var(--overlay-2)",
             }}
           >
-            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8, color: "var(--danger-text)" }}>Delete account</div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8, color: "var(--danger-text)" }}>{t("acct.deleteAccount")}</div>
 
             <div style={{ fontSize: 12, opacity: 0.85, marginBottom: 10, lineHeight: 1.4 }}>
-              This permanently deletes your account and data. To confirm, type <b>delete</b> below.
+              {t("acct.deleteBody1")} <b>delete</b> {t("acct.deleteBody2")}
             </div>
 
             <input
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
-              placeholder='Type "delete" to confirm'
+              placeholder={t("acct.deletePlaceholder")}
               disabled={profileBusy || isDeletingAccount}
               style={{
                 width: "100%",
@@ -11431,7 +11430,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
             {isDeletingAccount && (
               <div style={{ fontSize: 12, color: "var(--warn-text)", marginBottom: 12, lineHeight: 1.4 }}>
-                Deleting your account… this can take a moment. Please don’t close this tab.
+                {t("acct.deletingBody")}
               </div>
             )}
 
@@ -11468,7 +11467,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   fontSize: 13,
                 }}
               >
-                {isDeletingAccount ? "Deleting…" : "Delete permanently"}
+                {isDeletingAccount ? t("acct.deleting") : t("acct.deletePermanently")}
               </button>
             </div>
           </div>
@@ -11586,7 +11585,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           <div style={{ width: 560, maxWidth: "100%", backgroundColor: "var(--bg-panel)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 14, boxShadow: "0 12px 30px var(--overlay-2)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
               <div>
-                <div style={{ fontSize: 16, fontWeight: 700 }}>{t("replace.title")}</div>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>{t("replace.doneTitle")}</div>
                 <div style={{ fontSize: 12, opacity: 0.75 }}>{t("replace.desc")}</div>
               </div>
               <button type="button" onClick={() => setReplaceModalOpen(false)} disabled={replaceBusy}
@@ -12413,7 +12412,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   fontSize: 13,
                 }}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
 
               <button
@@ -12461,7 +12460,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   type="button"
                   onClick={() => { trackFeature("layout", { mode: opt.mode }); setLayoutMode(opt.mode); setPanelSizes([]); }}
                   style={{
-                    textAlign: "left",
+                    textAlign: "start",
                     border: active ? "2px solid var(--accent)" : "1px solid var(--border-2)",
                     background: active ? "var(--bg-row-sel)" : "var(--bg-surface)",
                     borderRadius: 12,
@@ -12576,7 +12575,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           {(() => {
             const col = project.collections.find((c) => c.id === assetModalCollectionId);
             const row = col?.rows.find((r) => r.id === assetModalRowId);
-            if (!col || !row) return <div>Missing entity.</div>;
+            if (!col || !row) return <div>{t("record.missing")}</div>;
 
             const assets = row.assets ?? [];
             const profileId = row.profileAssetId;
@@ -12627,7 +12626,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           <span style={{ flexShrink: 0, display: "flex" }}><AssetTypeBadge name={a.name} mime={a.mime} size={10} /></span>
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                              {a.name} {isProfile ? <span style={{ fontSize: 11, opacity: 0.7 }}>(icon)</span> : null}
+                              {a.name} {isProfile ? <span style={{ fontSize: 11, opacity: 0.7 }}>({t("asset.iconTag")})</span> : null}
                             </div>
                             <div style={{ fontSize: 11, opacity: 0.55 }}>{(a.size / 1024).toFixed(1)} KB</div>
                           </div>
@@ -12640,7 +12639,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 const r = e.currentTarget.getBoundingClientRect();
                                 setAssetCtxMenu((cur) => (cur?.assetId === a.id ? null : { kind: "asset", colId: col.id, rowId: row.id, assetId: a.id, x: r.right, y: r.bottom }));
                               }}
-                              title="Actions"
+                              title={t("common.actions")}
                             >
                               ⋯
                             </button>
@@ -12697,12 +12696,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           className="infoIcon"
                           tabIndex={0}
                           role="button"
-                          aria-label="About documents"
+                          aria-label={t("side.aboutDocs")}
                         >
                           i
                           <span className="infoTooltip" role="tooltip">
-                            Write your world's story, lore, and dialogue, and link parts of it
-                            to entities in your collections. Organize documents into folders.
+                            {t("side.aboutDocsBody")}
                           </span>
                         </span>
                       </div>
@@ -12716,8 +12714,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           title={
                             atFreeDocLimit
                               ? isGuest
-                                ? `Create a free account to add more than ${FREE_DOC_LIMIT} documents`
-                                : `Free plan is limited to ${FREE_DOC_LIMIT} documents — upgrade to Pro for more`
+                                ? t("side.docLimitGuest").replace("{n}", String(FREE_DOC_LIMIT))
+                                : t("side.docLimitFree").replace("{n}", String(FREE_DOC_LIMIT))
                               : t("side.newDocument")
                           }
                           style={{ opacity: atFreeDocLimit ? 0.5 : 1, cursor: atFreeDocLimit ? "not-allowed" : "pointer" }}
@@ -12812,10 +12810,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             <span style={{ display: "flex", opacity: 0.5, flexShrink: 0 }}><IconFile /></span>
                             <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{d.title}</span>
                             {wikiIsPublished && publicDocIdSet.has(d.id) && (
-                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title="Public on the published wiki">Public</span>
+                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
                             )}
                             <div className="kebabWrap" data-docmenu={d.id}>
-                              <button type="button" className="kebabBtn" onClick={(e) => { e.stopPropagation(); setOpenDocMenuId((cur) => (cur === d.id ? null : d.id)); }} title="Actions">⋯</button>
+                              <button type="button" className="kebabBtn" onClick={(e) => { e.stopPropagation(); setOpenDocMenuId((cur) => (cur === d.id ? null : d.id)); }} title={t("common.actions")}>⋯</button>
                               {openDocMenuId === d.id && (
                                 <div className="kebabMenu">
                                   <button type="button" className="kebabMenuItem" onClick={(e) => { e.stopPropagation(); setOpenDocMenuId(null); renameDocument(d.id); }}>{t("common.rename")}</button>
@@ -12847,12 +12845,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           className="infoIcon"
                           tabIndex={0}
                           role="button"
-                          aria-label="About the database"
+                          aria-label={t("side.aboutDb")}
                         >
                           i
                           <span className="infoTooltip" role="tooltip">
-                            Define your world's data, like characters, monsters, items, and
-                            locations, as tables of records. Organize tables into folders.
+                            {t("side.aboutDbBody")}
                           </span>
                         </span>
                       </div>
@@ -12870,7 +12867,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           type="button"
                           className="iconBtn"
                           onClick={() => addFolder("col", [])}
-                          title="New folder"
+                          title={t("side.newFolder")}
                         >
                           <IconNewFolder />
                         </button>
@@ -12953,10 +12950,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             <span style={{ width: 9, height: 9, borderRadius: 999, background: c.color, flexShrink: 0 }} />
                             <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{c.name}</span>
                             {wikiIsPublished && publicCollectionIdSet.has(c.id) && (
-                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid rgba(79,140,255,0.35)", background: "rgba(79,140,255,0.12)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title="Public on the published wiki">Public</span>
+                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid rgba(79,140,255,0.35)", background: "rgba(79,140,255,0.12)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
                             )}
                             <div className="kebabWrap" data-colmenu={c.id}>
-                              <button type="button" className="kebabBtn" onClick={(e) => { e.stopPropagation(); setOpenColMenuId((cur) => (cur === c.id ? null : c.id)); }} title="Actions">⋯</button>
+                              <button type="button" className="kebabBtn" onClick={(e) => { e.stopPropagation(); setOpenColMenuId((cur) => (cur === c.id ? null : c.id)); }} title={t("common.actions")}>⋯</button>
                               {openColMenuId === c.id && (
                                 <div className="kebabMenu">
                                   <button type="button" className="kebabMenuItem" onClick={(e) => { e.stopPropagation(); setOpenColMenuId(null); renameCollection(c.id); }}>{t("common.rename")}</button>
@@ -12984,10 +12981,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                             <div style={{ fontWeight: 800, fontSize: 12, opacity: 0.85 }}>{t("nav.assets")}</div>
-                            <span className="infoIcon" tabIndex={0} role="button" aria-label="About assets">
+                            <span className="infoIcon" tabIndex={0} role="button" aria-label={t("side.aboutAssets")}>
                               i
                               <span className="infoTooltip" role="tooltip">
-                                Files attached to your table records. Upload from a record's menu.
+                                {t("side.aboutAssetsBody")}
                               </span>
                             </span>
                           </div>
@@ -12995,7 +12992,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                         <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 10 }}>
                           {assetsTreeRows.length === 0 && (
-                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>No assets yet.</div>
+                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noAssets")}</div>
                           )}
                           {assetsTreeRows.map((row) => {
                             if (row.kind === "collection") {
@@ -13027,7 +13024,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                   <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{row.label}</span>
                                   <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
                                   <div className="kebabWrap" data-assetkebab>
-                                    <button type="button" className="kebabBtn" title="Actions"
+                                    <button type="button" className="kebabBtn" title={t("common.actions")}
                                       onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: r.right, y: r.bottom }); }}>⋯</button>
                                   </div>
                                 </div>
@@ -13039,12 +13036,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               <div key={a.id} className="treeRow"
                                 onClick={() => openAssetPreview(row.colId, row.rowId, a.id)}
                                 onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: e.clientX, y: e.clientY }); }}
-                                title="Open"
+                                title={t("common.open")}
                                 style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 44, paddingRight: 6, height: 26, borderRadius: 6, cursor: "pointer" }}>
                                 <span style={{ flexShrink: 0, display: "flex" }}><AssetTypeBadge name={a.name} mime={a.mime} /></span>
                                 <span style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0, opacity: 0.85 }}>{a.name}</span>
                                 <div className="kebabWrap" data-assetkebab>
-                                  <button type="button" className="kebabBtn" title="Actions"
+                                  <button type="button" className="kebabBtn" title={t("common.actions")}
                                     onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: r.right, y: r.bottom }); }}>⋯</button>
                                 </div>
                               </div>
@@ -13060,21 +13057,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                             <div style={{ fontWeight: 800, fontSize: 12, opacity: 0.85 }}>{t("nav.conditions")}</div>
-                            <span className="infoIcon" tabIndex={0} role="button" aria-label="About conditions">
+                            <span className="infoIcon" tabIndex={0} role="button" aria-label={t("side.aboutConds")}>
                               i
                               <span className="infoTooltip" role="tooltip">
-                                Create conditions to give an output result. Especially useful for game developers: map your fields to a dialogue line, a value, or a record's column that your engine reads. Click one to edit it.
+                                {t("side.aboutCondsBody")}
                               </span>
                             </span>
                           </div>
-                          <button type="button" className="iconBtn" onClick={addDataset} title="New condition">
+                          <button type="button" className="iconBtn" onClick={addDataset} title={t("dlg.newCondition")}>
                             <IconNewDataset />
                           </button>
                         </div>
 
                         <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 10 }}>
                           {datasetTreeRows.length === 0 && (
-                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>No conditions yet.</div>
+                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noConds")}</div>
                           )}
                           {datasetTreeRows.map((row) => {
                             if (row.kind === "leaf") {
@@ -13094,7 +13091,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 <div key={"ds:" + row.datasetId} className="treeRow"
                                   onClick={() => openDataset(row.datasetId)}
                                   onContextMenu={(e) => { e.preventDefault(); renameDataset(row.datasetId); }}
-                                  title="Open condition (right-click to rename)"
+                                  title={t("side.openCondTip")}
                                   style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6, paddingRight: 6, height: 26, cursor: "pointer", borderRadius: 6, color: "var(--text)", background: selected ? "var(--bg-row-sel)" : undefined }}>
                                   <span
                                     onClick={(e) => { e.stopPropagation(); setCollapsedDialogueGroups((p) => ({ ...p, ["ds:" + row.datasetId]: !(p["ds:" + row.datasetId] ?? true) })); }}
@@ -13167,24 +13164,23 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           type="button"
                           className="iconBtn"
                           onClick={closeRecordPage}
-                          title="Close page"
+                          title={t("record.closePage")}
                           style={{ flexShrink: 0 }}
                         >
-                          ←
+                          <span className="flip-rtl">←</span>
                         </button>
                       )}
                       <div style={{ fontWeight: 800, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {showRecordPage
-                          ? `${recordPageCollection?.name ?? "Record"} · ${getRowLabel(recordPageRow!) || recordPageRow!.id}`
+                          ? `${recordPageCollection?.name ?? t("conflict.record")} · ${getRowLabel(recordPageRow!) || recordPageRow!.id}`
                           : activeDoc ? activeDoc.title : t("tbl.noDoc")}
                       </div>
 
                       {!showRecordPage && (
-                        <span className="infoIcon" tabIndex={0} role="button" aria-label="How linking works">
+                        <span className="infoIcon" tabIndex={0} role="button" aria-label={t("link.howTitle")}>
                           i
                           <span className="infoTooltip" role="tooltip">
-                            Link text to a record by highlighting words, then choosing a table/record. You can also type
-                            “/” in the editor to add a record quickly.
+                            {t("link.howBody")}
                           </span>
                         </span>
                       )}
@@ -13227,14 +13223,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         }}
                       >
                         <div className="linkPopoverHeader">
-                          <div className="linkPopoverTitle">{editingLinkId ? "Link" : "Create link"}</div>
+                          <div className="linkPopoverTitle">{editingLinkId ? t("link.link") : t("link.create")}</div>
 
                           <button type="button" className="linkPopoverClose" onClick={closeLinkEditor}>
                             ✕
                           </button>
                         </div>
 
-                        <div className="linkPanelFixedTopLine">{`Selected: "${selectedDisplayText}"`}</div>
+                        <div className="linkPanelFixedTopLine">{t("link.selected").replace("{text}", selectedDisplayText)}</div>
 
                         {linkingNotice && <div style={{ fontSize: 12, color: "var(--danger-text)", marginTop: -2 }}>{linkingNotice}</div>}
 
@@ -13243,7 +13239,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         <div className="linkForm">
                           {/* Table + record selection (both create and edit) */}
                           <div className="linkFieldRow">
-                            <span className="linkFieldLabel">Table</span>
+                            <span className="linkFieldLabel">{t("link.table")}</span>
                             <select
                               className="themed-select linkInput"
                               value={linkingCollectionId}
@@ -13252,7 +13248,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 setLinkingEntityId("");
                               }}
                             >
-                              <option value="">Choose table…</option>
+                              <option value="">{t("link.chooseTable")}</option>
                               {project.collections.map((c) => (
                                 <option key={c.id} value={c.id}>
                                   {c.name}
@@ -13262,14 +13258,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           </div>
 
                           <div className="linkFieldRow">
-                            <span className="linkFieldLabel">Record</span>
+                            <span className="linkFieldLabel">{t("conflict.record")}</span>
                             <select
                               className="themed-select linkInput"
                               value={linkingEntityId}
                               onChange={(e) => setLinkingEntityId(e.target.value as any)}
                               disabled={!linkingCollectionId}
                             >
-                              <option value="">Choose record…</option>
+                              <option value="">{t("link.chooseRecord")}</option>
                               {(project.collections.find((c) => c.id === linkingCollectionId)?.rows ?? []).map((r) => (
                                 <option key={r.id} value={r.id}>
                                   {getRowLabel(r)}
@@ -13291,7 +13287,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 (!editingLinkId && (!linkingSelection || selectionOverlapsExistingLink))
                               }
                             >
-                              {editingLinkId ? "Save" : "Create link"}
+                              {editingLinkId ? t("common.save") : t("link.create")}
                             </button>
 
                             {editingLinkId && (
@@ -13303,7 +13299,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                   closeLinkEditor();
                                 }}
                               >
-                                Unlink
+                                {t("link.unlink")}
                               </button>
                             )}
                           </div>
@@ -13331,7 +13327,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 <input
                                   value={String(recordPageRow!.values["name"] ?? "")}
                                   onChange={(e) => updateCollectionCell(cid, rid, "name", e.target.value)}
-                                  placeholder={String(recordPageRow!.values["id"] ?? "Untitled")}
+                                  placeholder={String(recordPageRow!.values["id"] ?? t("common.untitled"))}
                                   style={{ width: "100%", border: "none", background: "transparent", color: "var(--text)", fontSize: 28, fontWeight: 800, padding: 0, outline: "none", fontFamily: "inherit" }}
                                 />
                                 <div style={{ fontSize: 12, opacity: 0.6, marginTop: 2 }}>{recordPageCollection?.name}</div>
@@ -13339,7 +13335,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               {assetsOn && (
                                 <button type="button"
                                   onClick={() => { if (profile) openAssetPreview(cid, rid, profile.id); else openAssetsForEntity(cid, rid); }}
-                                  title={profile ? "Open icon" : "Add an icon"}
+                                  title={profile ? t("record.openIcon") : t("record.addIcon")}
                                   style={{ flexShrink: 0, width: 88, height: 88, borderRadius: 12, border: "1px solid var(--border-2)", background: "var(--bg-panel)", overflow: "hidden", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>
                                   {profileUrl
                                     ? <img src={profileUrl} alt="" onError={() => profile && getSignedAssetUrl(profile.path)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -13402,7 +13398,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                           style={{ flexShrink: 0, width: 116, borderRadius: 10, border: "1px solid var(--border-2)", background: "var(--bg-panel)", cursor: "pointer", padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
                                           <div style={{ width: "100%", height: 86, display: "grid", placeItems: "center", position: "relative", background: u ? `var(--bg-deep, var(--bg-surface)) center/cover no-repeat url("${u}")` : "var(--bg-deep, var(--bg-surface))" }}>
                                             {!u && <AssetTypeBadge name={a.name} mime={a.mime} size={11} />}
-                                            {a.id === recordPageRow!.profileAssetId && <span style={{ position: "absolute", top: 4, left: 4, fontSize: 9, fontWeight: 700, background: "var(--accent-bg-2)", color: "var(--accent-text)", border: "1px solid var(--accent)", borderRadius: 999, padding: "0 5px" }}>icon</span>}
+                                            {a.id === recordPageRow!.profileAssetId && <span style={{ position: "absolute", top: 4, left: 4, fontSize: 9, fontWeight: 700, background: "var(--accent-bg-2)", color: "var(--accent-text)", border: "1px solid var(--accent)", borderRadius: 999, padding: "0 5px" }}>{t("asset.iconTag")}</span>}
                                           </div>
                                           <div style={{ fontSize: 11, padding: "5px 6px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }}>{a.name}</div>
                                         </button>
@@ -13506,7 +13502,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         type="color"
                         value={activeCollection.color}
                         onChange={(e) => updateCollectionColor(activeCollection.id, e.target.value)}
-                        title="Collection color"
+                        title={t("table.color")}
                         style={{ width: 34, height: 28, border: "1px solid var(--border-2)", background: "transparent", borderRadius: 6 }}
                       />
                     )}
@@ -13514,12 +13510,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                   {activeCollection ? (
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      <button type="button" className="toolBtn" onClick={addFieldToActiveCollection} title="Add a column to this table">
+                      <button type="button" className="toolBtn" onClick={addFieldToActiveCollection} title={t("table.addColumnTip")}>
                         <IconAddColumn />
                         {t("tbl.column")}
                       </button>
 
-                      <button type="button" className="toolBtn" onClick={addRowToActiveCollection} title="Add a row to this table">
+                      <button type="button" className="toolBtn" onClick={addRowToActiveCollection} title={t("table.addRowTip")}>
                         <IconAddRow />
                         {t("tbl.row")}
                       </button>
@@ -13533,7 +13529,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             toggleCollectionAssetsEnabled(activeCollection.id);
                           }
                         }}
-                        title="Control whether this table shows asset UI"
+                        title={t("table.assetsTip")}
                         style={{
                           height: 32,
                           borderRadius: 6,
@@ -13559,7 +13555,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           const isEnabled = activeCollection.descriptionEnabled !== false;
                           if (shouldEnable !== isEnabled) toggleCollectionDescriptionEnabled(activeCollection.id);
                         }}
-                        title="Show or hide the Description column/page body for this table"
+                        title={t("table.descTip")}
                         style={{ height: 32, borderRadius: 6, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "0 34px 0 10px", fontSize: 12, fontWeight: 600, fontFamily: "inherit", outline: "none" }}
                       >
                         <option value="enabled">{t("tbl.descShown")}</option>
@@ -13586,7 +13582,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             <tr>
                               <th
                                 style={{
-                                  textAlign: "left",
+                                  textAlign: "start",
                                   padding: "10px 4px 10px 10px",
                                   borderBottom: "1px solid var(--border-2)",
                                   width: 34,
@@ -13599,7 +13595,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               {activeCollection.assetsEnabled !== false && (
                                 <th
                                   style={{
-                                    textAlign: "left",
+                                    textAlign: "start",
                                     padding: "10px 10px",
                                     borderBottom: "1px solid var(--border-2)",
                                     width: 64,
@@ -13614,7 +13610,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                       fontSize: 12,
                                     }}
                                   >
-                                    Profile
+                                    {t("table.profileCol")}
                                   </div>
                                 </th>
                               )}
@@ -13623,7 +13619,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 <th
                                   key={f.id}
                                   style={{
-                                    textAlign: "left",
+                                    textAlign: "start",
                                     padding: "10px 10px",
                                     borderBottom: "1px solid var(--border-2)",
                                     position: "relative",
@@ -13638,7 +13634,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                     <button
                                       type="button"
                                       onClick={() => deleteFieldFromCollection(activeCollection.id, f.id)}
-                                      title="Delete column"
+                                      title={t("table.deleteColumn")}
                                       style={{
                                         borderRadius: 6,
                                         border: "1px solid var(--border-3)",
@@ -13678,7 +13674,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               {activeCollection.assetsEnabled !== false && (
                                 <th
                                   style={{
-                                    textAlign: "left",
+                                    textAlign: "start",
                                     padding: "10px 10px",
                                     borderBottom: "1px solid var(--border-2)",
                                     width: 120,
@@ -13693,7 +13689,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                       fontSize: 12,
                                     }}
                                   >
-                                    Assets
+                                    {t("nav.assets")}
                                   </div>
                                 </th>
                               )}
@@ -13736,7 +13732,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                     ref={dragHandle.ref}
                                     {...dragHandle.props}
                                     onClick={(e) => e.stopPropagation()}
-                                    title="Drag to reorder row"
+                                    title={t("table.dragRow")}
                                     style={{
                                       width: 24,
                                       height: 28,
@@ -13975,7 +13971,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                                   return rest;
                                                 });
                                               }}
-                                              title={suggestion ? `Suggested unique ID: ${suggestion} (press Tab)` : "Unique ID"}
+                                              title={suggestion ? t("table.suggestedId").replace("{id}", suggestion) : t("table.uniqueId")}
                                               style={{
                                                 width: "100%",
                                                 borderRadius: 6,
@@ -14219,7 +14215,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           const row = col?.rows.find((r) => r.id === m.rowId);
           if (!col || !row) return null;
           const close = () => setAssetCtxMenu(null);
-          const itemStyle: React.CSSProperties = { textAlign: "left", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
+          const itemStyle: React.CSSProperties = { textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
           const dangerStyle: React.CSSProperties = { ...itemStyle, color: "var(--danger-text)" };
 
           return (
@@ -14244,10 +14240,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               {m.kind === "entity" ? (
                 <>
                   <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); pendingUploadTargetRef.current = { colId: col.id, rowId: row.id }; assetUploadInputRef.current?.click(); }}>
-                    Upload asset
+                    {t("ctx.uploadAsset")}
                   </button>
                   <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); renameEntity(col.id, row.id); }}>
-                    Rename
+                    {t("common.rename")}
                   </button>
                 </>
               ) : (() => {
@@ -14282,7 +14278,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         {rowCtxMenu && project && (() => {
           const m = rowCtxMenu;
           const close = () => setRowCtxMenu(null);
-          const itemStyle: React.CSSProperties = { textAlign: "left", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
+          const itemStyle: React.CSSProperties = { textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
           return (
             <>
               <div onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, zIndex: 290 }} />
@@ -14323,7 +14319,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   {url ? (
                     <img src={url} alt={a.name} onError={() => getSignedAssetUrl(a.path)} style={{ maxWidth: "100%", maxHeight: "60vh", objectFit: "contain", display: "block" }} />
                   ) : (
-                    <div style={{ fontSize: 12, opacity: 0.6, padding: 24 }}>Loading…</div>
+                    <div style={{ fontSize: 12, opacity: 0.6, padding: 24 }}>{t("common.loading")}</div>
                   )}
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -14365,7 +14361,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               {(() => {
                 const m = treeCtxMenu;
                 const close = () => setTreeCtxMenu(null);
-                const itemStyle: React.CSSProperties = { textAlign: "left", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6 };
+                const itemStyle: React.CSSProperties = { textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6 };
                 const dangerStyle: React.CSSProperties = { ...itemStyle, color: "var(--danger-text)" };
                 if (m.targetType === "folder" && m.path) {
                   const path = m.path;
@@ -14375,14 +14371,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         {m.kind === "doc" ? t("side.newDocHere") : t("side.newTableHere")}
                       </button>
                       <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); addFolder(m.kind, path); }}>
-                        New subfolder
+                        {t("ctx.newSubfolder")}
                       </button>
                       <div style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />
                       <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); renameFolder(m.kind, path); }}>
-                        Rename folder
+                        {t("dlg.renameFolder")}
                       </button>
                       <button type="button" className="ctxItem" style={dangerStyle} onClick={() => { close(); deleteFolder(m.kind, path); }}>
-                        Delete folder
+                        {t("ctx.deleteFolder")}
                       </button>
                     </>
                   );
@@ -14392,10 +14388,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   return (
                     <>
                       <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); m.kind === "doc" ? renameDocument(id) : renameCollection(id); }}>
-                        Rename
+                        {t("common.rename")}
                       </button>
                       <button type="button" className="ctxItem" style={dangerStyle} onClick={() => { close(); m.kind === "doc" ? deleteDocument(id) : deleteCollection(id); }}>
-                        Delete
+                        {t("common.delete")}
                       </button>
                     </>
                   );
@@ -14476,7 +14472,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             {/* Slim drag-to-resize strip (the Close button lives in the Timeline header now) */}
             <div
               onMouseDown={beginTimelineResize}
-              title="Drag to resize"
+              title={t("common.dragResize")}
               style={{ height: 6, flexShrink: 0, cursor: "ns-resize", background: "var(--bg-hover)" }}
             />
 

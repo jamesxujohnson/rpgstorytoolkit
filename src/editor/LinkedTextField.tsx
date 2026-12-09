@@ -31,6 +31,7 @@ import {
 import { EntityLinkNode, $createEntityLinkNode, $isEntityLinkNode } from "./EntityLinkNode";
 import { collectLinksAndText, isSingleWord, wrapRangeAsChip } from "./linkEngine";
 import type { EntityLink, Id } from "../types";
+import { useLang } from "../i18n";
 
 export type LinkableRecord = {
   collectionId: Id;
@@ -178,6 +179,7 @@ const ControllerPlugin: React.FC<{
 };
 
 const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records, onChange, placeholder, style, compact, autoFocus, onBlur }) => {
+  const { t } = useLang();
   const wrapRef = React.useRef<HTMLDivElement | null>(null);
   const editorRef = React.useRef<LexicalEditor | null>(null);
   const lastEmittedRef = React.useRef<string>(richValue ?? "");
@@ -335,16 +337,16 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         <button
           type="button"
           onClick={() => unlinkChip(menu.chipLinkId!)}
-          style={{ width: "100%", textAlign: "left", padding: "6px 8px", border: "none", borderRadius: 6, background: "transparent", color: "var(--danger-text)", cursor: "pointer", fontSize: 12 }}
+          style={{ width: "100%", textAlign: "start", padding: "6px 8px", border: "none", borderRadius: 6, background: "transparent", color: "var(--danger-text)", cursor: "pointer", fontSize: 12 }}
         >
-          Unlink
+          {t("link.unlink")}
         </button>
       )}
       {menu.mode === "link" && (
         <input
           autoFocus
           value={menu.query}
-          placeholder="Search records…"
+          placeholder={t("link.searchRecords")}
           onChange={(e) => { const query = e.target.value; setMenu((m) => (m ? { ...m, query } : m)); setActive(0); }}
           onKeyDown={(e) => {
             const map: Record<string, "up" | "down" | "enter" | "escape"> = { ArrowDown: "down", ArrowUp: "up", Enter: "enter", Escape: "escape" };
@@ -356,7 +358,7 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         />
       )}
       {items.length === 0 ? (
-        <div style={{ padding: "6px 8px", opacity: 0.6 }}>No matching records</div>
+        <div style={{ padding: "6px 8px", opacity: 0.6 }}>{t("link.noRecords")}</div>
       ) : (
         items.map((r, i) => (
           <div
@@ -415,7 +417,7 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         type="button"
         onMouseDown={(e) => e.preventDefault()}
         onClick={openLinkMenu}
-        title="Link to a record: select text first, or type / to search"
+        title={t("link.fieldTip")}
         style={{ position: "absolute", right: 3, top: "50%", transform: "translateY(-50%)", width: 22, height: 20, border: "none", borderRadius: 4, background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 12, padding: 0 }}
       >
         🔗

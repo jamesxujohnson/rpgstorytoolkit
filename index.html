@@ -198,6 +198,31 @@
       document.getElementById('consent-yes').addEventListener('click', function () { choose('granted'); });
       document.getElementById('consent-no').addEventListener('click', function () { choose('denied'); });
 
+      // Translate the bar to the app's language (same key and detection as src/i18n.tsx).
+      var T = {
+        zh: ['我们使用 Google Analytics 了解应用的使用情况，以便知道该改进什么。我们不会出售或分享任何数据。请参阅我们的', '隐私政策', '不用了', '允许', '。'],
+        es: ['Usamos Google Analytics para ver cómo se usa la app y saber qué mejorar. No se vende ni se comparte nada. Consulta nuestra', 'política de privacidad', 'No, gracias', 'Permitir', '.'],
+        de: ['Wir nutzen Google Analytics, um zu sehen, wie die App genutzt wird, damit wir wissen, was wir verbessern sollen. Nichts wird verkauft oder weitergegeben. Siehe unsere', 'Datenschutzerklärung', 'Nein, danke', 'Erlauben', '.'],
+        pt: ['Usamos o Google Analytics para ver como o app é usado e saber o que melhorar. Nada é vendido ou compartilhado. Veja nossa', 'política de privacidade', 'Não, obrigado', 'Permitir', '.'],
+        hi: ['हम Google Analytics का इस्तेमाल यह देखने के लिए करते हैं कि ऐप कैसे इस्तेमाल होता है, ताकि हमें पता चले कि क्या सुधारना है। कुछ भी बेचा या साझा नहीं किया जाता। हमारी', 'गोपनीयता नीति', 'नहीं, धन्यवाद', 'अनुमति दें', ' देखें।'],
+        ar: ['نستخدم Google Analytics لمعرفة كيفية استخدام التطبيق، حتى نعرف ما الذي نحسّنه. لا يُباع أي شيء ولا تتم مشاركته. اطّلع على', 'سياسة الخصوصية', 'لا، شكرًا', 'سماح', '.'],
+        ja: ['アプリの使われ方を把握して改善に役立てるため、Google Analytics を使用しています。データの販売や共有は一切行いません。詳しくは', 'プライバシーポリシー', '許可しない', '許可する', 'をご覧ください。']
+      };
+      var lang = null;
+      try { lang = localStorage.getItem('evenstory_lang'); } catch (e) { }
+      if (!lang) lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+      var tr = T[lang];
+      if (tr) {
+        var para = bar.querySelector('p'), link = bar.querySelector('a');
+        para.textContent = tr[0] + (lang === 'zh' || lang === 'ja' ? '' : ' ');
+        link.textContent = tr[1];
+        para.appendChild(link);
+        para.appendChild(document.createTextNode(tr[4]));
+        document.getElementById('consent-no').textContent = tr[2];
+        document.getElementById('consent-yes').textContent = tr[3];
+        if (lang === 'ar') bar.setAttribute('dir', 'rtl');
+      }
+
       // Short delay so the bar never flashes over the splash screen.
       setTimeout(function () { bar.style.display = 'block'; }, 900);
     })();

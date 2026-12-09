@@ -1146,3 +1146,6 @@ html[data-theme="light"] .themed-select {
 .wm-ghost-pin { position: absolute; pointer-events: none; z-index: 30; transform: translate(-50%, -100%); opacity: 0.85; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.45)); }
 .wm-rpin .wm-rpin-x { opacity: 0; transition: opacity 120ms; }
 .wm-rpin:hover .wm-rpin-x { opacity: 1; }
+
+/* Arrows that point toward a flyout submenu flip in right-to-left languages. */
+[dir="rtl"] .flip-rtl { display: inline-block; transform: scaleX(-1); }

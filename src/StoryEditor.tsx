@@ -8,6 +8,7 @@ import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { createPortal } from "react-dom";
+import { useLang } from "./i18n";
 
 // Baton to prevent the selection listener from clearing state immediately after a link click
 const recentLinkClickBaton = { t: 0 };
@@ -386,6 +387,7 @@ function onError(error: Error) {
 }
 
 const ToolbarPlugin: React.FC = () => {
+  const { t } = useLang();
   const [editor] = useLexicalComposerContext();
 
   const onBold = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "bold");
@@ -433,31 +435,31 @@ const ToolbarPlugin: React.FC = () => {
         flexWrap: "wrap",
       }}
     >
-      <button type="button" onClick={onBold} className="toolBtn" title="Bold">
+      <button type="button" onClick={onBold} className="toolBtn" title={t("editor.bold")}>
         B
       </button>
-      <button type="button" onClick={onItalic} className="toolBtn" title="Italic">
+      <button type="button" onClick={onItalic} className="toolBtn" title={t("wmap.textItalic")}>
         I
       </button>
 
       <div style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
 
-      <button type="button" onClick={setParagraph} className="toolBtn" title="Paragraph">
+      <button type="button" onClick={setParagraph} className="toolBtn" title={t("editor.paragraph")}>
         P
       </button>
-      <button type="button" onClick={() => setHeading("h1")} className="toolBtn" title="Heading 1">
+      <button type="button" onClick={() => setHeading("h1")} className="toolBtn" title={t("editor.h1")}>
         H1
       </button>
-      <button type="button" onClick={() => setHeading("h2")} className="toolBtn" title="Heading 2">
+      <button type="button" onClick={() => setHeading("h2")} className="toolBtn" title={t("editor.h2")}>
         H2
       </button>
-      <button type="button" onClick={() => setHeading("h3")} className="toolBtn" title="Heading 3">
+      <button type="button" onClick={() => setHeading("h3")} className="toolBtn" title={t("editor.h3")}>
         H3
       </button>
 
       <div style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
 
-      <button type="button" onClick={() => editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined)} className="toolBtn" title="Divider">
+      <button type="button" onClick={() => editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined)} className="toolBtn" title={t("editor.divider")}>
         <span style={{ display: "inline-block", width: 14, height: 2, background: "currentColor", borderRadius: 1, opacity: 0.85 }} />
       </button>
     </div>
@@ -905,6 +907,7 @@ const SlashLinkTypeaheadPlugin: React.FC<{
   existingLinks: EntityLink[];
   onCreate: (payload: SlashLinkCreatePayload) => void;
 }> = ({ enabled, items, existingLinks, onCreate }) => {
+  const { t } = useLang();
   const [editor] = useLexicalComposerContext();
 
   const [open, setOpen] = React.useState(false);
@@ -1413,13 +1416,13 @@ const SlashLinkTypeaheadPlugin: React.FC<{
       }}
     >
       <div style={{ fontSize: 12, opacity: 0.8, padding: "6px 8px" }}>
-        Link entity: <span style={{ opacity: 0.9 }}>/</span>
+        {t("editor.linkRecord")} <span style={{ opacity: 0.9 }}>/</span>
         <span style={{ opacity: 0.9 }}>{query}</span>
       </div>
 
       {filtered.length === 0 ? (
         <div style={{ padding: "10px 8px", fontSize: 12, opacity: 0.7 }}>
-          No matches
+          {t("editor.noMatches")}
         </div>
       ) : (
         filtered.map((it, idx) => {
@@ -1480,6 +1483,7 @@ const QuoteDialogueLinkTypeaheadPlugin: React.FC<{
   existingLinks: EntityLink[];
   onCreate: (payload: DialogueQuoteLinkCreatePayload) => void;
 }> = ({ enabled, items, existingLinks, onCreate }) => {
+  const { t } = useLang();
   const [editor] = useLexicalComposerContext();
 
   const [open, setOpen] = React.useState(false);
@@ -1747,14 +1751,14 @@ const QuoteDialogueLinkTypeaheadPlugin: React.FC<{
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.9 }}>Link dialogue to…</div>
+        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.9 }}>{t("editor.linkDialogue")}</div>
         <div style={{ fontSize: 11, opacity: 0.65, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" }}>
-          {query ? query : "type to filter"}
+          {query ? query : t("editor.typeToFilter")}
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div style={{ padding: "10px 8px", fontSize: 12, opacity: 0.7 }}>No matches</div>
+        <div style={{ padding: "10px 8px", fontSize: 12, opacity: 0.7 }}>{t("editor.noMatches")}</div>
       ) : (
         filtered.map((it, idx) => {
           const active = idx === activeIndex;
@@ -1835,6 +1839,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
   onDialogueQuoteLinkCreate,
   enableDialogueQuoteLinking = true,
 }) => {
+  const { t } = useLang();
   const initialConfig = useMemo(
     () => ({
       namespace: "StoryEditor",
@@ -1936,7 +1941,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
                 lineHeight: 1.6,
               }}
             >
-              Write your story, notes, ideas.
+              {t("editor.placeholder")}
             </div>
           }
           ErrorBoundary={LexicalErrorBoundary}

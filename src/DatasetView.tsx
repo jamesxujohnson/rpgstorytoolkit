@@ -92,6 +92,7 @@ const TypedValueInput: React.FC<{
 
 // One draggable entry card. Only the handle starts a drag, so the inputs inside stay usable.
 const SortableEntryCard: React.FC<{ id: Id; children: React.ReactNode; compact?: boolean }> = ({ id, children, compact }) => {
+  const { t } = useLang();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   const handle = (
     <button
@@ -99,8 +100,8 @@ const SortableEntryCard: React.FC<{ id: Id; children: React.ReactNode; compact?:
       ref={setActivatorNodeRef}
       {...attributes}
       {...listeners}
-      title="Drag to reorder"
-      aria-label="Drag to reorder"
+      title={t("common.dragReorder")}
+      aria-label={t("common.dragReorder")}
       style={{ position: "absolute", left: 2, top: 0, bottom: 0, width: 18, border: "none", background: "transparent", color: "var(--text-3)", cursor: isDragging ? "grabbing" : "grab", padding: 0, fontSize: 14, lineHeight: 1, touchAction: "none" }}
     >
       ⠿
@@ -607,7 +608,7 @@ const DatasetView: React.FC<Props> = ({ dataset, collections, onChange, onRename
 
           <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column", gap: 8, paddingRight: 4 }}>
             {dataset.entries.length === 0 && (
-              <div style={{ fontSize: 12, opacity: 0.6, padding: "8px 0" }}>No entries yet. Add one to map fields to a result.</div>
+              <div style={{ fontSize: 12, opacity: 0.6, padding: "8px 0" }}>{t("cond.noEntries")}</div>
             )}
             <DndContext sensors={entrySensors} collisionDetection={closestCenter} onDragEnd={onEntryDragEnd}>
             <SortableContext items={dataset.entries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
@@ -675,10 +676,10 @@ const DatasetView: React.FC<Props> = ({ dataset, collections, onChange, onRename
         {/* Live engine JSON preview (side panel) — hidden when the view is narrow */}
         {showJsonPreview && (
         <div style={{ width: "36%", minWidth: 260, maxWidth: 540, display: "flex", flexDirection: "column", minHeight: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 8 }}>
+          <div dir="ltr" style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 8, textAlign: "start" }}>
             conditions/{toSlug(dataset.name) || dataset.id}.json
           </div>
-          <pre
+          <pre dir="ltr"
             style={{
               margin: 0,
               flex: 1,

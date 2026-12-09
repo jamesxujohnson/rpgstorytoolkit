@@ -22,7 +22,7 @@ export const PersonaPicker: React.FC<{
               display: "flex",
               alignItems: "center",
               gap: 10,
-              textAlign: "left",
+              textAlign: "start",
               border: sel ? "2px solid var(--accent)" : "1px solid var(--border-2)",
               background: sel ? "var(--bg-row-sel)" : "var(--bg-surface)",
               color: "var(--text)",

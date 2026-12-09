@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLang } from "./i18n";
 
 type AlertOptions = {
   title?: string;
@@ -85,6 +86,9 @@ const Ctx = createContext<AppModalApi | null>(null);
 
 export const AppModalProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [modal, setModal] = useState<ModalState | null>(null);
+  const { t } = useLang();
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
 
   const close = useCallback(() => setModal(null), []);
 
@@ -93,9 +97,9 @@ export const AppModalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return new Promise<void>((resolve) => {
         setModal({
           kind: "alert",
-          title: opts?.title ?? "Notice",
+          title: opts?.title ?? tRef.current("modal.notice"),
           message,
-          okText: opts?.okText ?? "OK",
+          okText: opts?.okText ?? tRef.current("modal.ok"),
           resolve: () => {
             close();
             resolve();
@@ -111,10 +115,10 @@ export const AppModalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return new Promise<boolean>((resolve) => {
         setModal({
           kind: "confirm",
-          title: opts.title ?? "Confirm",
+          title: opts.title ?? tRef.current("modal.confirm"),
           message: opts.message,
-          confirmText: opts.confirmText ?? "Confirm",
-          cancelText: opts.cancelText ?? "Cancel",
+          confirmText: opts.confirmText ?? tRef.current("modal.confirm"),
+          cancelText: opts.cancelText ?? tRef.current("common.cancel"),
           danger: !!opts.danger,
           resolve: (v) => {
             close();
@@ -131,10 +135,10 @@ export const AppModalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return new Promise<string | null>((resolve) => {
         setModal({
           kind: "prompt",
-          title: opts.title ?? "Enter value",
+          title: opts.title ?? tRef.current("modal.enterValue"),
           message: opts.message,
-          confirmText: opts.confirmText ?? "OK",
-          cancelText: opts.cancelText ?? "Cancel",
+          confirmText: opts.confirmText ?? tRef.current("modal.ok"),
+          cancelText: opts.cancelText ?? tRef.current("common.cancel"),
           value: opts.defaultValue ?? "",
           placeholder: opts.placeholder,
           resolve: (v) => {
@@ -153,10 +157,10 @@ export const AppModalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const firstValue = opts.options[0]?.value ?? "";
         setModal({
           kind: "select",
-          title: opts.title ?? "Choose an option",
+          title: opts.title ?? tRef.current("modal.chooseOption"),
           message: opts.message,
-          confirmText: opts.confirmText ?? "OK",
-          cancelText: opts.cancelText ?? "Cancel",
+          confirmText: opts.confirmText ?? tRef.current("modal.ok"),
+          cancelText: opts.cancelText ?? tRef.current("common.cancel"),
           value: opts.defaultValue ?? firstValue,
           options: opts.options,
           resolve: (v) => {

@@ -2,6 +2,7 @@
 // component, fed by state from the main window, emitting mutations back.
 import React, { useEffect, useState } from "react";
 import Timeline from "./Timeline";
+import { useLang } from "./i18n";
 import {
   onTimelineState,
   requestTimelineState,
@@ -19,6 +20,7 @@ function fileToBase64(file: File): Promise<string> {
 }
 
 export const TimelineWindow: React.FC = () => {
+  const { t } = useLang();
   const [state, setState] = useState<TimelineState | null>(null);
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export const TimelineWindow: React.FC = () => {
   if (!state) {
     return (
       <div style={{ height: "100vh", display: "grid", placeItems: "center", background: "var(--bg, #111)", color: "var(--text, #eee)", fontFamily: "system-ui", opacity: 0.6 }}>
-        Loading timeline…
+        {t("tl.loading")}
       </div>
     );
   }

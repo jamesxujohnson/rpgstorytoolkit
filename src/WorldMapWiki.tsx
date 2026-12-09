@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import type { MapTextLabel } from "./types";
 import { pinGlyph, mapTextFontPx, mapTextHalo, MAP_TEXT_DEFAULT_COLOR, MAP_TEXT_FONT } from "./mapLabels";
+import { useLang } from "./i18n";
 
 interface BorderPoint { x: number; y: number }
 
@@ -53,6 +54,7 @@ interface WorldMapWikiProps {
 }
 
 const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug, goto }) => {
+  const { t } = useLang();
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [popupPinId, setPopupPinId] = useState<string | null>(null);
@@ -100,7 +102,7 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
   if (!imageUrl) {
     return (
       <div style={{ padding: 20, opacity: 0.6, fontSize: 13 }}>
-        {worldMap.imagePath ? "Loading map…" : "No map image available."}
+        {worldMap.imagePath ? t("wiki.loadingMap") : t("wiki.noMapImage")}
       </div>
     );
   }
@@ -123,7 +125,7 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
         <img
           ref={imgRef}
           src={imageUrl}
-          alt={worldMap.name || "World map"}
+          alt={worldMap.name || t("term.worldMap")}
           draggable={false}
           onLoad={(e) => { setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); setShownW(e.currentTarget.clientWidth); }}
           style={{ display: "block", maxWidth: "100%", borderRadius: 10, userSelect: "none" }}
@@ -312,7 +314,7 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
                 e.stopPropagation();
                 if (col) goto(`/${slug}/collection/${col.id}?entity=${encodeURIComponent(pin.entityId)}`);
               }}
-              title={col ? `Go to ${label} in ${col.name}` : label}
+              title={col ? t("wiki.goTo").replace("{name}", label).replace("{table}", col.name) : label}
             >
               {glyph && <span style={{ lineHeight: 1 }}>{glyph}</span>}
               {label}
@@ -327,7 +329,7 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
           if (!(nice > 0)) return null;
           return (
             <div
-              aria-label={`Scale: ${fmtScale(nice)} ${worldMap.scale.unit}`}
+              aria-label={`${t("wiki.scale")}: ${fmtScale(nice)} ${worldMap.scale.unit}`}
               style={{ position: "absolute", left: 12, bottom: 12, pointerEvents: "none", display: "flex", flexDirection: "column", gap: 3 }}
             >
               <span style={{ fontSize: 11, fontWeight: 700, color: "#fff", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>
@@ -391,7 +393,7 @@ const WorldMapWiki: React.FC<WorldMapWikiProps> = ({ worldMap, docs, cols, slug,
                   padding: "5px 10px",
                 }}
               >
-                Read more
+                {t("common.readMore")}
               </button>
               <button
                 type="button"

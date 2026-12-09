@@ -212,11 +212,11 @@ const AuthScreen: React.FC<{
 
   // Password policy (reasonable baseline)
   const validatePassword = (pw: string): string | null => {
-    if (pw.length < 12) return "Use at least 12 characters.";
-    if (!/[a-z]/.test(pw)) return "Add at least 1 lowercase letter.";
-    if (!/[A-Z]/.test(pw)) return "Add at least 1 uppercase letter.";
-    if (!/[0-9]/.test(pw)) return "Add at least 1 number.";
-    if (!/[^A-Za-z0-9]/.test(pw)) return "Add at least 1 symbol (e.g. !@#$).";
+    if (pw.length < 12) return t("auth.pwErrLen");
+    if (!/[a-z]/.test(pw)) return t("auth.pwErrLower");
+    if (!/[A-Z]/.test(pw)) return t("auth.pwErrUpper");
+    if (!/[0-9]/.test(pw)) return t("auth.pwErrNumber");
+    if (!/[^A-Za-z0-9]/.test(pw)) return t("auth.pwErrSymbol");
     return null;
   };
 
@@ -277,7 +277,7 @@ const AuthScreen: React.FC<{
           setSignupComplete(true);
           setPassword("");
           setConfirmPassword("");
-          setMessage(`Almost done — we sent a confirmation link to ${email}. Confirm it to finish creating your account. Your work is already saved.`);
+          setMessage(t("auth.almostDone").replace("{email}", email));
         } else {
           const { data, error } = await supabase.auth.signUp({
             email,
@@ -332,9 +332,9 @@ const AuthScreen: React.FC<{
         redirectTo: window.location.origin,
       });
       if (error) throw error;
-      setMessage("Password reset email sent (if the address exists). Check your inbox.");
+      setMessage(t("auth.resetSent"));
     } catch (err: any) {
-      setError(err?.message ?? "Failed to send reset email");
+      setError(err?.message ?? t("acct.resetFailed"));
     } finally {
       setLoading(false);
     }
@@ -355,16 +355,16 @@ const AuthScreen: React.FC<{
 
       // supabase-js v2 supports auth.resend; if not present, fail gracefully.
       if (typeof authAny.resend !== "function") {
-        setMessage("Confirmation email already sent. Please check your inbox/spam.");
+        setMessage(t("auth.confirmAlreadySent"));
         return;
       }
 
       const { error } = await authAny.resend({ type: "signup", email });
       if (error) throw error;
 
-      setMessage(`Confirmation email re-sent to ${email}. Check your inbox/spam.`);
+      setMessage(t("auth.confirmResent").replace("{email}", email));
     } catch (err: any) {
-      setError(err?.message ?? "Failed to resend confirmation email");
+      setError(err?.message ?? t("auth.confirmResendFailed"));
     } finally {
       setLoading(false);
     }
@@ -393,7 +393,7 @@ const AuthScreen: React.FC<{
 
             {mode === "login" && isUpgrade && (
               <p style={{ marginTop: 0, opacity: 0.85, lineHeight: 1.4, color: "#ffcf99" }}>
-                Heads up: logging into an existing account won't transfer the work you've done as a guest. To keep it, use “Create your account” instead.
+                {t("auth.guestLoginWarning")}
               </p>
             )}
           </>
@@ -629,7 +629,7 @@ const AuthScreen: React.FC<{
                 )}
                 {onGuest && (
                   <Button type="button" variant="ghost" disabled={loading} onClick={onGuest}>
-                    Continue without an account
+                    {t("auth.continueNoAccount")}
                   </Button>
                 )}
               </div>
@@ -783,14 +783,14 @@ const ResetPasswordScreen = () => {
               <div style={{ marginTop: 2, fontSize: 14, opacity: 0.95, lineHeight: 1.4 }}>
                 <div style={{ fontWeight: 700, marginBottom: 6 }}>{t("auth.passwordReqs")}</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <div style={{ color: pwRules.len ? "#7CFFB2" : "#ff7a7a" }}>• At least 8 characters</div>
-                  <div style={{ color: pwRules.lower ? "#7CFFB2" : "#ff7a7a" }}>• At least 1 lowercase letter</div>
-                  <div style={{ color: pwRules.upper ? "#7CFFB2" : "#ff7a7a" }}>• At least 1 uppercase letter</div>
-                  <div style={{ color: pwRules.number ? "#7CFFB2" : "#ff7a7a" }}>• At least 1 number</div>
-                  <div style={{ color: pwRules.symbol ? "#7CFFB2" : "#ff7a7a" }}>• At least 1 symbol</div>
+                  <div style={{ color: pwRules.len ? "#7CFFB2" : "#ff7a7a" }}>• {t("auth.rule8")}</div>
+                  <div style={{ color: pwRules.lower ? "#7CFFB2" : "#ff7a7a" }}>• {t("auth.ruleLower")}</div>
+                  <div style={{ color: pwRules.upper ? "#7CFFB2" : "#ff7a7a" }}>• {t("auth.ruleUpper")}</div>
+                  <div style={{ color: pwRules.number ? "#7CFFB2" : "#ff7a7a" }}>• {t("auth.ruleNumber")}</div>
+                  <div style={{ color: pwRules.symbol ? "#7CFFB2" : "#ff7a7a" }}>• {t("auth.ruleSymbol")}</div>
                   {pw2.length > 0 && (
                     <div style={{ color: passwordsMatch ? "#7CFFB2" : "#ff7a7a" }}>
-                      • Passwords match
+                      • {t("auth.ruleMatch")}
                     </div>
                   )}
                 </div>
@@ -945,9 +945,9 @@ export const AuthGate: React.FC = () => {
 
     useEffect(() => {
       if (!route.slug) {
-        setWikiErr("Missing wiki slug.");
+        setWikiErr(t("wiki.notFound"));
         setWikiLoading(false);
-        applyNoIndex("Unavailable");
+        applyNoIndex(t("wiki.unavailable"));
         return;
       }
 
@@ -967,9 +967,9 @@ export const AuthGate: React.FC = () => {
 
         if (error || !data) {
           setWikiRow(null);
-          setWikiErr("Wiki not found or unpublished.");
+          setWikiErr(t("wiki.notFoundOrUnpublished"));
           setWikiLoading(false);
-          applyNoIndex("Unavailable");
+          applyNoIndex(t("wiki.unavailable"));
           return;
         }
 
@@ -1027,7 +1027,7 @@ export const AuthGate: React.FC = () => {
     if (wikiLoading) {
       return (
         <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)", display: "grid", placeItems: "center" }}>
-          Loading wiki…
+          {t("wiki.loading")}
         </div>
       );
     }
@@ -1036,8 +1036,8 @@ export const AuthGate: React.FC = () => {
       return (
         <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)", display: "grid", placeItems: "center", padding: 16 }}>
           <div style={{ maxWidth: 640 }}>
-            <div style={{ fontWeight: 900, fontSize: 18, marginBottom: 6 }}>Unavailable</div>
-            <div style={{ opacity: 0.8 }}>{wikiErr ?? "Wiki not found."}</div>
+            <div style={{ fontWeight: 900, fontSize: 18, marginBottom: 6 }}>{t("wiki.unavailable")}</div>
+            <div style={{ opacity: 0.8 }}>{wikiErr ?? t("wiki.notFound")}</div>
           </div>
         </div>
       );
@@ -1388,7 +1388,7 @@ export const AuthGate: React.FC = () => {
         alignItems: "center",
         gap: 6,
         width: "100%",
-        textAlign: "left",
+        textAlign: "start",
         border: "none",
         borderRadius: 6,
         background: active ? "var(--bg-row-sel)" : "transparent",
@@ -1458,7 +1458,7 @@ export const AuthGate: React.FC = () => {
             {isNarrow && (
               <button
                 type="button"
-                aria-label={navOpen ? "Close pages menu" : "Open pages menu"}
+                aria-label={navOpen ? t("wiki.closeMenu") : t("wiki.openMenu")}
                 aria-expanded={navOpen}
                 aria-controls="wiki-nav"
                 onClick={() => setNavOpen((o) => !o)}
@@ -1474,7 +1474,7 @@ export const AuthGate: React.FC = () => {
             onClick={() => goto(`/${route.slug}`)}
             style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-2)", padding: "6px 12px", minHeight: isNarrow ? 40 : undefined, cursor: "pointer", fontSize: 13, flexShrink: 0 }}
           >
-            Home
+            {t("wiki.home")}
           </button>
         </div>
 
@@ -1488,7 +1488,7 @@ export const AuthGate: React.FC = () => {
         <div style={isNarrow ? { minHeight: "calc(100vh - 61px)" } : { display: "grid", gridTemplateColumns: "264px 1fr", height: "calc(100vh - 49px)" }}>
           <nav
             id="wiki-nav"
-            aria-label="Pages"
+            aria-label={t("wiki.pages")}
             hidden={isNarrow && !navOpen}
             style={
               isNarrow
@@ -1522,7 +1522,7 @@ export const AuthGate: React.FC = () => {
                   onClick={() => goto(`/${route.slug}/map`)}
                   style={{
                     width: "100%",
-                    textAlign: "left",
+                    textAlign: "start",
                     borderRadius: 6,
                     border: "none",
                     background: route.kind === "map" ? "var(--bg-row-sel)" : "transparent",
@@ -1533,7 +1533,7 @@ export const AuthGate: React.FC = () => {
                     fontSize: 13,
                   }}
                 >
-                  {snapshot.worldMap.name || "World Map"}
+                  {snapshot.worldMap.name || t("term.worldMap")}
                 </button>
               </>
             )}
@@ -1593,7 +1593,7 @@ export const AuthGate: React.FC = () => {
                                 goto(`/${route.slug}/collection/${activeCol.id}?entity=${encodeURIComponent(String(r.id))}`)
                               }
                               style={{
-                                textAlign: "left",
+                                textAlign: "start",
                                 border: "none",
                                 borderRadius: 6,
                                 background: isSel ? "var(--bg-row-sel)" : "transparent",
@@ -1665,7 +1665,7 @@ export const AuthGate: React.FC = () => {
               })()
             ) : (
               <div>
-                <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 10 }}>{activeDoc?.title ?? "Home"}</div>
+                <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 10 }}>{activeDoc?.title ?? t("wiki.home")}</div>
                 <div>
                   {renderDocWithLinks(activeDoc)}
                 </div>
@@ -1733,7 +1733,7 @@ export const AuthGate: React.FC = () => {
                             fontSize: 12,
                           }}
                         >
-                          Close
+                          {t("common.close")}
                         </button>
                       </div>
                     </div>
@@ -1798,7 +1798,7 @@ export const AuthGate: React.FC = () => {
                             fontWeight: 700,
                           }}
                         >
-                          View record
+                          {t("wiki.viewRecord")}
                         </button>
                       </div>
                     )}

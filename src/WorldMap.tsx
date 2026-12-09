@@ -568,7 +568,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
   // In-component confirm dialog (window.confirm is a no-op inside the Tauri webview).
   const [confirmDialog, setConfirmDialog] = useState<{ message: string; confirmLabel: string; danger?: boolean; onYes: () => void } | null>(null);
   const askConfirm = (message: string, onYes: () => void, opts?: { confirmLabel?: string; danger?: boolean }) =>
-    setConfirmDialog({ message, onYes, confirmLabel: opts?.confirmLabel ?? "Confirm", danger: opts?.danger });
+    setConfirmDialog({ message, onYes, confirmLabel: opts?.confirmLabel ?? t("modal.confirm"), danger: opts?.danger });
 
   // Current name selection, packaged so an upload can be filed against the right record.
   const currentNameCtx = (): WorldNameCtx =>
@@ -1032,7 +1032,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
     cursor: "pointer",
     padding: "8px 10px",
     fontSize: 13,
-    textAlign: "left",
+    textAlign: "start",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
@@ -1040,9 +1040,9 @@ const WorldMap: React.FC<WorldMapProps> = ({
   };
   const flyoutPanel: React.CSSProperties = {
     position: "absolute",
-    left: "100%",
+    insetInlineStart: "100%",
     top: -10,
-    marginLeft: 4,
+    marginInlineStart: 4,
     minWidth: 220,
     backgroundColor: "var(--bg-elevated)",
     border: "1px solid var(--border-2)",
@@ -1069,7 +1069,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
               style={{
                 position: "absolute",
                 top: "100%",
-                left: 0,
+                insetInlineStart: 0,
                 marginTop: 6,
                 zIndex: 111,
                 minWidth: 230,
@@ -1101,7 +1101,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     onClick={() => {
                       closeMenu();
                       askConfirm(
-                        "This map is saved — you can reopen it any time from File ▸ Load map. Start a new map?",
+                        t("wmap.newMapConfirm"),
                         () => onMakeNewMap(),
                         { confirmLabel: t("wmap.makeNewMap") }
                       );
@@ -1121,7 +1121,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                   onClick={() => loadable.length > 0 && setLoadOpen((o) => !o)}
                 >
                   <span style={{ opacity: loadable.length > 0 ? 1 : 0.5 }}>{t("wmap.loadMap")}</span>
-                  <span style={{ opacity: 0.9 }}>▸</span>
+                  <span className="flip-rtl" style={{ opacity: 0.9 }}>▸</span>
                 </button>
                 {loadOpen && (
                   <div style={flyoutPanel} onMouseEnter={() => setLoadOpen(true)}>
@@ -1159,7 +1159,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                       onClick={() => setReplaceOpen((o) => !o)}
                     >
                       <span>{uploading ? t("common.uploading") : t("wmap.replaceImage")}</span>
-                      <span style={{ opacity: 0.9 }}>▸</span>
+                      <span className="flip-rtl" style={{ opacity: 0.9 }}>▸</span>
                     </button>
                     {replaceOpen && (
                       <div style={flyoutPanel} onMouseEnter={() => setReplaceOpen(true)}>
@@ -1176,9 +1176,9 @@ const WorldMap: React.FC<WorldMapProps> = ({
                               if (!f) return;
                               closeMenu();
                               askConfirm(
-                                "Replace the current map image with this upload? The previous image stays attached to the record as an asset.",
+                                t("wmap.replaceConfirm"),
                                 async () => { setUploading(true); await onUploadImage(f); setUploading(false); },
-                                { confirmLabel: "Replace" }
+                                { confirmLabel: t("wmap.replaceBtn") }
                               );
                             }}
                           />
@@ -1204,7 +1204,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     onMouseEnter={() => { setLoadOpen(false); setReplaceOpen(false); }}
                     onClick={() => {
                       closeMenu();
-                      askConfirm("Clear all document pins from this map?", () => onClearDocPins(), { confirmLabel: "Clear", danger: true });
+                      askConfirm(t("wmap.clearDocPinsQ"), () => onClearDocPins(), { confirmLabel: t("wmap.clearBtn"), danger: true });
                     }}
                   >
                     <span>{t("wmap.clearDocPins")}</span>
@@ -1215,7 +1215,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     onMouseEnter={() => { setLoadOpen(false); setReplaceOpen(false); }}
                     onClick={() => {
                       closeMenu();
-                      askConfirm("Clear all record pins from this map?", () => onClearLabelPins(), { confirmLabel: "Clear", danger: true });
+                      askConfirm(t("wmap.clearRecordPinsQ"), () => onClearLabelPins(), { confirmLabel: t("wmap.clearBtn"), danger: true });
                     }}
                   >
                     <span>{t("wmap.clearRecordPins")}</span>
@@ -1241,7 +1241,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
           title={empty ? t("wmap.noSavedMaps") : t("wmap.loadMap")}
           onClick={() => !empty && setLoadOpen((o) => !o)}
         >
-          Load map ▾
+          {t("wmap.loadMap")} ▾
         </button>
         {loadOpen && !empty && (
           <>
@@ -1347,7 +1347,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
         <div style={{ overflow: "auto", padding: 8 }}>
           {pickerAssets.length === 0 ? (
             <div style={{ padding: 16, fontSize: 12, opacity: 0.7 }}>
-              No image assets on this record yet. Upload one instead.
+              {t("wmap.noImagesOnRecord")}
             </div>
           ) : (
             pickerAssets.map((a) => (
@@ -1364,7 +1364,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                   alignItems: "flex-start",
                   gap: 2,
                   width: "100%",
-                  textAlign: "left",
+                  textAlign: "start",
                   border: "1px solid transparent",
                   borderRadius: 8,
                   background: "transparent",
@@ -1394,7 +1394,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
     const step1Valid =
       nameSourceMode === "entity" ? !!(nameCollectionId && nameEntityId) : !!nameDraft.trim();
     const step2Assets = nameSourceMode === "entity" ? recordImageAssets(nameCollectionId, nameEntityId) : [];
-    const worldLabel = nameSourceMode === "entity" ? existingEntityName : nameDraft.trim() || "your world";
+    const worldLabel = nameSourceMode === "entity" ? existingEntityName : nameDraft.trim() || t("wmap.yourWorld");
 
     const uploadDropzone = (
       <label
@@ -1434,7 +1434,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
         {confirmModal}
         <div style={toolbarStyle}>
           <span style={{ fontWeight: 700, fontSize: 13, color: "var(--text)" }}>{t("term.worldMap")}</span>
-          <span style={{ fontSize: 11, opacity: 0.6 }}>Step {setupStep} of 2</span>
+          <span style={{ fontSize: 11, opacity: 0.6 }}>{t("wmap.stepOf").replace("{n}", String(setupStep)).replace("{total}", "2")}</span>
           <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
             {renderLoadMapButton()}
             <button type="button" onClick={onClose} style={btnBase}>{t("common.close")}</button>
@@ -1461,10 +1461,10 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
                 <div style={{ display: "flex", gap: 8 }}>
                   <button type="button" onClick={() => setNameSourceMode("text")} style={nameSourceMode === "text" ? btnActive : btnBase}>
-                    Create new
+                    {t("wmap.createNew")}
                   </button>
                   <button type="button" onClick={() => setNameSourceMode("entity")} style={nameSourceMode === "entity" ? btnActive : btnBase}>
-                    Use existing record
+                    {t("wmap.useExisting")}
                   </button>
                 </div>
 
@@ -1480,7 +1480,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                       onKeyDown={(e) => { if (e.key === "Enter" && step1Valid) setSetupStep(2); }}
                     />
                     <div style={{ fontSize: 11, opacity: 0.6, marginTop: 6 }}>
-                      Creates a record (in a <b>Map</b> table) named after your world. The map image attaches to it.
+                      {t("wmap.createsRecord")}
                     </div>
                   </div>
                 ) : (
@@ -1511,7 +1511,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     </div>
                     {existingEntityName && (
                       <div style={{ fontSize: 11, opacity: 0.7, marginTop: 6 }}>
-                        World name will be: <b>{existingEntityName}</b>
+                        {t("wmap.worldNameWillBe")} <b>{existingEntityName}</b>
                       </div>
                     )}
                   </div>
@@ -1529,7 +1529,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     }}
                     style={{ ...(step1Valid ? btnActive : btnBase), opacity: step1Valid ? 1 : 0.5, cursor: step1Valid ? "pointer" : "default" }}
                   >
-                    Continue
+                    {t("common.continue")}
                   </button>
                 </div>
               </>
@@ -1537,13 +1537,13 @@ const WorldMap: React.FC<WorldMapProps> = ({
               <>
                 <div style={{ fontWeight: 800, fontSize: 16, color: "var(--text)" }}>{t("wmap.setMapImage")}</div>
                 <div style={{ fontSize: 12, opacity: 0.75, marginTop: -8 }}>
-                  for <b>{worldLabel}</b>
+                  {t("wmap.forWorld")} <b>{worldLabel}</b>
                 </div>
 
                 {step2Assets.length > 0 && (
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", marginBottom: 6 }}>
-                      Choose from this record's images
+                      {t("wmap.chooseFromRecordImages")}
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 200, overflow: "auto" }}>
                       {step2Assets.map((a) => (
@@ -1552,7 +1552,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                           type="button"
                           onClick={() => onPickImagePath(a.path)}
                           style={{
-                            textAlign: "left",
+                            textAlign: "start",
                             border: "1px solid var(--border-2)",
                             borderRadius: 8,
                             background: "var(--bg-surface)",
@@ -1573,7 +1573,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0 4px" }}>
                       <div style={{ flex: 1, height: 1, background: "var(--border-2)" }} />
-                      <span style={{ fontSize: 11, opacity: 0.6 }}>or upload a new image</span>
+                      <span style={{ fontSize: 11, opacity: 0.6 }}>{t("wmap.orUpload")}</span>
                       <div style={{ flex: 1, height: 1, background: "var(--border-2)" }} />
                     </div>
                   </div>
@@ -1689,7 +1689,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
             }}
             className={`wm-ghost wm-title${editingName ? " is-open" : ""}`}
           >
-            {worldName || entityDisplayName || "Unnamed World"}
+            {worldName || entityDisplayName || t("wmap.unnamedWorld")}
             <span className="wm-pen" style={{ fontSize: 12 }}>✎</span>
             <Tip label={t("wmap.editWorldName")} />
           </button>
@@ -1719,10 +1719,10 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
                 <div style={{ display: "flex", gap: 6 }}>
                   <button type="button" onClick={() => setNameSourceMode("text")} style={{ ...(nameSourceMode === "text" ? btnActive : btnBase), flex: 1 }}>
-                    Type a name
+                    {t("wmap.typeName")}
                   </button>
                   <button type="button" onClick={() => setNameSourceMode("entity")} style={{ ...(nameSourceMode === "entity" ? btnActive : btnBase), flex: 1 }}>
-                    From record
+                    {t("wmap.fromRecord")}
                   </button>
                 </div>
 
@@ -2064,7 +2064,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                         }}
                         onMouseEnter={() => setHighlightPinId(r.pin.id)}
                         onMouseLeave={() => setHighlightPinId((cur) => (cur === r.pin.id ? null : cur))}
-                        style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "5px 6px", border: "none", borderRadius: 6, background: highlightPinId === r.pin.id ? "var(--bg-hover)" : "transparent", color: "var(--text)", cursor: "pointer", fontSize: 12, textAlign: "left", opacity: r.hidden ? 0.45 : 1 }}
+                        style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "5px 6px", border: "none", borderRadius: 6, background: highlightPinId === r.pin.id ? "var(--bg-hover)" : "transparent", color: "var(--text)", cursor: "pointer", fontSize: 12, textAlign: "start", opacity: r.hidden ? 0.45 : 1 }}
                       >
                         <span style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 9, background: r.color, color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10, lineHeight: 1 }}>
                           {r.kind === "text" ? <span style={{ fontFamily: MAP_TEXT_FONT, fontWeight: 700 }}>T</span> : r.glyph}
@@ -2975,7 +2975,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
         if (!pin) return null;
         const hasBorder = !!(pin.border && pin.border.length >= 3);
         const close = () => setPinCtxMenu(null);
-        const item: React.CSSProperties = { textAlign: "left", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
+        const item: React.CSSProperties = { textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
         return (
           <>
             <div onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, zIndex: 130 }} />

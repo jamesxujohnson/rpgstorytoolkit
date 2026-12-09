@@ -19,7 +19,7 @@ const btn: React.CSSProperties = {
 };
 const primary: React.CSSProperties = { ...btn, border: "none", backgroundColor: "var(--accent)", color: "#fff", fontWeight: 700 };
 const code: React.CSSProperties = {
-  flex: 1, minWidth: 0, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, padding: "7px 9px", borderRadius: 6,
+  direction: "ltr", textAlign: "left", flex: 1, minWidth: 0, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, padding: "7px 9px", borderRadius: 6,
   backgroundColor: "var(--bg)", border: "1px solid var(--border-2)", overflowX: "auto", whiteSpace: "nowrap", userSelect: "all",
 };
 

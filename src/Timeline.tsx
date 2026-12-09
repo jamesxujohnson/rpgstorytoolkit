@@ -612,7 +612,7 @@ export default function Timeline({
                           </option>
                         ))}
                       </select>
-                      <button type="button" className="timelinePickerCancel" onClick={closePickers} title="Cancel">
+                      <button type="button" className="timelinePickerCancel" onClick={closePickers} title={t("common.cancel")}>
                         ✕
                       </button>
                     </div>
@@ -625,7 +625,7 @@ export default function Timeline({
                         setAddDocBeat(beat);
                       }}
                     >
-                      Attach document
+                      {t("tl.attachDoc")}
                     </button>
                   )}
 
@@ -669,7 +669,7 @@ export default function Timeline({
                           {t("tl.addRecord")}
                         </button>
                         <button type="button" className="timelinePickerCancel" onClick={closePickers}>
-                          Cancel
+                          {t("common.cancel")}
                         </button>
                       </div>
                     </div>
@@ -682,13 +682,13 @@ export default function Timeline({
                         setAddLabelBeat(beat);
                       }}
                     >
-                      Attach record
+                      {t("tl.attachRecord")}
                     </button>
                   )}
 
                   {!timelineCovers[beat] && (
                     <label className="timelineAddBtn" title={t("tl.addCoverTitle")}>
-                      Add cover image
+                      {t("tl.addCover")}
                       <input
                         type="file"
                         accept="image/*"
@@ -997,7 +997,7 @@ function LineTimeline({
 
   const selectStyle: React.CSSProperties = { height: 30 };
   const activeBtn: React.CSSProperties = { background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" };
-  const menuItem: React.CSSProperties = { display: "block", width: "100%", textAlign: "left", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 12px", fontSize: 13, whiteSpace: "nowrap" };
+  const menuItem: React.CSSProperties = { display: "block", width: "100%", textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 12px", fontSize: 13, whiteSpace: "nowrap" };
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding: "10px 16px", boxSizing: "border-box", gap: 12, userSelect: dragging ? "none" : "auto" }}>

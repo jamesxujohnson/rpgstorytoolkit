@@ -4,6 +4,7 @@
 // and incoming state is ignored mid-drag to avoid echo jitter.
 import React, { useEffect, useRef, useState } from "react";
 import WorldMap from "./WorldMap";
+import { useLang } from "./i18n";
 import {
   onWorldMapState,
   requestWorldMapState,
@@ -21,6 +22,7 @@ function fileToBase64(file: File): Promise<string> {
 }
 
 export const WorldMapWindow: React.FC = () => {
+  const { t } = useLang();
   const [state, setState] = useState<WorldMapState | null>(null);
   const draggingRef = useRef(false);
   const dragTimerRef = useRef<number | null>(null);
@@ -49,7 +51,7 @@ export const WorldMapWindow: React.FC = () => {
   if (!state) {
     return (
       <div style={{ height: "100vh", display: "grid", placeItems: "center", background: "var(--bg, #111)", color: "var(--text, #eee)", fontFamily: "system-ui", opacity: 0.6 }}>
-        Loading world map…
+        {t("wmap.loading")}
       </div>
     );
   }
