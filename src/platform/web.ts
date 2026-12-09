@@ -1,10 +1,10 @@
 import { supabase } from '../supabaseClient';
 import type { Project } from '../types';
 import type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';
-import { createSeedProject, DEFAULT_PROJECT_NAME } from './seedProject';
+import { createSeedProject } from './seedProject';
 import { getExperience } from '../persona';
 
-const blankProject = () => createSeedProject(DEFAULT_PROJECT_NAME, getExperience());
+const blankProject = () => createSeedProject(undefined, getExperience());
 
 // The `updated_at` of each project row as this tab last loaded or wrote it. Saves only
 // go through while the row still has that value, so a change made elsewhere meanwhile
@@ -94,7 +94,7 @@ export const webPlatform: Platform = {
       const fresh = blankProject();
       const { data: inserted } = await supabase
         .from('projects')
-        .insert({ user_id: userId, name: DEFAULT_PROJECT_NAME, data: fresh })
+        .insert({ user_id: userId, name: fresh.name, data: fresh })
         .select('id, name, data, updated_at')
         .single();
       data = inserted;

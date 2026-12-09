@@ -714,7 +714,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   onRequestSignup,
 }) => {
   const appModal = useAppModal();
-  const { t } = useLang();
+  const { t, lang } = useLang();
 
   // Prompt a guest to make an account, with a button that opens the sign-up screen.
   const promptCreateAccount = (message: string, reason: string) => {
@@ -3430,7 +3430,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (isDirty && !(await saveBeforeLeaving())) return;
     setLoadingInit(true);
     try {
-      const result = await platform.createProject(userId!, createSeedProject("Untitled Story"));
+      const result = await platform.createProject(userId!, createSeedProject(undefined, undefined, lang));
       applyLoadedProject(result.project, result.rowId, userId!);
       setWebProjects(await platform.listProjects(userId!));
     } catch (e: any) {
@@ -3747,7 +3747,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setLoadingInit(true);
     await resizeForLauncher(false);
     try {
-      const seed = createSeedProject("Untitled Story");
+      const seed = createSeedProject(undefined, undefined, lang);
       const norm = normalizeLoadedProject(seed);
       const vault = (await renameVaultFolder(norm.name)) ?? picked;
       await platform.saveProject(vault, norm);

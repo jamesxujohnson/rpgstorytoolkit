@@ -3,7 +3,7 @@
 // commands) and the local MCP server (Node fs), each passing its own VaultFs, so both
 // write exactly the same files. No Tauri imports here.
 import type { Project, Collection, EntityLink } from '../types';
-import { toSlug, docVaultSegments, colVaultSegments } from './slugify';
+import { toSlug, legacyToSlug, docVaultSegments, colVaultSegments } from './slugify';
 import { richContentToMarkdown, type ResolvedLink } from './docMarkdown';
 import { buildDatasetFile, serializeTextLinks } from '../dialogueExport';
 
@@ -230,5 +230,50 @@ export async function writeGameFiles(fs: VaultFs, vault: string, project: Projec
   }
   for (const folder of project.collectionFolders ?? []) {
     if (folder.length) await fs.mkdir(joinPath(vault, "tables", folder.map(toSlug).join('/'))).catch(() => {});
+  }
+}
+
+/**
+ * One-off move for vaults written before non-Latin names got their own slugs
+ * (Dec 2026, see toSlug). A table named e.g. "角色" used to live at
+ * assets/untitled/…; its records' asset folders are moved to the new path so their
+ * files keep resolving (the asset paths in project.json are rebuilt from the slug on
+ * load). Stale derived files (tables/*.json, documents/*.md) at the old path are
+ * deleted; they are regenerated at the new path on the next save. Safe to run on
+ * every open: it only acts when an old folder exists and the new one doesn't.
+ */
+export async function migrateNonLatinSlugs(fs: VaultFs, vault: string, project: Project): Promise<void> {
+  const legacy = (folderPath: string[] | undefined, leaf: string) =>
+    [...(folderPath ?? []).map(legacyToSlug), legacyToSlug(leaf)].join('/');
+  const tablePaths = new Set((project.collections ?? []).map((c) => colVaultSegments(c.folderPath, c.name).join('/')));
+  const docPaths = new Set((project.documents ?? []).map((d) => docVaultSegments(d.folderPath, d.title).join('/')));
+
+  for (const c of project.collections ?? []) {
+    if (!Array.isArray(c.folderPath)) continue;
+    const oldSlug = legacy(c.folderPath, c.name);
+    const newSlug = colVaultSegments(c.folderPath, c.name).join('/');
+    if (oldSlug === newSlug) continue;
+    for (const row of c.rows ?? []) {
+      if (!row.assets?.length) continue;
+      const key = String(row.values?.['id'] ?? '') || String(row.id ?? '');
+      if (!key) continue;
+      const from = joinPath(vault, 'assets', oldSlug, key);
+      const to = joinPath(vault, 'assets', newSlug, key);
+      if ((await fs.exists(from)) && !(await fs.exists(to))) {
+        await fs.mkdir(joinPath(vault, 'assets', newSlug)).catch(() => {});
+        await fs.rename(from, to).catch(() => {});
+      }
+    }
+    if (!tablePaths.has(oldSlug)) {
+      const stale = joinPath(vault, 'tables', `${oldSlug}.json`);
+      if (await fs.exists(stale)) await fs.deleteFile(stale).catch(() => {});
+    }
+  }
+  for (const d of project.documents ?? []) {
+    if (!Array.isArray(d.folderPath)) continue;
+    const oldSlug = legacy(d.folderPath, d.title);
+    if (oldSlug === docVaultSegments(d.folderPath, d.title).join('/') || docPaths.has(oldSlug)) continue;
+    const stale = joinPath(vault, 'documents', `${oldSlug}.md`);
+    if (await fs.exists(stale)) await fs.deleteFile(stale).catch(() => {});
   }
 }

@@ -1,4 +1,22 @@
+// File/folder slug for vault paths. Latin names keep the original ASCII-only rule
+// (games may already read those paths). A name with no ASCII letters or digits at
+// all (Chinese, Japanese, Hindi, Arabic…) used to become "untitled", so every such
+// table/document wrote to the same file; it now keeps its own letters instead.
 export function toSlug(name: string): string {
+  const ascii = legacyToSlug(name);
+  if (ascii !== 'untitled' || /[a-z0-9]/i.test(name || '')) return ascii;
+  const uni = (name || '')
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+  return uni || 'untitled';
+}
+
+// The slug rule before non-Latin names were kept (Dec 2026). Only used to find and
+// move files written under the old rule (vaultFiles.ts migrateNonLatinSlugs).
+export function legacyToSlug(name: string): string {
   return (name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'untitled';
 }
 

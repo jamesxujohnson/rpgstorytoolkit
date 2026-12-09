@@ -1,8 +1,12 @@
 import type { Project } from '../types';
+import { currentSeedLang, isRtlLang, seedTextFor, type SeedBlock } from './seedText';
 
+// English name; used as a fallback (e.g. vault folder names). A new project's own
+// name follows the app language (seedText.ts projectName).
 export const DEFAULT_PROJECT_NAME = 'My Story';
 
 // ── Lexical rich-text helpers (kept tiny + dependency-free) ─────────────────
+type Dir = 'ltr' | 'rtl';
 const txt = (text: string, bold = false) => ({
   type: 'text',
   text,
@@ -12,34 +16,55 @@ const txt = (text: string, bold = false) => ({
   style: '',
   version: 1,
 });
-const para = (...children: any[]) => ({
+const para = (dir: Dir, children: any[]) => ({
   type: 'paragraph',
   children: children.length ? children : [txt('')],
   format: '',
   indent: 0,
   version: 1,
-  direction: 'ltr',
+  direction: dir,
 });
-const heading = (tag: 'h1' | 'h2' | 'h3', text: string) => ({
+const heading = (dir: Dir, tag: 'h1' | 'h2' | 'h3', text: string) => ({
   type: 'heading',
   tag,
   children: [txt(text)],
   format: '',
   indent: 0,
   version: 1,
-  direction: 'ltr',
+  direction: dir,
 });
-const richDoc = (children: any[]) =>
+const richDoc = (dir: Dir, children: any[]) =>
   JSON.stringify({
-    root: { type: 'root', children, format: '', indent: 0, version: 1, direction: 'ltr' },
+    root: { type: 'root', children, format: '', indent: 0, version: 1, direction: dir },
   });
+
+// "plain **bold** plain" -> text nodes.
+const boldRuns = (s: string) =>
+  s.split('**').filter((part, i) => part !== '' || i === 0).map((part, i) => txt(part, i % 2 === 1));
+
+// Builds a rich doc + its plain-text mirror. Lexical joins blocks with "\n\n",
+// so `content` matches what the editor would derive and link offsets line up.
+function buildDoc(dir: Dir, blocks: SeedBlock[]) {
+  const nodes: object[] = [];
+  const plain: string[] = [];
+  for (const b of blocks) {
+    if ('h1' in b) { nodes.push(heading(dir, 'h1', b.h1)); plain.push(b.h1); }
+    else if ('h2' in b) { nodes.push(heading(dir, 'h2', b.h2)); plain.push(b.h2); }
+    else { nodes.push(para(dir, boldRuns(b.p))); plain.push(b.p.replace(/\*\*/g, '')); }
+  }
+  return { rich: richDoc(dir, nodes), content: plain.join('\n\n') };
+}
 
 // Starter content for a brand-new project (used by both web and the desktop vault),
 // so a fresh project shows off what the toolkit can do instead of being empty.
+// The text follows the app language (`lang`, see seedText.ts); unknown = English.
 export function createSeedProject(
-  name: string = DEFAULT_PROJECT_NAME,
+  name?: string,
   experience: "developer" | "storyteller" = "developer",
+  lang: string = currentSeedLang(),
 ): Project {
+  const T = seedTextFor(lang);
+  const dir: Dir = isRtlLang(lang) ? 'rtl' : 'ltr';
   const tutorialDocId = crypto.randomUUID();
   const chapterDocId = crypto.randomUUID();
 
@@ -54,310 +79,157 @@ export function createSeedProject(
   const emberfallRowId = crypto.randomUUID();
   const cloakRowId = crypto.randomUUID();
 
-  // Rich, formatted tutorial (headings + bold). `content` mirrors it as plain
-  // text for search/export; there are no entity links here so exact offset
-  // alignment is not needed.
-  const tutorialRich = richDoc([
-    heading('h1', 'Welcome to RPG Story Toolkit'),
-    para(txt('This short guide walks through what you can do. Delete it whenever you are ready to focus on your own story.')),
+  const tutorial = buildDoc(dir, T.tutorial);
 
-    heading('h2', 'Documents'),
-    para(
-      txt('Write your story, lore, and notes as documents. Use the '),
-      txt('Documents', true),
-      txt(' panel on the left to add documents and organize them into folders. This guide lives in the Tutorial folder, and your story begins in the Story folder.'),
-    ),
-
-    heading('h2', 'Database'),
-    para(
-      txt('The '),
-      txt('Database', true),
-      txt(' panel holds your structured game data as tables. Each table (for example Characters) has records, and each record has fields you define. Take a look at the Characters table, plus the Locations and Items tables grouped inside the World folder.'),
-    ),
-
-    heading('h2', 'Linking text to records'),
-    para(
-      txt('Select any text in a document, or type a forward slash, to link it to a record in one of your tables. You can link items, objects, people, places, and more. '),
-      txt('Linked text shows the record’s name and stays connected to it', true),
-      txt(', so if you rename the record your writing updates everywhere it is linked.'),
-    ),
-
-    heading('h2', 'Conditions'),
-    para(
-      txt('Conditions map your own fields (like '),
-      txt('Stage', true),
-      txt(' and '),
-      txt('Interaction', true),
-      txt(') to a result, such as a line of text, a value, or a record’s column value. This helps with branching and sequencing in your game. Open the Conditions panel on the left to see the example Dialogue condition, or create your own.'),
-    ),
-
-    heading('h2', 'Assets'),
-    para(txt('Attach images and files to a record, such as a character portrait or a map image. Everything you upload shows up in the Assets panel.')),
-
-    heading('h2', 'Timeline'),
-    para(
-      txt('Open Tools, then Timeline. It has two layouts you can toggle. '),
-      txt('Sections', true),
-      txt(' lays out beats left to right (rename each to match your acts, chapters, or quests). '),
-      txt('Line', true),
-      txt(' is a single track where documents become draggable bars and records are pinned as points or spans you can drag and resize.'),
-    ),
-
-    heading('h2', 'World Map'),
-    para(
-      txt('Open Tools, then World Map, to create a world, set a map image, and place pins for documents and records. The map is a canvas you can pan and zoom. Right click a pin to give it an '),
-      txt('icon and colour', true),
-      txt(', to add a private '),
-      txt('note', true),
-      txt(' that shows when you click it, to '),
-      txt('draw a region', true),
-      txt(' around it (a colored area you can then drag or reshape), or to delete it.'),
-    ),
-    para(
-      txt('Pins', true),
-      txt(' lists every pin on the map with search and layer toggles; click one to fly to it. '),
-      txt('Measure', true),
-      txt(' lets you click out a route and read its length; set a scale once and it reads in miles, leagues or any unit you like, plus how many days the trip takes on foot, on horseback or by ship (Travel speeds… lets you set your own). If a place has a map of its own, its pin offers '),
-      txt('Open map', true),
-      txt(', so you can go from a world map down to a city and back.'),
-    ),
-    para(
-      txt('Text', true),
-      txt(' writes names straight onto the map, like a sea, a mountain range or a road. Pick a size, colour, angle, italics or spaced capitals; the text grows and shrinks with the map, and you can drag it, or double-click it to edit. Keyboard shortcuts: F fits the map, M measures, P opens the pins list, T adds text and V opens player view.'),
-    ),
-    para(
-      txt('Running a game? Right click a pin and choose '),
-      txt('Hide from players', true),
-      txt(' (text labels have the same option), then press '),
-      txt('Player view', true),
-      txt(' to show the map with no tools, no notes and secrets hidden. Secret pins and text never reach your public wiki either.'),
-    ),
-    para(
-      txt('Fog', true),
-      txt(' turns on fog of war: in player view the whole map stays dark except the areas you reveal. Click around an area to reveal it, before the session or straight from player view as the party explores. Pins and text under the fog stay hidden until their area is revealed, and right-clicking a revealed area covers it again.'),
-    ),
-
-    heading('h2', 'Records as pages'),
-    para(
-      txt('Right click any record and choose '),
-      txt('Edit as a page', true),
-      txt(' to open it like a document, with its properties and a rich description you can format and link, plus an assets carousel. Clicking a record on the map or timeline opens it the same way.'),
-    ),
-
-    heading('h2', 'Layouts'),
-    para(
-      txt('Use View, then Change layout, to switch between Focus (one editor at a time) and Dual (two side by side). On the web app, Dual can also show the '),
-      txt('Timeline or World Map on one side', true),
-      txt(' while you write on the other.'),
-    ),
-
-    heading('h2', 'Publishing a wiki'),
-    para(txt('On the web app you can publish a clean, read only wiki of your project to share with players or your team. Maps in the wiki show their pins and any regions you have drawn.')),
-
-    heading('h2', 'Moving your project'),
-    para(
-      txt('Use '),
-      txt('File', true),
-      txt(', then '),
-      txt('Export project', true),
-      txt(', to save a single file you can import on the other version of the app (desktop or web), with all of your assets included.'),
-    ),
-
-    para(txt('That is the tour. Have fun building your world.')),
-  ]);
-
-  const tutorialContent = [
-    'Welcome to RPG Story Toolkit',
-    '',
-    'This short guide walks through what you can do. Delete it whenever you are ready to focus on your own story.',
-    '',
-    'Documents',
-    'Write your story, lore, and notes as documents. Use the Documents panel on the left to add documents and organize them into folders. This guide lives in the Tutorial folder, and your story begins in the Story folder.',
-    '',
-    'Database',
-    'The Database panel holds your structured game data as tables. Each table (for example Characters) has records, and each record has fields you define. Take a look at the Characters table, plus the Locations and Items tables grouped inside the World folder.',
-    '',
-    'Linking text to records',
-    'Select any text in a document, or type a forward slash, to link it to a record in one of your tables. You can link items, objects, people, places, and more. Linked text shows the record’s name and stays connected to it, so if you rename the record your writing updates everywhere it is linked.',
-    '',
-    'Conditions',
-    'Conditions map your own fields (like Stage and Interaction) to a result, such as a line of text, a value, or a record’s column value. This helps with branching and sequencing in your game. Open the Conditions panel on the left to see the example Dialogue condition, or create your own.',
-    '',
-    'Assets',
-    'Attach images and files to a record, such as a character portrait or a map image. Everything you upload shows up in the Assets panel.',
-    '',
-    'Timeline',
-    'Open Tools, then Timeline, to arrange your documents and record pins across a set of beats. You can rename each section to match your acts, chapters, or quests.',
-    '',
-    'World Map',
-    'Open Tools, then World Map, to create a world, set a map image, and place pins for documents and records directly on the map. Give pins icons, colours and private notes, list and search them, measure routes and travel times with your own scale, write sea and region names onto the map, open a place\'s own map from its pin, show players a clean view with secret pins hidden, and keep unexplored areas under fog of war until the party gets there.',
-    '',
-    'Publishing a wiki',
-    'On the web app you can publish a clean, read only wiki of your project to share with players or your team.',
-    '',
-    'Moving your project',
-    'Use File, then Export project, to save a single file you can import on the other version of the app (desktop or web), with all of your assets included.',
-    '',
-    'That is the tour. Have fun building your world.',
-  ].join('\n');
-
-  const chapterContent = [
-    'Chapter 1: The Road to Emberfall',
-    '',
-    'The road climbed for hours before the trees gave way to open sky. Far below, the lights of Emberfall flickered against the dusk.',
-    '',
-    'Aria pulled her cloak tighter and pressed on. Theron, the old ranger, walked a few steps behind, one hand never far from his blade.',
-    '',
-    '"We should reach the gate before nightfall," Aria said.',
-    '',
-    '"Stay close. These woods are not as empty as they look," Theron replied.',
-    '',
-    'By the time they crossed the ridge, the first stars had appeared, and the real journey had only begun.',
-  ].join('\n');
-
-  const chapterRich = richDoc([
-    heading('h1', 'Chapter 1: The Road to Emberfall'),
-    para(txt('The road climbed for hours before the trees gave way to open sky. Far below, the lights of Emberfall flickered against the dusk.')),
-    para(txt('Aria pulled her cloak tighter and pressed on. Theron, the old ranger, walked a few steps behind, one hand never far from his blade.')),
-    para(txt('"We should reach the gate before nightfall," Aria said.')),
-    para(txt('"Stay close. These woods are not as empty as they look," Theron replied.')),
-    para(txt('By the time they crossed the ridge, the first stars had appeared, and the real journey had only begun.')),
-  ]);
-
-  // Demo entity links wrap the *nouns* in the prose (characters, a location, an
-  // item) so they link to records in the tables. (Lexical joins blocks with "\n\n",
-  // which chapterContent mirrors, so indexOf offsets align.) `needle` locates a
-  // unique span and the link wraps its first `wordLen` characters.
-  const ariaQuote = 'We should reach the gate before nightfall,';
-  const theronQuote = 'Stay close. These woods are not as empty as they look,';
-  const mkLink = (collectionId: string, entityId: string, needle: string, wordLen: number) => {
-    const start = chapterContent.indexOf(needle);
-    return start < 0 ? null : { id: crypto.randomUUID(), docId: chapterDocId, collectionId, entityId, start, end: start + wordLen };
+  // Chapter: "[shown text](KEY)" marks a link to a record. Strip the markup while
+  // recording each link's offsets in the final plain text.
+  const linkTargets: Record<string, [string, string]> = {
+    ARIA: [charactersId, ariaRowId],
+    THERON: [charactersId, theronRowId],
+    EMBERFALL: [locationsId, emberfallRowId],
+    CLOAK: [itemsId, cloakRowId],
   };
-  const chapterEntityLinks = [
-    mkLink(charactersId, ariaRowId, 'Aria pulled', 4),       // "Aria"
-    mkLink(itemsId, cloakRowId, 'cloak', 5),                  // "cloak"
-    mkLink(charactersId, theronRowId, 'Theron, the old', 6),  // "Theron"
-    mkLink(locationsId, emberfallRowId, 'Emberfall flickered', 9), // "Emberfall"
-  ].filter((l): l is NonNullable<typeof l> => l !== null);
+  const chapterEntityLinks: Project['documents'][number]['entityLinks'] = [];
+  const chapterParas: string[] = [];
+  let offset = T.chapterHeading.length + 2;
+  for (const raw of T.chapter) {
+    let out = '';
+    let last = 0;
+    for (const m of raw.matchAll(/\[([^\]]+)\]\(([A-Z_]+)\)/g)) {
+      out += raw.slice(last, m.index);
+      const target = linkTargets[m[2]];
+      if (target) {
+        const start = offset + out.length;
+        chapterEntityLinks.push({ id: crypto.randomUUID(), docId: chapterDocId, collectionId: target[0], entityId: target[1], start, end: start + m[1].length });
+      }
+      out += m[1];
+      last = m.index! + m[0].length;
+    }
+    out += raw.slice(last);
+    chapterParas.push(out);
+    offset += out.length + 2;
+  }
+  const chapter = buildDoc(dir, [{ h1: T.chapterHeading }, ...chapterParas.map((p) => ({ p }))]);
+  const R = T.records;
+  const F = T.fields;
 
   return {
     id: crypto.randomUUID(),
-    name,
+    name: name ?? T.projectName,
     documents: [
       {
         id: tutorialDocId,
-        title: 'Getting started',
-        folderPath: ['Tutorial'],
-        content: tutorialContent,
-        richContent: tutorialRich,
+        title: T.docs.tutorial,
+        folderPath: [T.folders.tutorial],
+        content: tutorial.content,
+        richContent: tutorial.rich,
         entityLinks: [],
       },
       {
         // No colon in the title: a "Folder: Name" colon would be parsed into a
         // phantom folder. The "Chapter 1" framing lives in the document heading.
         id: chapterDocId,
-        title: 'The Road to Emberfall',
-        folderPath: ['Story'],
-        content: chapterContent,
-        richContent: chapterRich,
+        title: T.docs.chapter,
+        folderPath: [T.folders.story],
+        content: chapter.content,
+        richContent: chapter.rich,
         entityLinks: chapterEntityLinks,
       },
     ],
     collections: [
       {
         id: charactersId,
-        name: 'Characters',
+        name: T.tables.characters,
         folderPath: [],
         kind: 'generic',
         assetsEnabled: true,
         color: '#4f8cff',
         schema: [
           { id: 'id', label: 'ID', type: 'string' },
-          { id: 'name', label: 'Name', type: 'string' },
-          { id: 'role', label: 'Role', type: 'string' },
-          { id: 'description', label: 'Description', type: 'text' },
+          { id: 'name', label: F.name, type: 'string' },
+          { id: 'role', label: F.role, type: 'string' },
+          { id: 'description', label: F.description, type: 'text' },
         ],
         rows: [
           {
             id: ariaRowId,
-            values: { id: 'ARIA', name: 'Aria', role: 'Protagonist', description: 'A traveler bound for Emberfall, quick witted and quicker on her feet.' },
+            values: { id: 'ARIA', name: R.ARIA[0], role: R.ARIA[1], description: R.ARIA[2] },
             assets: [],
           },
           {
             id: theronRowId,
-            values: { id: 'THERON', name: 'Theron', role: 'Ranger', description: 'A weathered guide who knows the Gloomwood better than anyone alive.' },
+            values: { id: 'THERON', name: R.THERON[0], role: R.THERON[1], description: R.THERON[2] },
             assets: [],
           },
           {
             id: veskRowId,
-            values: { id: 'VESK', name: 'Vesk', role: 'Antagonist', description: 'A shadow on the road whose plans for Emberfall are not yet clear.' },
+            values: { id: 'VESK', name: R.VESK[0], role: R.VESK[1], description: R.VESK[2] },
             assets: [],
           },
         ],
       },
       {
         id: locationsId,
-        name: 'Locations',
-        folderPath: ['World'],
+        name: T.tables.locations,
+        folderPath: [T.folders.world],
         kind: 'generic',
         assetsEnabled: true,
         color: '#22b07d',
         schema: [
           { id: 'id', label: 'ID', type: 'string' },
-          { id: 'name', label: 'Name', type: 'string' },
-          { id: 'type', label: 'Type', type: 'string' },
-          { id: 'description', label: 'Description', type: 'text' },
+          { id: 'name', label: F.name, type: 'string' },
+          { id: 'type', label: F.type, type: 'string' },
+          { id: 'description', label: F.description, type: 'text' },
         ],
         rows: [
           {
             id: emberfallRowId,
-            values: { id: 'EMBERFALL', name: 'Emberfall', type: 'City', description: 'A walled city of lamplight and trade, built where three roads meet.' },
+            values: { id: 'EMBERFALL', name: R.EMBERFALL[0], type: R.EMBERFALL[1], description: R.EMBERFALL[2] },
             assets: [],
           },
           {
             id: crypto.randomUUID(),
-            values: { id: 'GLOOMWOOD', name: 'Gloomwood', type: 'Forest', description: 'A dense, old forest on the approach to Emberfall. Easy to enter, hard to leave.' },
+            values: { id: 'GLOOMWOOD', name: R.GLOOMWOOD[0], type: R.GLOOMWOOD[1], description: R.GLOOMWOOD[2] },
             assets: [],
           },
         ],
       },
       {
         id: itemsId,
-        name: 'Items',
-        folderPath: ['World'],
+        name: T.tables.items,
+        folderPath: [T.folders.world],
         kind: 'generic',
         assetsEnabled: true,
         color: '#b070ff',
         schema: [
           { id: 'id', label: 'ID', type: 'string' },
-          { id: 'name', label: 'Name', type: 'string' },
-          { id: 'type', label: 'Type', type: 'string' },
-          { id: 'description', label: 'Description', type: 'text' },
+          { id: 'name', label: F.name, type: 'string' },
+          { id: 'type', label: F.type, type: 'string' },
+          { id: 'description', label: F.description, type: 'text' },
         ],
         rows: [
           {
             id: crypto.randomUUID(),
-            values: { id: 'EMBER_BLADE', name: 'Ember Blade', type: 'Weapon', description: 'A short sword whose edge glows faintly warm, even in the cold.' },
+            values: { id: 'EMBER_BLADE', name: R.EMBER_BLADE[0], type: R.EMBER_BLADE[1], description: R.EMBER_BLADE[2] },
             assets: [],
           },
           {
             id: cloakRowId,
-            values: { id: 'TRAVELERS_CLOAK', name: "Traveler's Cloak", type: 'Apparel', description: 'A weathered wool cloak, warm against the mountain wind.' },
+            values: { id: 'TRAVELERS_CLOAK', name: R.TRAVELERS_CLOAK[0], type: R.TRAVELERS_CLOAK[1], description: R.TRAVELERS_CLOAK[2] },
             assets: [],
           },
         ],
       },
     ],
-    documentFolders: [['Tutorial'], ['Story']],
-    collectionFolders: [['World']],
+    documentFolders: [[T.folders.tutorial], [T.folders.story]],
+    collectionFolders: [[T.folders.world]],
     datasets: [
       {
         id: 'dialogue',
-        name: 'Dialogue',
+        name: T.condition.name,
         fieldDefs: [
-          { id: 'STAGE', label: 'Stage', type: 'number', defaultValue: 1 },
-          { id: 'INTERACTION', label: 'Interaction', type: 'number', defaultValue: 1 },
+          { id: 'STAGE', label: T.condition.stage, type: 'number', defaultValue: 1 },
+          { id: 'INTERACTION', label: T.condition.interaction, type: 'number', defaultValue: 1 },
         ],
         entries: [
           {
@@ -365,14 +237,14 @@ export function createSeedProject(
             subjectCollectionId: charactersId,
             subjectEntityId: ariaRowId,
             fields: { STAGE: 1, INTERACTION: 1 },
-            result: { kind: 'text', value: ariaQuote },
+            result: { kind: 'text', value: T.quotes.aria },
           },
           {
             id: crypto.randomUUID(),
             subjectCollectionId: charactersId,
             subjectEntityId: theronRowId,
             fields: { STAGE: 1, INTERACTION: 2 },
-            result: { kind: 'text', value: theronQuote },
+            result: { kind: 'text', value: T.quotes.theron },
           },
         ],
       },

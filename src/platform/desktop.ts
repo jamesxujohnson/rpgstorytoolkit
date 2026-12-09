@@ -3,8 +3,9 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';
 import type { Project } from '../types';
 import { createSeedProject, DEFAULT_PROJECT_NAME } from './seedProject';
+import { currentSeedLang, seedTextFor } from './seedText';
 import { getExperience } from '../persona';
-import { joinPath, syncRenames, writeGameFiles, type VaultFs } from './vaultFiles';
+import { joinPath, migrateNonLatinSlugs, syncRenames, writeGameFiles, type VaultFs } from './vaultFiles';
 import { colVaultSegments } from './slugify';
 
 const VAULT_KEY = 'evenstory_vault_path';
@@ -172,7 +173,7 @@ export async function createVaultFolder(): Promise<string | null> {
   }
 
   // Pick a unique subfolder name inside the chosen parent.
-  const base = DEFAULT_PROJECT_NAME;
+  const base = safeFolderName(seedTextFor(currentSeedLang()).projectName);
   let name = base;
   for (let n = 2; await fsExists(joinPath(parent, name)); n++) {
     name = `${base} ${n}`;
@@ -641,7 +642,7 @@ export const desktopPlatform: Platform = {
       const fileExists = await fsExists(filePath);
 
       if (!fileExists) {
-        const blank = createSeedProject(DEFAULT_PROJECT_NAME, getExperience());
+        const blank = createSeedProject(undefined, getExperience());
         await fsMkdir(evenstoryDir(vault));
         await fsWrite(filePath, JSON.stringify(blank, null, 2));
         // Also write the engine-readable files (documents/, tables/, dialogue/) immediately.
@@ -651,6 +652,9 @@ export const desktopPlatform: Platform = {
 
       const json = await fsRead(filePath);
       const project = JSON.parse(json) as Project;
+      // Vaults from before non-Latin table names got their own folders: move
+      // those records' asset folders to the new paths (no-op otherwise).
+      await migrateNonLatinSlugs(tauriFs, vault, project).catch((e) => console.warn('slug migration failed:', e));
       return { project, rowId: vault };
     } catch (e) {
       const msg = typeof e === 'string' ? e : (e as any)?.message ?? String(e);
