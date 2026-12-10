@@ -39,8 +39,8 @@ commercial service (see [License](#license)).
   straight from its pin. Running a game? Mark pins and text as secret and
   switch to player view to show the map with no tools, no notes and the
   secrets hidden. Turn on fog of war to keep unexplored parts of the map dark
-  for your players, then reveal areas as the party explores, live at the table
-  if you like.
+  for your players, then reveal areas as the party explores (draw around them
+  or paint them away with a brush), live at the table if you like.
 - **Dialogue pipeline** — author dialogue once, tag it by speaker and scene, and
   export it as structured, engine-readable JSON.
 - **Publish a wiki** — turn your world into a clean, browsable public wiki in one
