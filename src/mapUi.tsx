@@ -5,7 +5,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 
 type IconName =
   | "select" | "docPin" | "recordPin" | "text" | "measure" | "list" | "eye" | "player"
-  | "fog" | "fit" | "search" | "chevron" | "close" | "check" | "file" | "database";
+  | "fog" | "fit" | "search" | "chevron" | "close" | "check" | "file" | "database"
+  | "lasso" | "brush" | "cover" | "undo";
 
 const P: Record<IconName, React.ReactNode> = {
   select: <path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z" />,
@@ -60,6 +61,26 @@ const P: Record<IconName, React.ReactNode> = {
       <path d="M14 2v6h6M8 13h8M8 17h5" />
     </>
   ),
+  lasso: (
+    <>
+      <path d="M7 22a5 5 0 0 1-2-4" />
+      <path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1" />
+      <circle cx="5" cy="16" r="2" />
+    </>
+  ),
+  brush: (
+    <>
+      <path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08" />
+      <path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z" />
+    </>
+  ),
+  cover: (
+    <>
+      <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+      <path d="M22 21H7M5 11l9 9" />
+    </>
+  ),
+  undo: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
   database: (
     <>
       <ellipse cx="12" cy="5" rx="9" ry="3" />

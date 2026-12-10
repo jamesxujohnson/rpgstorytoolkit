@@ -1149,3 +1149,22 @@ html[data-theme="light"] .themed-select {
 
 /* Arrows that point toward a flyout submenu flip in right-to-left languages. */
 [dir="rtl"] .flip-rtl { display: inline-block; transform: scaleX(-1); }
+
+/* World map fog bar (bottom centre while the Fog tool is on) and the fog tool palette */
+.wm-fogbar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 120; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: min(980px, calc(100vw - 24px)); padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--bg-elevated); border: 1px solid var(--border-2); box-shadow: 0 12px 32px rgba(0,0,0,0.42); cursor: default; animation: wm-rise 160ms ease-out; }
+[dir="rtl"] .wm-fogbar { padding: 6px 12px 6px 8px; }
+[data-theme="light"] .wm-fogbar { box-shadow: 0 12px 32px rgba(15,23,42,0.16), 0 2px 6px rgba(15,23,42,0.08); }
+@keyframes wm-rise { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .wm-fogbar { animation: none; } }
+.wm-fogbar-title { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 650; color: var(--text); white-space: nowrap; }
+.wm-fogbar-title svg { color: var(--accent); }
+.wm-fogbar-hint { flex: 1 1 220px; min-width: 0; max-width: 340px; font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.wm-fogbar-actions { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.wm-fog-tools { display: inline-flex; align-items: center; gap: 6px; }
+.wm-fogbar .wm-tip { top: auto; bottom: calc(100% + 8px); }
+.wm-ghost:disabled { opacity: 0.45; cursor: default; background: transparent; color: var(--text-2); }
+.wm-ghost kbd { font: 600 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--border-3); color: var(--text-dim); }
+.wm-ghost.wm-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.wm-ghost.wm-primary:hover { filter: brightness(1.08); background: var(--accent); color: #fff; }
+.wm-ghost.wm-primary kbd { border-color: rgba(255,255,255,0.4); color: #fff; opacity: 0.85; }
+.wm-size-dot { display: inline-block; border-radius: 50%; background: currentColor; }

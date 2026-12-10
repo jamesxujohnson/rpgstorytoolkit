@@ -266,7 +266,10 @@ export interface MapTravelSpeed {
 // Fog of war for a map's player view. When `on`, everything outside the revealed areas
 // is dark for players (the editor shows it as a light shade). Reveals are polygons in
 // percentage points of the map, like pin regions. Project data only, never in engine files.
-export interface MapFogReveal { id: Id; points: MapBorderPoint[] }
+// A revealed area. Without `r` it's a lasso polygon. With `r` it's a brush stroke: `points` is the
+// path the brush followed (padded to 3+ points) and `r` the brush radius in % of the image width.
+// `cover: true` = a cover-brush stroke that hides again what earlier reveals showed (later wins).
+export interface MapFogReveal { id: Id; points: MapBorderPoint[]; r?: number; cover?: boolean }
 export interface MapFog {
   on: boolean;
   reveals: MapFogReveal[];
