@@ -1,0 +1,196 @@
+// Stroke icons for the app's top bar and menus (same 24px grid, 1.75 stroke as the
+// world map's MapIcon in mapUi.tsx, so both sets look like one family).
+import React from "react";
+
+export type UiIconName =
+  | "save" | "globe" | "settings" | "eyeOff" | "plus" | "conditions" | "replace" | "sparkle"
+  | "upload" | "download" | "export" | "chevronRight" | "chevronDown" | "chevronsUpDown"
+  | "trash" | "layout" | "sidebar" | "sun" | "moon" | "monitor" | "timeline" | "map"
+  | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
+  | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check";
+
+const P: Record<UiIconName, React.ReactNode> = {
+  save: (
+    <>
+      <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+      <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7" />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>
+  ),
+  eyeOff: (
+    <>
+      <path d="M10.7 5.1A10.7 10.7 0 0 1 21.9 11.7a1 1 0 0 1 0 .7 10.8 10.8 0 0 1-1.4 2.5M14.1 14.2a3 3 0 0 1-4.2-4.2" />
+      <path d="M17.5 17.5a10.7 10.7 0 0 1-15.4-5.1 1 1 0 0 1 0-.7 10.8 10.8 0 0 1 4.4-5.2M2 2l20 20" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  conditions: (
+    <>
+      <circle cx="6" cy="6" r="2.5" />
+      <circle cx="6" cy="18" r="2.5" />
+      <circle cx="18" cy="9" r="2.5" />
+      <path d="M6 8.5v7M18 11.5a6 6 0 0 1-6 6H8.5" />
+    </>
+  ),
+  replace: (
+    <>
+      <path d="M14 4a2 2 0 0 1 2-2M16 10a2 2 0 0 1-2-2M20 2a2 2 0 0 1 2 2M22 8a2 2 0 0 1-2 2" />
+      <path d="m3 7 3 3 3-3M6 10V5a3 3 0 0 1 3-3h1" />
+      <rect x="2" y="14" width="8" height="8" rx="2" />
+    </>
+  ),
+  sparkle: <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />,
+  upload: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />,
+  download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
+  export: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3" />
+    </>
+  ),
+  chevronRight: <path d="m9 18 6-6-6-6" />,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  chevronsUpDown: <path d="m7 15 5 5 5-5M7 9l5-5 5 5" />,
+  trash: <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" />,
+  layout: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M12 3v18" />
+    </>
+  ),
+  sidebar: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18M5.5 8h1M5.5 11h1" />
+    </>
+  ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" />
+    </>
+  ),
+  moon: <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />,
+  monitor: (
+    <>
+      <rect x="2" y="3" width="20" height="14" rx="2" />
+      <path d="M8 21h8M12 17v4" />
+    </>
+  ),
+  timeline: (
+    <>
+      <path d="M3 12h18" />
+      <circle cx="7" cy="12" r="2" />
+      <circle cx="17" cy="12" r="2" />
+      <path d="M12 5v4M12 15v4" />
+    </>
+  ),
+  map: <path d="M14.1 6.3 9.9 4.2a2 2 0 0 0-1.8 0L3.6 6.5A1 1 0 0 0 3 7.4v12.4a.5.5 0 0 0 .7.4l4.4-2.2a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.3a1 1 0 0 0 .6-.9V4.6a.5.5 0 0 0-.7-.4l-4.4 2.2a2 2 0 0 1-1.8 0zM15 6.6v14M9 3.6v14" />,
+  laptop: <path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.3 2.6a1 1 0 0 1-.9 1.4H3.6a1 1 0 0 1-.9-1.4L4 16" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+  heart: <path d="M19 14c1.5-1.4 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.1 3 5.5l7 7Z" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" />
+    </>
+  ),
+  logOut: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
+  cloud: <path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z" />,
+  refresh: <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.7 2.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.7-2.7L3 16M8 16H3v5" />,
+  history: <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.7 2.7L3 8M3 3v5h5M12 7v5l4 2" />,
+  table: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M3 9h18M3 15h18M9 3v18" />
+    </>
+  ),
+  folder: <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />,
+  folderOpen: <path d="m6 14 1.5-2.9A2 2 0 0 1 9.2 10H20a2 2 0 0 1 1.9 2.5l-1.5 6a2 2 0 0 1-1.9 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.7.9l.8 1.2a2 2 0 0 0 1.7.9H18a2 2 0 0 1 2 2v2" />,
+  pencil: <path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5zM15 5l4 4" />,
+  language: <path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6" />,
+  star: <path d="M11.5 2.3a.5.5 0 0 1 1 0l2.3 4.7a2 2 0 0 0 1.5 1.1l5.2.8a.5.5 0 0 1 .3.9l-3.8 3.7a2 2 0 0 0-.6 1.8l.9 5.2a.5.5 0 0 1-.8.6l-4.6-2.5a2 2 0 0 0-1.9 0l-4.6 2.5a.5.5 0 0 1-.8-.6l.9-5.2a2 2 0 0 0-.6-1.8L1.6 9.8a.5.5 0 0 1 .3-.9l5.2-.8a2 2 0 0 0 1.5-1.1z" />,
+  check: <path d="M20 6 9 17l-5-5" />,
+  externalLink: <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />,
+};
+
+export const UiIcon: React.FC<{ name: UiIconName; size?: number; className?: string; style?: React.CSSProperties }> = ({ name, size = 16, className, style }) => (
+  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, ...style }}>
+    {P[name]}
+  </svg>
+);
+
+/** A menu row that opens a side menu: hover or click opens it, ArrowRight (ArrowLeft in
+ *  RTL) opens it and focuses its first item, ArrowLeft (ArrowRight in RTL) goes back. */
+export const Submenu: React.FC<{
+  icon: UiIconName;
+  label: string;
+  hint?: React.ReactNode;
+  open: boolean;
+  setOpen: (v: boolean) => void;
+  width?: number;
+  children: React.ReactNode;
+}> = ({ icon, label, hint, open, setOpen, width = 248, children }) => {
+  const isRtl = () => document.documentElement.dir === "rtl";
+  return (
+    <div style={{ position: "relative" }} onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseEnter={() => setOpen(true)}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (e.key !== (isRtl() ? "ArrowLeft" : "ArrowRight")) return;
+          e.preventDefault();
+          setOpen(true);
+          const wrap = e.currentTarget.parentElement;
+          window.setTimeout(() => wrap?.querySelector<HTMLElement>(".app-menu .app-menu-item")?.focus(), 0);
+        }}
+        className={"app-menu-item" + (open ? " is-active" : "")}
+      >
+        <UiIcon name={icon} />
+        <span className="app-menu-label">{label}</span>
+        {hint != null && <span className="app-menu-hint">{hint}</span>}
+        <UiIcon name="chevronRight" size={14} className="flip-rtl" style={{ opacity: 0.6, marginInlineStart: hint != null ? 0 : "auto" }} />
+      </button>
+      {open && (
+        <div
+          className="app-menu"
+          role="menu"
+          aria-label={label}
+          style={{ insetInlineStart: "100%", top: -5, width, zIndex: 70 }}
+          onMouseEnter={() => setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key !== (isRtl() ? "ArrowRight" : "ArrowLeft")) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const btn = e.currentTarget.parentElement?.querySelector<HTMLElement>("button");
+            setOpen(false);
+            btn?.focus();
+          }}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};

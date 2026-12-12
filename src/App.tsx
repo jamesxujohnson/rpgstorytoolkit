@@ -117,10 +117,15 @@ import { buildProjectArchive, readProjectArchive, collectAssetPaths, PROJECT_FIL
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 import { useAppModal } from "./AppModal";
-import { LanguageSelect, useLang } from "./i18n";
+import { UiIcon, Submenu } from "./appMenu";
+import { menuKeyNav } from "./menuKeys";
+import { LANGS, LanguageSelect, useLang } from "./i18n";
 import { PersonaPrompt } from "./PersonaPrompt";
 import { getPersona, experienceFor, type PersonaId } from "./persona";
 import { track, trackFeature, trackFirstLink } from "./analytics";
+
+// Shown next to "Save now" in the File menu (the shortcut itself accepts Cmd or Ctrl).
+const SAVE_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘S" : "Ctrl+S";
 
 /** =========================
  *  Colors / starter data
@@ -714,7 +719,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   onRequestSignup,
 }) => {
   const appModal = useAppModal();
-  const { t, lang } = useLang();
+  const { t, lang, setLang } = useLang();
 
   // Prompt a guest to make an account, with a button that opens the sign-up screen.
   const promptCreateAccount = (message: string, reason: string) => {
@@ -798,24 +803,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
   };
 
-  const themeIcon = themeMode === "dark" ? "🌙" : themeMode === "light" ? "☀️" : "⚙️";
   const themeLabel = themeMode === "dark" ? t("theme.dark") : themeMode === "light" ? t("theme.light") : t("theme.system");
-
-  // Shared style for View/Tools dropdown menu items
-  const viewMenuItemStyle: React.CSSProperties = {
-    width: "100%",
-    borderRadius: 8,
-    border: "1px solid var(--border-3)",
-    backgroundColor: "transparent",
-    color: "var(--text-2)",
-    cursor: "pointer",
-    padding: "8px 10px",
-    fontSize: 13,
-    textAlign: "start",
-    display: "flex",
-    justifyContent: "space-between",
-    gap: 10,
-  };
 
   /** ---------- Auth/user ---------- */
   const [userId, setUserId] = useState<string | null>(null);
@@ -940,10 +928,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [worldMapImageUrl, setWorldMapImageUrl] = useState<string | null>(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!fileMenuOpen) setExportMenuOpen(false);
+    if (!fileMenuOpen) { setExportMenuOpen(false); setLangMenuOpen(false); }
   }, [fileMenuOpen]);
 
 
@@ -2394,6 +2383,49 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   /** =========================
  *  Close menus on outside click
  *  ========================= */
+  // Top-bar menus (File / View / Tools) behave like a menu bar: click opens, hovering
+  // another trigger while one is open switches to it, ArrowDown opens and focuses the
+  // first item, Esc closes and puts focus back on the trigger.
+  const openTopMenu = (which: "file" | "view" | "tools" | null) => {
+    setFileMenuOpen(which === "file");
+    setViewMenuOpen(which === "view");
+    setToolsMenuOpen(which === "tools");
+    if (which) { setProfileMenuOpen(false); setProjectSwitcherOpen(false); }
+  };
+  const topMenuTriggerProps = (which: "file" | "view" | "tools", open: boolean) => ({
+    type: "button" as const,
+    className: "topbar-btn" + (open ? " is-open" : ""),
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": open,
+    onClick: () => openTopMenu(open ? null : which),
+    onMouseEnter: () => {
+      if (!open && (fileMenuOpen || viewMenuOpen || toolsMenuOpen)) openTopMenu(which);
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const wrap = e.currentTarget.parentElement;
+      openTopMenu(which);
+      window.setTimeout(() => wrap?.querySelector<HTMLElement>(".app-menu .app-menu-item:not(:disabled)")?.focus(), 0);
+    },
+  });
+
+  useEffect(() => {
+    if (!(fileMenuOpen || viewMenuOpen || toolsMenuOpen || profileMenuOpen || projectSwitcherOpen)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const wrap = (document.activeElement as HTMLElement | null)?.closest?.("[data-topmenu]");
+      setFileMenuOpen(false);
+      setViewMenuOpen(false);
+      setToolsMenuOpen(false);
+      setProfileMenuOpen(false);
+      setProjectSwitcherOpen(false);
+      wrap?.querySelector<HTMLElement>("button")?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fileMenuOpen, viewMenuOpen, toolsMenuOpen, profileMenuOpen, projectSwitcherOpen]);
+
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -9317,9 +9349,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           boxSizing: "border-box",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
           {/* Profile button */}
-          <div ref={profileMenuRef} style={{ position: "relative" }}>
+          <div ref={profileMenuRef} data-topmenu="profile" style={{ position: "relative", marginInlineEnd: 6 }}>
             <button
               type="button"
               onClick={() => {
@@ -9357,7 +9389,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 )
               ) : isGuest ? (
                 // Guests have no account yet — show a neutral silhouette.
-                <span style={{ fontSize: 16, opacity: 0.7 }}>👤</span>
+                <UiIcon name="user" size={17} style={{ opacity: 0.75 }} />
               ) : avatarUrl ? (
                 <img src={avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               ) : (
@@ -9393,25 +9425,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
             {profileMenuOpen && (
               <div
-                style={{
-                  position: "absolute",
-                  insetInlineStart: 0,
-                  top: 40,
-                  width: !isDesktop && !profile?.is_pro ? 360 : 280,
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-2)",
-                  borderRadius: 10,
-                  padding: 10,
-                  zIndex: 50,
-                  boxShadow: "0 10px 25px var(--overlay-3)",
-                }}
+                className="app-menu"
+                role="menu"
+                aria-label={t("acct.profile")}
+                onKeyDown={menuKeyNav}
+                style={{ width: !isDesktop && !profile?.is_pro ? 360 : 280, padding: 8, zIndex: 50 }}
               >
                 {!isDesktop && !profile?.is_pro && (
                   <BreakEvenBar costs={MONTHLY_COSTS} earningsPct={MONTHLY_EARNINGS_PCT} />
                 )}
 
                 {isDesktop && (
-                  <div style={{ fontSize: 12, opacity: 0.9, marginBottom: 8 }}>
+                  <div style={{ fontSize: 12, opacity: 0.9, padding: "2px 9px 8px" }}>
                     {syncSession ? (
                       <>
                         <div style={{ fontWeight: 700 }}>{syncSession.user?.email ?? t("profile.signedIn")}</div>
@@ -9427,27 +9452,27 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 )}
 
                 {!isDesktop && !isGuest && (
-                  <div style={{ fontSize: 12, opacity: 0.9, marginBottom: 8 }}>
+                  <div style={{ fontSize: 12, opacity: 0.9, padding: "2px 9px 8px" }}>
                     <div style={{ fontWeight: 700 }}>{profile?.username ?? emailToDefaultUsername(userEmail)}</div>
                     <div style={{ opacity: 0.7 }}>{userEmail ?? t("profile.noEmail")}</div>
                   </div>
                 )}
 
                 {!isDesktop && isGuest && (
-                  <div style={{ fontSize: 12, opacity: 0.9, marginBottom: 8 }}>
+                  <div style={{ fontSize: 12, opacity: 0.9, padding: "2px 9px 8px" }}>
                     <div style={{ fontWeight: 700 }}>{t("profile.guest")}</div>
                     <div style={{ opacity: 0.7 }}>{t("profile.guestNote")}</div>
                   </div>
                 )}
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
                   {isDesktop && !syncSession && (
                     <button
                       type="button"
                       onClick={() => { setProfileMenuOpen(false); setSignInModalOpen(true); }}
-                      style={{ borderRadius: 8, border: "1px solid var(--accent)", backgroundColor: "var(--accent-bg-2)", color: "var(--accent-text)", cursor: "pointer", padding: "8px 10px", fontSize: 13, fontWeight: 700, textAlign: "start" }}
+                      role="menuitem" className="app-menu-item is-accent"
                     >
-                      {t("profile.signInToSync")}
+                      <UiIcon name="cloud" />{t("profile.signInToSync")}
                     </button>
                   )}
 
@@ -9457,9 +9482,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => setProfileMenuOpen(false)}
-                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "start", textDecoration: "none", display: "block" }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {t("profile.accountSettingsWeb")} ↗
+                      <UiIcon name="settings" /><span className="app-menu-label">{t("profile.accountSettingsWeb")}</span><UiIcon name="externalLink" size={13} style={{ opacity: 0.6 }} />
                     </a>
                   )}
 
@@ -9470,19 +9495,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         setProfileMenuOpen(false);
                         onRequestSignup?.();
                       }}
-                      style={{
-                        borderRadius: 8,
-                        border: "1px solid var(--accent)",
-                        backgroundColor: "var(--accent-bg-2)",
-                        color: "var(--accent-text)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        fontWeight: 700,
-                        textAlign: "start",
-                      }}
+                      role="menuitem" className="app-menu-item is-accent"
                     >
-                      {t("profile.createAccount")}
+                      <UiIcon name="user" />{t("profile.createAccount")}
                     </button>
                   )}
 
@@ -9490,18 +9505,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   <button
                     type="button"
                     onClick={openProfileModal}
-                    style={{
-                      borderRadius: 8,
-                      border: "1px solid var(--border-3)",
-                      backgroundColor: "transparent",
-                      color: "var(--text-2)",
-                      cursor: "pointer",
-                      padding: "8px 10px",
-                      fontSize: 13,
-                      textAlign: "start",
-                    }}
+                    role="menuitem" className="app-menu-item"
                   >
-                    {t("profile.profileSettings")}
+                    <UiIcon name="settings" />{t("profile.profileSettings")}
                   </button>
                   )}
 
@@ -9510,19 +9516,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       type="button"
                       onClick={goPro}
                       disabled={isUpgrading}
-                      style={{
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "var(--bg-surface)",
-                        color: "var(--text)",
-                        cursor: isUpgrading ? "not-allowed" : "pointer",
-                        opacity: isUpgrading ? 0.6 : 1,
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {isUpgrading ? t("profile.openingCheckout") : t("profile.upgradePro")}
+                      <UiIcon name="star" />{isUpgrading ? t("profile.openingCheckout") : t("profile.upgradePro")}
                     </button>
                   )}
 
@@ -9534,30 +9530,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         setSupportOpen(true);
                         track("support_opened");
                       }}
-                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "start" }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      ♥ {t("support.menu")}
+                      <UiIcon name="heart" />{t("support.menu")}
                     </button>
                   )}
 
                   <button
                     type="button"
                     onClick={() => { platform.openExternal("https://forms.gle/P2NBsNxSXrJ8pMHG8"); }}
-                    style={{
-                      borderRadius: 8,
-                      border: "1px solid var(--border-3)",
-                      backgroundColor: "transparent",
-                      color: "var(--text-2)",
-                      cursor: "pointer",
-                      padding: "8px 10px",
-                      fontSize: 13,
-                      textAlign: "start",
-                      textDecoration: "none",
-                      display: "block",
-                      width: "100%",
-                    }}
+                    role="menuitem" className="app-menu-item"
                   >
-                    {t("profile.contactSupport")}
+                    <UiIcon name="help" />{t("profile.contactSupport")}
                   </button>
 
                   {isDesktop && syncSession && (
@@ -9567,9 +9551,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         setProfileMenuOpen(false);
                         await desktopSignOut();
                       }}
-                      style={{ borderRadius: 8, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "8px 10px", fontSize: 13, textAlign: "start" }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {t("common.logOut")}
+                      <UiIcon name="logOut" />{t("common.logOut")}
                     </button>
                   )}
 
@@ -9585,18 +9569,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       });
                       if (ok) logout();
                     }}
-                    style={{
-                      borderRadius: 8,
-                      border: "1px solid var(--border-3)",
-                      backgroundColor: "transparent",
-                      color: "var(--text-2)",
-                      cursor: "pointer",
-                      padding: "8px 10px",
-                      fontSize: 13,
-                      textAlign: "start",
-                    }}
+                    role="menuitem" className="app-menu-item"
                   >
-                    {t("common.logOut")}
+                    <UiIcon name="logOut" />{t("common.logOut")}
                   </button>
                   )}
                 </div>
@@ -9618,38 +9593,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           />
 
           {/* File menu */}
-          <div ref={fileMenuRef} style={{ position: "relative" }}>
-            <button
-              type="button"
-              onClick={() => setFileMenuOpen((v) => !v)}
-              style={{
-                borderRadius: 6,
-                border: "1px solid var(--border-3)",
-                backgroundColor: fileMenuOpen ? "var(--bg-elevated)" : "transparent",
-                color: "var(--text-2)",
-                cursor: "pointer",
-                fontSize: 12,
-                padding: "6px 10px",
-              }}
-            >
-              {t("menu.file")} ▾
+          <div ref={fileMenuRef} data-topmenu="file" style={{ position: "relative" }}>
+            <button {...topMenuTriggerProps("file", fileMenuOpen)}>
+              {t("menu.file")}
+              <UiIcon name="chevronDown" size={12} className="topbar-chev" />
             </button>
 
             {fileMenuOpen && (
-              <div
-                style={{
-                  position: "absolute",
-                  insetInlineStart: 0,
-                  top: 40,
-                  width: 260,
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-2)",
-                  borderRadius: 10,
-                  padding: 10,
-                  zIndex: 60,
-                  boxShadow: "0 10px 25px var(--overlay-3)",
-                }}
-              >
+              <div className="app-menu" role="menu" aria-label={t("menu.file")} onKeyDown={menuKeyNav} style={{ width: 268 }}>
                 {/* Save — autosave runs in the background; this is a manual flush (Cmd+S also works) */}
                 {(
                   <>
@@ -9664,26 +9615,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         saveProjectToSupabase();
                         setFileMenuOpen(false);
                       }}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-2)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                        marginBottom: 8,
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 10,
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      <span>{saving ? t("file.saving") : t("file.saveNow")}</span>
-                      <span style={{ opacity: 0.5 }}>⌘S</span>
+                      <UiIcon name="save" />
+                      <span className="app-menu-label">{saving ? t("file.saving") : t("file.saveNow")}</span>
+                      <kbd>{SAVE_KEYS}</kbd>
                     </button>
-                    <div style={{ height: 1, backgroundColor: "var(--border)", margin: "0 0 10px 0" }} />
+                    <div className="app-menu-sep" role="separator" />
                   </>
                 )}
 
@@ -9696,20 +9634,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         openWikiModal();
                         setFileMenuOpen(false);
                       }}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-2)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                        marginBottom: 6,
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {t("file.wikiSettings")}
+                      <UiIcon name="settings" />{t("file.wikiSettings")}
                     </button>
 
                     <button
@@ -9726,23 +9653,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         await unpublishWiki();
                         setFileMenuOpen(false);
                       }}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--danger-border-2)",
-                        backgroundColor: "transparent",
-                        color: "var(--danger-text)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                        marginBottom: 10,
-                      }}
+                      role="menuitem" className="app-menu-item is-danger"
                     >
-                      {t("file.unpublishWiki")}
+                      <UiIcon name="eyeOff" />{t("file.unpublishWiki")}
                     </button>
 
-                    <div style={{ height: 1, backgroundColor: "var(--border)", margin: "0 0 10px 0" }} />
+                    <div className="app-menu-sep" role="separator" />
                   </>
                 ) : (
                   <>
@@ -9752,23 +9668,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         openWikiModal();
                         setFileMenuOpen(false);
                       }}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-2)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                        marginBottom: 10,
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {t("file.publishWiki")}
+                      <UiIcon name="globe" />{t("file.publishWiki")}
                     </button>
 
-                    <div style={{ height: 1, backgroundColor: "var(--border)", margin: "0 0 10px 0" }} />
+                    <div className="app-menu-sep" role="separator" />
                   </>
                 ))}
 
@@ -9779,20 +9684,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       setFileMenuOpen(false);
                       createNewWebProject();
                     }}
-                    style={{
-                      width: "100%",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-3)",
-                      backgroundColor: "transparent",
-                      color: "var(--text-2)",
-                      cursor: "pointer",
-                      padding: "8px 10px",
-                      fontSize: 13,
-                      textAlign: "start",
-                      marginBottom: 8,
-                    }}
+                    role="menuitem" className="app-menu-item"
                   >
-                    {t("file.newProject")}{!profile?.is_pro ? "  ·  Pro" : ""}
+                    <UiIcon name="plus" />{t("file.newProject")}{!profile?.is_pro && <span className="app-menu-badge">Pro</span>}
                   </button>
                 )}
 
@@ -9805,39 +9699,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     if (target) openDataset(target.id);
                     setFileMenuOpen(false);
                   }}
-                  style={{
-                    width: "100%",
-                    borderRadius: 8,
-                    border: "1px solid var(--border-3)",
-                    backgroundColor: "transparent",
-                    color: "var(--text-2)",
-                    cursor: "pointer",
-                    padding: "8px 10px",
-                    fontSize: 13,
-                    textAlign: "start",
-                    marginBottom: 8,
-                  }}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {t("file.conditions")}
+                  <UiIcon name="conditions" />{t("file.conditions")}
                 </button>
 
                 <button
                   type="button"
                   onClick={openReplaceModal}
-                  style={{
-                    width: "100%",
-                    borderRadius: 8,
-                    border: "1px solid var(--border-3)",
-                    backgroundColor: "transparent",
-                    color: "var(--text-2)",
-                    cursor: "pointer",
-                    padding: "8px 10px",
-                    fontSize: 13,
-                    textAlign: "start",
-                    marginBottom: 8,
-                  }}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {t("file.replaceText")}
+                  <UiIcon name="replace" />{t("file.replaceText")}
                 </button>
                 <button
                   type="button"
@@ -9846,21 +9718,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     if (!isDesktop && !requireAccount("connect an AI assistant")) return;
                     setAiConnectOpen(true);
                   }}
-                  style={{
-                    width: "100%",
-                    borderRadius: 8,
-                    border: "1px solid var(--border-3)",
-                    backgroundColor: "transparent",
-                    color: "var(--text-2)",
-                    cursor: "pointer",
-                    padding: "8px 10px",
-                    fontSize: 13,
-                    textAlign: "start",
-                    marginBottom: 8,
-                    marginTop: -2,
-                  }}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {t("ai.menu")}{!isDesktop && !profile?.is_pro ? "  ·  Pro" : ""}
+                  <UiIcon name="sparkle" />{t("ai.menu")}{!isDesktop && !profile?.is_pro && <span className="app-menu-badge">Pro</span>}
                 </button>
 
                 {/* Portable project transfer (web <-> desktop) */}
@@ -9868,225 +9728,122 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   type="button"
                   disabled={transferBusy}
                   onClick={exportProjectArchive}
-                  style={{
-                    width: "100%",
-                    borderRadius: 8,
-                    border: "1px solid var(--border-3)",
-                    backgroundColor: "transparent",
-                    color: "var(--text-2)",
-                    cursor: transferBusy ? "default" : "pointer",
-                    padding: "8px 10px",
-                    fontSize: 13,
-                    textAlign: "start",
-                    marginBottom: 6,
-                  }}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {transferBusy ? t("file.working") : <>{t("file.exportProject")} <bdi>(.{PROJECT_FILE_EXT})</bdi></>}
+                  <UiIcon name="upload" />
+                  {transferBusy ? t("file.working") : <><span className="app-menu-label">{t("file.exportProject")}</span><span className="app-menu-hint"><bdi>.{PROJECT_FILE_EXT}</bdi></span></>}
                 </button>
                 <button
                   type="button"
                   disabled={transferBusy}
                   onClick={triggerImportProject}
-                  style={{
-                    width: "100%",
-                    borderRadius: 8,
-                    border: "1px solid var(--border-3)",
-                    backgroundColor: "transparent",
-                    color: "var(--text-2)",
-                    cursor: transferBusy ? "default" : "pointer",
-                    padding: "8px 10px",
-                    fontSize: 13,
-                    textAlign: "start",
-                    marginBottom: 8,
-                  }}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {t("file.importProject")}
+                  <UiIcon name="download" />{t("file.importProject")}
                 </button>
 
                 {/* Export submenu */}
-                <div
-                  style={{ position: "relative" }}
-                  onMouseLeave={() => setExportMenuOpen(false)}
-                >
+                <Submenu icon="export" label={t("file.export")} open={exportMenuOpen} setOpen={(v) => { setExportMenuOpen(v); if (v) setLangMenuOpen(false); }}>
                   <button
                     type="button"
-                    onMouseEnter={() => setExportMenuOpen(true)}
-                    onClick={() => setExportMenuOpen((v) => !v)}
-                    style={{
-                      width: "100%",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-3)",
-                      backgroundColor: "transparent",
-                      color: "var(--text-2)",
-                      cursor: "pointer",
-                      padding: "8px 10px",
-                      fontSize: 13,
-                      textAlign: "start",
-                      marginBottom: 10,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 10,
+                    onClick={() => {
+                      setExportDatasetIds(getDatasets(project).map((d) => d.id));
+                      setExportDialogueModalOpen(true);
+                      setExportMenuOpen(false);
+                      setFileMenuOpen(false);
                     }}
+
+                    role="menuitem" className="app-menu-item"
                   >
-                    <span>{t("file.export")}</span>
-                    <span className="flip-rtl" style={{ opacity: 0.9 }}>▸</span>
+                    <UiIcon name="conditions" />{t("file.exportConditionJson")}
                   </button>
 
-                  {exportMenuOpen && (
-                    <div
-                      style={{
-                        position: "absolute",
-                        insetInlineStart: "100%",
-                        top: 0,
-                        width: 260,
-                        backgroundColor: "var(--bg-elevated)",
-                        border: "1px solid var(--border-2)",
-                        borderRadius: 10,
-                        padding: 10,
-                        zIndex: 70,
-                        boxShadow: "0 10px 25px var(--overlay-3)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 6,
-                      }}
-                      onMouseEnter={() => setExportMenuOpen(true)}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExportDatasetIds(getDatasets(project).map((d) => d.id));
-                          setExportDialogueModalOpen(true);
-                          setExportMenuOpen(false);
-                          setFileMenuOpen(false);
-                        }}
+                  <div className="app-menu-sep" role="separator" />
 
-                        style={{
-                          width: "100%",
-                          borderRadius: 8,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                        }}
-                      >
-                        {t("file.exportConditionJson")}
-                      </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportCollectionsFormat("csv");
+                      setExportCollectionsSelection(project?.collections.map((c) => c.id) ?? []);
+                      setExportCollectionsModalOpen(true);
+                      setExportMenuOpen(false);
+                      setFileMenuOpen(false);
+                    }}
+                    role="menuitem" className="app-menu-item"
+                  >
+                    <UiIcon name="table" />{t("file.exportTables")}
+                  </button>
 
-                      <div style={{ height: 1, backgroundColor: "var(--border)", margin: "6px 0" }} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportDocumentsFormat("txt");
+                      setExportDocumentsSelection(project?.documents.map((d) => d.id) ?? []);
+                      setExportDocumentsModalOpen(true);
+                      setExportMenuOpen(false);
+                      setFileMenuOpen(false);
+                    }}
+                    role="menuitem" className="app-menu-item"
+                  >
+                    <UiIcon name="export" />{t("file.exportDocuments")}
+                  </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExportCollectionsFormat("csv");
-                          setExportCollectionsSelection(project?.collections.map((c) => c.id) ?? []);
-                          setExportCollectionsModalOpen(true);
-                          setExportMenuOpen(false);
-                          setFileMenuOpen(false);
-                        }}
-                        style={{
-                          width: "100%",
-                          borderRadius: 8,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                        }}
-                      >
-                        {t("file.exportTables")}
-                      </button>
+                  <div className="app-menu-sep" role="separator" />
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExportDocumentsFormat("txt");
-                          setExportDocumentsSelection(project?.documents.map((d) => d.id) ?? []);
-                          setExportDocumentsModalOpen(true);
-                          setExportMenuOpen(false);
-                          setFileMenuOpen(false);
-                        }}
-                        style={{
-                          width: "100%",
-                          borderRadius: 8,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                        }}
-                      >
-                        {t("file.exportDocuments")}
-                      </button>
-
-                      <div style={{ height: 1, backgroundColor: "var(--border)", margin: "6px 0" }} />
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExportAssetsSelection(project?.collections.map((c) => c.id) ?? []);
-                          setExportAssetsModalOpen(true);
-                          setExportMenuOpen(false);
-                          setFileMenuOpen(false);
-                        }}
-                        style={{
-                          width: "100%",
-                          borderRadius: 8,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                        }}
-                      >
-                        {t("file.exportAssets")}
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportAssetsSelection(project?.collections.map((c) => c.id) ?? []);
+                      setExportAssetsModalOpen(true);
+                      setExportMenuOpen(false);
+                      setFileMenuOpen(false);
+                    }}
+                    role="menuitem" className="app-menu-item"
+                  >
+                    <UiIcon name="folder" />{t("file.exportAssets")}
+                  </button>
+                </Submenu>
 
                 {/* Language (you usually set this on the starter screen; tucked here, not prominent) */}
-                <div style={{ height: 1, backgroundColor: "var(--border)", margin: "10px 0" }} />
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "4px 10px 6px" }}>
-                  <span style={{ fontSize: 13, color: "var(--text-2)" }}>{t("lang.label")}</span>
-                  <LanguageSelect compact />
-                </div>
+                <div className="app-menu-sep" role="separator" />
+                <Submenu
+                  icon="language"
+                  label={t("lang.label")}
+                  hint={LANGS.find((l) => l.code === lang)?.native}
+                  open={langMenuOpen}
+                  setOpen={(v) => { setLangMenuOpen(v); if (v) setExportMenuOpen(false); }}
+                  width={200}
+                >
+                  {LANGS.map((l) => (
+                    <button
+                      key={l.code}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={l.code === lang}
+                      lang={l.code}
+                      className={"app-menu-item" + (l.code === lang ? " is-active" : "")}
+                      onClick={() => { setLang(l.code); setLangMenuOpen(false); setFileMenuOpen(false); }}
+                    >
+                      <span className="app-menu-label">{l.native}</span>
+                      {l.code === lang && <UiIcon name="check" size={14} style={{ color: "var(--accent-text)" }} />}
+                    </button>
+                  ))}
+                </Submenu>
 
                 {isDesktop && (
                   <>
-                    <div style={{ height: 1, backgroundColor: "var(--border)", margin: "10px 0" }} />
+                    <div className="app-menu-sep" role="separator" />
                     {syncMeta ? (
                       <>
                       <button
                         type="button"
                         onClick={syncNow}
-                        style={{
-                          width: "100%",
-                          borderRadius: 8,
-                          border: "1px solid " + ((webHasNewer || localUnpushed) ? "#e8a33d" : "var(--accent)"),
-                          backgroundColor: (webHasNewer || localUnpushed) ? "rgba(232,163,61,0.18)" : "var(--accent-bg-2)",
-                          color: (webHasNewer || localUnpushed) ? "#e8a33d" : "var(--accent-text)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                          fontWeight: 700,
-                          display: "flex",
-                          justifyContent: "space-between",
-                          gap: 10,
-                        }}
+                        role="menuitem" className="app-menu-item is-accent"
+                        style={(webHasNewer || localUnpushed) ? { color: "#e8a33d", backgroundColor: "rgba(232,163,61,0.16)" } : undefined}
                       >
-                        <span>{t("file.syncNow")}</span>
-                        <span style={{ opacity: 0.85, fontWeight: 600 }}>
+                        <UiIcon name="refresh" style={{ color: "inherit" }} />
+                        <span className="app-menu-label">{t("file.syncNow")}</span>
+                        <span className="app-menu-hint" style={{ color: "inherit", opacity: 0.85, fontWeight: 600, fontSize: 11.5 }}>
                           {webHasNewer && localUnpushed
                             ? t("sync.bothChanged")
                             : webHasNewer
@@ -10110,26 +9867,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           });
                         }}
                         title={t("file.autoSyncTip")}
-                        style={{
-                          width: "100%",
-                          marginTop: 6,
-                          borderRadius: 8,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 10,
-                        }}
+                        role="menuitem" className="app-menu-item"
                       >
-                        <span>{t("file.autoSync")}</span>
+                        <UiIcon name="cloud" />
+                        <span className="app-menu-label">{t("file.autoSync")}</span>
                         <span
                           style={{
+                            marginInlineStart: "auto",
                             flexShrink: 0,
                             fontSize: 11,
                             fontWeight: 700,
@@ -10148,39 +9892,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         type="button"
                         onClick={restoreBackup}
                         title={t("backup.tip")}
-                        style={{
-                          width: "100%",
-                          marginTop: 6,
-                          borderRadius: 8,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                        }}
+                        role="menuitem" className="app-menu-item"
                       >
-                        {t("backup.menu")}
+                        <UiIcon name="history" />{t("backup.menu")}
                       </button>
                       </>
                     ) : (
                       <button
                         type="button"
                         onClick={() => syncExistingToWeb()}
-                        style={{
-                          width: "100%",
-                          borderRadius: 8,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "8px 10px",
-                          fontSize: 13,
-                          textAlign: "start",
-                        }}
+                        role="menuitem" className="app-menu-item"
                       >
-                        {t("file.syncToWeb")}
+                        <UiIcon name="cloud" />{t("file.syncToWeb")}
                       </button>
                     )}
                   </>
@@ -10188,68 +9911,36 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                 {isDesktop && (
                   <>
-                    <div style={{ height: 1, backgroundColor: "var(--border)", margin: "10px 0" }} />
-                    <div style={{ fontSize: 11, color: "var(--text-3)", padding: "0 10px 4px", opacity: 0.6 }}>
+                    <div className="app-menu-sep" role="separator" />
+                    <div className="app-menu-heading">
                       {t("file.projectFolder")}
                     </div>
-                    <div style={{ fontSize: 11, color: "var(--text-2)", padding: "0 10px 6px", opacity: 0.7, wordBreak: "break-all" }}>
+                    <div className="app-menu-note">
                       {getVaultPath() ?? t("file.notSet")}
                     </div>
                     <button
                       type="button"
                       disabled={vaultPickerBusy}
                       onClick={moveVaultFolderHandler}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-2)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                        marginBottom: 6,
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {vaultPickerBusy ? t("file.opening") : t("file.moveProject")}
+                      <UiIcon name="folder" />{vaultPickerBusy ? t("file.opening") : t("file.moveProject")}
                     </button>
                     <button
                       type="button"
                       disabled={vaultPickerBusy}
                       onClick={pickAndSwitchVault}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-2)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                        marginBottom: 6,
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {vaultPickerBusy ? t("file.opening") : t("file.createProject")}
+                      <UiIcon name="plus" />{vaultPickerBusy ? t("file.opening") : t("file.createProject")}
                     </button>
                     <button
                       type="button"
                       disabled={vaultPickerBusy}
                       onClick={returnToLauncher}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-2)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {t("file.switchProject")}
+                      <UiIcon name="folderOpen" />{t("file.switchProject")}
                     </button>
                     <button
                       type="button"
@@ -10257,27 +9948,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         setFileMenuOpen(false);
                         window.dispatchEvent(new Event("rpgst:check-updates"));
                       }}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--border-3)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-2)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                        marginTop: 6,
-                      }}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {t("update.check")}
+                      <UiIcon name="download" />{t("update.check")}
                     </button>
                   </>
                 )}
 
                 {!isGuest && (
                   <>
-                    <div style={{ height: 1, backgroundColor: "var(--border)", margin: "8px 0" }} />
+                    <div className="app-menu-sep" role="separator" />
 
                     <button
                       type="button"
@@ -10286,19 +9966,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         setDeleteProjectConfirmText("");
                         setDeleteProjectModalOpen(true);
                       }}
-                      style={{
-                        width: "100%",
-                        borderRadius: 8,
-                        border: "1px solid var(--danger-border-2)",
-                        backgroundColor: "transparent",
-                        color: "var(--danger-text)",
-                        cursor: "pointer",
-                        padding: "8px 10px",
-                        fontSize: 13,
-                        textAlign: "start",
-                      }}
+                      role="menuitem" className="app-menu-item is-danger"
                     >
-                      {t("file.deleteProject")}
+                      <UiIcon name="trash" />{t("file.deleteProject")}
                     </button>
                   </>
                 )}
@@ -10308,76 +9978,50 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           </div>
 
           {/* View menu */}
-          <div ref={viewMenuRef} style={{ position: "relative" }}>
-            <button
-              type="button"
-              onClick={() => setViewMenuOpen((v) => !v)}
-              style={{
-                borderRadius: 6,
-                border: "1px solid var(--border-3)",
-                backgroundColor: viewMenuOpen ? "var(--bg-elevated)" : "transparent",
-                color: "var(--text-2)",
-                cursor: "pointer",
-                fontSize: 12,
-                padding: "6px 10px",
-              }}
-              title={t("menu.view")}
-            >
-              {t("menu.view")} ▾
+          <div ref={viewMenuRef} data-topmenu="view" style={{ position: "relative" }}>
+            <button {...topMenuTriggerProps("view", viewMenuOpen)}>
+              {t("menu.view")}
+              <UiIcon name="chevronDown" size={12} className="topbar-chev" />
             </button>
 
             {viewMenuOpen && (
-              <div
-                style={{
-                  position: "absolute",
-                  insetInlineStart: 0,
-                  top: 40,
-                  width: 260,
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-2)",
-                  borderRadius: 10,
-                  padding: 10,
-                  zIndex: 60,
-                  boxShadow: "0 10px 25px var(--overlay-3)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                }}
-              >
+              <div className="app-menu" role="menu" aria-label={t("menu.view")} onKeyDown={menuKeyNav} style={{ width: 268 }}>
                 {/* Layout */}
                 <button
                   type="button"
                   onClick={() => { setLayoutModalOpen(true); setViewMenuOpen(false); }}
-                  style={viewMenuItemStyle}
+                  role="menuitem" className="app-menu-item"
                 >
-                  <span>{t("view.changeLayout")}</span>
-                  <span style={{ opacity: 0.6 }}>{layoutMode === "dual" ? t("view.layout.dual") : t("view.layout.focus")}</span>
+                  <UiIcon name="layout" />
+                  <span className="app-menu-label">{t("view.changeLayout")}</span>
+                  <span className="app-menu-hint">{layoutMode === "dual" ? t("view.layout.dual") : t("view.layout.focus")}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => { setShowAssetsTree((v) => !v); setViewMenuOpen(false); }}
-                  style={viewMenuItemStyle}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {showAssetsTree ? t("view.hideAssets") : t("view.showAssets")}
+                  <UiIcon name="sidebar" />{showAssetsTree ? t("view.hideAssets") : t("view.showAssets")}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => { setShowDialogueTree((v) => !v); setViewMenuOpen(false); }}
-                  style={viewMenuItemStyle}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {showDialogueTree ? t("view.hideConditions") : t("view.showConditions")}
+                  <UiIcon name="sidebar" />{showDialogueTree ? t("view.hideConditions") : t("view.showConditions")}
                 </button>
 
                 {/* Theme */}
                 <button
                   type="button"
                   onClick={() => cycleTheme()}
-                  style={viewMenuItemStyle}
+                  role="menuitem" className="app-menu-item"
                 >
-                  <span>{t("view.theme")}</span>
-                  <span style={{ opacity: 0.7 }}>{themeIcon} {themeLabel}</span>
+                  <UiIcon name={themeMode === "dark" ? "moon" : themeMode === "light" ? "sun" : "monitor"} />
+                  <span className="app-menu-label">{t("view.theme")}</span>
+                  <span className="app-menu-hint">{themeLabel}</span>
                 </button>
 
               </div>
@@ -10385,65 +10029,37 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           </div>
 
           {/* Tools menu */}
-          <div ref={toolsMenuRef} style={{ position: "relative" }}>
-            <button
-              type="button"
-              onClick={() => setToolsMenuOpen((v) => !v)}
-              style={{
-                borderRadius: 6,
-                border: "1px solid var(--border-3)",
-                backgroundColor: toolsMenuOpen ? "var(--bg-elevated)" : "transparent",
-                color: "var(--text-2)",
-                cursor: "pointer",
-                fontSize: 12,
-                padding: "6px 10px",
-              }}
-              title={t("menu.tools")}
-            >
-              {t("menu.tools")} ▾
+          <div ref={toolsMenuRef} data-topmenu="tools" style={{ position: "relative" }}>
+            <button {...topMenuTriggerProps("tools", toolsMenuOpen)}>
+              {t("menu.tools")}
+              <UiIcon name="chevronDown" size={12} className="topbar-chev" />
             </button>
 
             {toolsMenuOpen && (
-              <div
-                style={{
-                  position: "absolute",
-                  insetInlineStart: 0,
-                  top: 40,
-                  width: 200,
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-2)",
-                  borderRadius: 10,
-                  padding: 10,
-                  zIndex: 60,
-                  boxShadow: "0 10px 25px var(--overlay-3)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                }}
-              >
+              <div className="app-menu" role="menu" aria-label={t("menu.tools")} onKeyDown={menuKeyNav} style={{ width: 240 }}>
                 <button
                   type="button"
                   onClick={() => { trackFeature("timeline"); isDesktop ? openTimelineWindow() : setTimelineVisible(true); setToolsMenuOpen(false); }}
-                  style={viewMenuItemStyle}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {t("tools.openTimeline")}
+                  <UiIcon name="timeline" />{t("tools.openTimeline")}
                 </button>
                 <button
                   type="button"
                   onClick={() => { trackFeature("world_map"); isDesktop ? openWorldMapWindow() : setWorldMapOpen(true); setToolsMenuOpen(false); }}
-                  style={viewMenuItemStyle}
+                  role="menuitem" className="app-menu-item"
                 >
-                  {t("tools.openWorldMap")}
+                  <UiIcon name="map" />{t("tools.openWorldMap")}
                 </button>
                 {!isDesktop && (
                   <>
-                    <div style={{ height: 1, background: "var(--border-3)", margin: "4px 2px" }} />
+                    <div className="app-menu-sep" role="separator" />
                     <button
                       type="button"
                       onClick={() => { window.open("https://rpgstorytoolkit.com/#download", "_blank", "noopener,noreferrer"); setToolsMenuOpen(false); }}
-                      style={viewMenuItemStyle}
+                      role="menuitem" className="app-menu-item"
                     >
-                      {t("tools.downloadDesktop")}
+                      <UiIcon name="laptop" />{t("tools.downloadDesktop")}
                     </button>
                   </>
                 )}
@@ -10459,22 +10075,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 const url = `${window.location.origin}/${project.view!.wiki!.slug}`;
                 window.open(url, "_blank", "noopener,noreferrer");
               }}
-              style={{
-                borderRadius: 6,
-                border: "1px solid var(--border-3)",
-                backgroundColor: "transparent",
-                color: "var(--text-2)",
-                cursor: "pointer",
-                fontSize: 12,
-                padding: "6px 10px",
-              }}
+              className="topbar-btn"
               title={t("wikiPub.openTip")}
             >
+              <UiIcon name="globe" size={14} />
               {t("wikiPub.openBtn")}
             </button>
           )}
           {/* ✅ 5: editable project name */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 2, marginInlineStart: 6 }}>
             {!editingProjectName ? (
               <button
                 type="button"
@@ -10482,25 +10091,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   setProjectNameDraft(project.name);
                   setEditingProjectName(true);
                 }}
-                style={{
-                  border: "1px solid transparent",
-                  borderRadius: 6,
-                  background: "transparent",
-                  color: "var(--text)",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  padding: "4px 8px",
-                  fontSize: 14,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.border = "1px solid var(--border-3)")}
-                onMouseLeave={(e) => (e.currentTarget.style.border = "1px solid transparent")}
+                className="topbar-btn topbar-name"
+                style={{ color: "var(--text)", fontWeight: 700, fontSize: 14 }}
                 title={t("file.renameProject")}
               >
                 {project.name}
-                <span style={{ opacity: 0.5, fontSize: 12 }}>✎</span>
+                <UiIcon name="pencil" size={13} className="topbar-name-pen" />
               </button>
             ) : (
               <input
@@ -10585,7 +10181,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             })()}
 
             {/* Project switcher — web lists web projects, desktop lists local projects */}
-            <div ref={projectSwitcherRef} style={{ position: "relative" }}>
+            <div ref={projectSwitcherRef} data-topmenu="project" style={{ position: "relative" }}>
               <button
                 type="button"
                 title={t("file.switchProjectTip")}
@@ -10596,43 +10192,29 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   }
                   setProjectSwitcherOpen((v) => !v);
                 }}
-                style={{
-                  border: "1px solid var(--border-3)",
-                  borderRadius: 6,
-                  background: projectSwitcherOpen ? "var(--bg-elevated)" : "transparent",
-                  color: "var(--text-2)",
-                  cursor: "pointer",
-                  padding: "5px 8px",
-                  fontSize: 12,
-                }}
+                className={"topbar-btn is-icon" + (projectSwitcherOpen ? " is-open" : "")}
+                aria-haspopup="menu"
+                aria-expanded={projectSwitcherOpen}
+                aria-label={t("file.switchProjectTip")}
               >
-                ▾
+                <UiIcon name="chevronsUpDown" size={14} />
               </button>
               {projectSwitcherOpen && (
                 <div
-                  style={{
-                    position: "absolute",
-                    insetInlineStart: 0,
-                    top: 34,
-                    width: 280,
-                    background: "var(--bg-elevated)",
-                    border: "1px solid var(--border-2)",
-                    borderRadius: 10,
-                    padding: 8,
-                    zIndex: 60,
-                    boxShadow: "0 10px 25px var(--overlay-3)",
-                    maxHeight: 380,
-                    overflowY: "auto",
-                  }}
+                  className="app-menu"
+                  role="menu"
+                  aria-label={t("switcher.yourProjects")}
+                  onKeyDown={menuKeyNav}
+                  style={{ width: 280, maxHeight: 380, overflowY: "auto" }}
                 >
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", padding: "4px 8px" }}>
+                  <div className="app-menu-heading">
                     {t("switcher.yourProjects")}
                   </div>
 
                   {isDesktop ? (
                     <>
                       {recentVaults.length === 0 && (
-                        <div style={{ fontSize: 12, opacity: 0.6, padding: "6px 8px" }}>{t("switcher.noRecent")}</div>
+                        <div className="app-menu-note" style={{ fontSize: 12, padding: "6px 9px" }}>{t("switcher.noRecent")}</div>
                       )}
                       {recentVaults.map((v) => {
                         const active = v.path === projectRowId;
@@ -10643,21 +10225,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             type="button"
                             onClick={() => switchToVault(v.path)}
                             title={v.path}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 6,
-                              width: "100%",
-                              textAlign: "start",
-                              border: "none",
-                              borderRadius: 6,
-                              background: active ? "var(--bg-row-sel)" : "transparent",
-                              color: active ? "var(--text)" : "var(--text-2)",
-                              cursor: "pointer",
-                              padding: "7px 8px",
-                              fontSize: 13,
-                              fontWeight: active ? 700 : 500,
-                            }}
+                            role="menuitem" className={"app-menu-item" + (active ? " is-active" : "")}
+                            style={{ gap: 6 }}
                           >
                             <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.name}</span>
                             {synced && (
@@ -10680,8 +10249,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                       {syncSession && launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).length > 0 && (
                         <>
-                          <div style={{ height: 1, background: "var(--border)", margin: "6px 0" }} />
-                          <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", padding: "4px 8px" }}>
+                          <div className="app-menu-sep" role="separator" />
+                          <div className="app-menu-heading">
                             {t("launcher.fromWebAccount")}
                           </div>
                           {launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).map((p) => (
@@ -10690,7 +10259,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               type="button"
                               onClick={() => { setProjectSwitcherOpen(false); doPullProject(p.id); }}
                               title={t("launcher.importTip")}
-                              style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                              role="menuitem" className="app-menu-item"
+                              style={{ gap: 6 }}
                             >
                               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name || t("common.untitled")}</span>
                               <span
@@ -10704,26 +10274,26 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         </>
                       )}
 
-                      <div style={{ height: 1, background: "var(--border)", margin: "6px 0" }} />
+                      <div className="app-menu-sep" role="separator" />
                       <button
                         type="button"
                         onClick={() => { setProjectSwitcherOpen(false); handleCreateNewProject(); }}
-                        style={{ width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                        role="menuitem" className="app-menu-item"
                       >
-                        ＋ {t("launcher.createProject")}
+                        <UiIcon name="plus" />{t("launcher.createProject")}
                       </button>
                       <button
                         type="button"
                         onClick={async () => { setProjectSwitcherOpen(false); if (isDirty) await saveProjectToSupabase(); openVaultAndLoad(null); }}
-                        style={{ width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                        role="menuitem" className="app-menu-item"
                       >
-                        {t("launcher.openProject")}
+                        <UiIcon name="folderOpen" />{t("launcher.openProject")}
                       </button>
                     </>
                   ) : (
                     <>
                       {webProjects.length === 0 && (
-                        <div style={{ fontSize: 12, opacity: 0.6, padding: "6px 8px" }}>{t("switcher.noProjects")}</div>
+                        <div className="app-menu-note" style={{ fontSize: 12, padding: "6px 9px" }}>{t("switcher.noProjects")}</div>
                       )}
                       {webProjects.map((p) => {
                         const active = p.id === projectRowId;
@@ -10732,33 +10302,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             key={p.id}
                             type="button"
                             onClick={() => switchToProject(p.id)}
-                            style={{
-                              width: "100%",
-                              textAlign: "start",
-                              border: "none",
-                              borderRadius: 6,
-                              background: active ? "var(--bg-row-sel)" : "transparent",
-                              color: active ? "var(--text)" : "var(--text-2)",
-                              cursor: "pointer",
-                              padding: "7px 8px",
-                              fontSize: 13,
-                              fontWeight: active ? 700 : 500,
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                            }}
+                            role="menuitem" className={"app-menu-item" + (active ? " is-active" : "")}
                           >
-                            {p.name || t("common.untitled")}
+                            <span className="app-menu-label">{p.name || t("common.untitled")}</span>
+                            {active && <UiIcon name="check" size={14} style={{ color: "var(--accent-text)" }} />}
                           </button>
                         );
                       })}
-                      <div style={{ height: 1, background: "var(--border)", margin: "6px 0" }} />
+                      <div className="app-menu-sep" role="separator" />
                       <button
                         type="button"
                         onClick={createNewWebProject}
-                        style={{ width: "100%", textAlign: "start", border: "none", borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 8px", fontSize: 13 }}
+                        role="menuitem" className="app-menu-item"
                       >
-                        ＋ {t("file.newProject")}{!profile?.is_pro ? "  ·  Pro" : ""}
+                        <UiIcon name="plus" />{t("file.newProject")}{!profile?.is_pro && <span className="app-menu-badge">Pro</span>}
                       </button>
                     </>
                   )}

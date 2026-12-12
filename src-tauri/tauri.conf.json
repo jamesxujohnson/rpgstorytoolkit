@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "RPG Story Toolkit",
   "mainBinaryName": "RPG Story Toolkit",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "identifier": "com.rpgstorytoolkit.app",
   "build": {
     "frontendDist": "../dist",
