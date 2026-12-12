@@ -119,6 +119,8 @@ const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in wind
 import { useAppModal } from "./AppModal";
 import { UiIcon, Submenu } from "./appMenu";
 import { menuKeyNav } from "./menuKeys";
+import { buildWikiSnapshot } from "./wiki/wikiSnapshot";
+import { redactForWiki } from "./wiki/redact";
 import { LANGS, LanguageSelect, useLang } from "./i18n";
 import { PersonaPrompt } from "./PersonaPrompt";
 import { getPersona, experienceFor, type PersonaId } from "./persona";
@@ -142,14 +144,6 @@ const COLOR_PALETTE = [
 
 const getDefaultColor = (index: number): string =>
   COLOR_PALETTE[index % COLOR_PALETTE.length].value;
-
-// Copy of a world-map pin without its private note (for the public wiki snapshot).
-const withoutPinNote = <T extends { note?: string }>(pin: T): T => {
-  if (pin.note === undefined) return pin;
-  const copy = { ...pin };
-  delete copy.note;
-  return copy;
-};
 
 // Upsert the currently-open world map (legacy live fields) into project.worldMaps.
 // Returns the updated maps array + the active map's id (generating one if needed).
@@ -5169,114 +5163,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   /** =========================
    *  Wiki publish helpers
    *  ========================= */
-
-  const buildWikiSnapshot = (p: Project, docIds: Id[], colIds: Id[]) => {
-    const docSet = new Set(docIds);
-    const colSet = new Set(colIds);
-
-    const collections = (p.collections ?? [])
-      .filter((c) => colSet.has(c.id))
-      .map((c) => {
-        const rows = (c.rows ?? []).map((r) => {
-          const coverAsset = (r.assets ?? []).find((a) => a.id === r.profileAssetId);
-          const cover = coverAsset
-            ? { path: coverAsset.path, mime: coverAsset.mime, name: coverAsset.name, size: coverAsset.size }
-            : null;
-
-          const values: Record<string, any> = {};
-          for (const [k, v] of Object.entries(r.values ?? {})) {
-            if (k === "id") continue; // do not expose ID field
-            values[k] = v as any;
-          }
-
-          return {
-            id: r.id, // internal id (not rendered publicly)
-            values,
-            cover, // only cover image is preserved
-            // Rich Description body (rendered document-style on the record page).
-            descriptionRich: c.descriptionEnabled !== false ? r.descriptionRich ?? "" : "",
-            descriptionLinks: c.descriptionEnabled !== false ? r.descriptionLinks ?? [] : [],
-          };
-        });
-
-        return {
-          id: c.id,
-          name: c.name,
-          kind: c.kind,
-          color: c.color,
-          folderPath: c.folderPath ?? [],
-          // Hide the Description from the field list (it renders as the page body instead).
-          schema: (c.schema ?? []).filter((f) => f.id !== "id" && f.id !== "description"),
-          descriptionEnabled: c.descriptionEnabled !== false,
-          rows,
-        };
-      });
-
-    const includedDocs = (p.documents ?? []).filter((d) => docSet.has(d.id));
-    const documents = includedDocs.map((d) => ({
-      id: d.id,
-      title: d.title,
-      folderPath: d.folderPath ?? [],
-      content: d.content,
-      richContent: (d as any).richContent ?? "",
-      // Keep all links — they resolve against linkedEntities below (so a link works
-      // even if its record's table isn't published as its own page).
-      entityLinks: d.entityLinks ?? [],
-    }));
-
-    // Lightweight lookup of every record referenced by an included document's links.
-    const linkedEntities: Record<string, any> = {};
-    for (const d of includedDocs) {
-      for (const l of d.entityLinks ?? []) {
-        const k = `${l.collectionId}:${l.entityId}`;
-        if (linkedEntities[k]) continue;
-        const col = (p.collections ?? []).find((c) => c.id === l.collectionId);
-        const row = col?.rows.find((r) => r.id === l.entityId);
-        if (!col || !row) continue;
-        const coverAsset = (row.assets ?? []).find((a) => a.id === row.profileAssetId);
-        const values: Record<string, any> = {};
-        for (const [vk, vv] of Object.entries(row.values ?? {})) {
-          if (vk === "id") continue;
-          values[vk] = vv as any;
-        }
-        linkedEntities[k] = {
-          collectionId: col.id,
-          entityId: row.id,
-          collectionName: col.name,
-          color: col.color,
-          published: colSet.has(col.id),
-          schema: (col.schema ?? []).filter((f) => f.id !== "id"),
-          values,
-          cover: coverAsset ? { path: coverAsset.path, mime: coverAsset.mime, name: coverAsset.name, size: coverAsset.size } : null,
-        };
-      }
-    }
-
-    const publicTexts = (p.worldMapTexts ?? []).filter((l) => !l.secret);
-    const worldMap = p.view?.worldMapIncludeInWiki
-      ? {
-          imagePath: p.view?.worldMapImagePath ?? null,
-          name: p.view?.worldMapName ?? "",
-          // Pin notes are the author's private notes, and secret pins / text are hidden
-          // from players: neither is ever published.
-          docPins: (p.worldMapDocPins ?? []).filter((pin) => !pin.secret).map(withoutPinNote),
-          labelPins: (p.worldMapLabelPins ?? []).filter((pin) => !pin.secret).map(withoutPinNote),
-          ...(publicTexts.length > 0 ? { texts: publicTexts } : {}),
-          // Distance + unit only, so the wiki map can draw a scale bar.
-          ...(p.view?.worldMapScale && p.view.worldMapScale.distance > 0
-            ? { scale: { distance: p.view.worldMapScale.distance, unit: p.view.worldMapScale.unit } }
-            : {}),
-        }
-      : null;
-
-    return {
-      name: p.name,
-      documents,
-      collections,
-      linkedEntities,
-      worldMap,
-    };
-  };
 
   const syncPublishedWikiSnapshot = async (p: Project) => {
     const w = p.view?.wiki;
@@ -11908,6 +11794,22 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 </div>
               </div>
             </div>
+
+            {(() => {
+              // Redacted passages in what's being published (they're masked in the snapshot).
+              let n = 0;
+              for (const d of project.documents) if (wikiDraftDocIds.includes(d.id)) n += redactForWiki((d as any).richContent ?? "", "", []).redactedCount;
+              for (const c of project.collections) {
+                if (!wikiDraftColIds.includes(c.id) || c.descriptionEnabled === false) continue;
+                for (const r of c.rows) if (r.descriptionRich) n += redactForWiki(r.descriptionRich, "", []).redactedCount;
+              }
+              return (
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 10, border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", background: "var(--bg-surface)", fontSize: 13, lineHeight: 1.45 }}>
+                  <span aria-hidden="true" style={{ display: "inline-block", flexShrink: 0, width: 26, height: 10, marginTop: 4, borderRadius: 2, background: "var(--text)" }} />
+                  <span style={{ color: "var(--text-2)" }}>{n > 0 ? t("wiki.redactedNote").replace("{n}", String(n)) : t("wiki.redactHint")}</span>
+                </div>
+              );
+            })()}
 
             {project.view?.worldMapImagePath && (
               <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 10, background: "var(--bg-surface)" }}>

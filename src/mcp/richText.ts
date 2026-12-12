@@ -15,7 +15,7 @@
 import type { Collection, CollectionRow, EntityLink, Id } from "../types";
 
 // Lexical text format bits.
-const BOLD = 1, ITALIC = 2, STRIKE = 4, UNDERLINE = 8, CODE = 16;
+const BOLD = 1, ITALIC = 2, STRIKE = 4, UNDERLINE = 8, CODE = 16, REDACT = 128; // REDACT = Lexical highlight bit, see src/wiki/redact.ts
 
 export interface RecordRef {
   collection: Collection;
@@ -172,7 +172,7 @@ function wrapRange(state: any, start: number, end: number, chipText: string, dat
 
 // ── Markdown out ─────────────────────────────────────────────────────────────
 
-const escapeMd = (s: string) => s.replace(/([\\*_~`[\]])/g, "\\$1");
+const escapeMd = (s: string) => s.replace(/([\\*_~`[\]])/g, "\\$1").replace(/\|(?=\|)/g, "\\|");
 
 function fmtWrap(text: string, format: number): string {
   if (!text) return text;
@@ -185,6 +185,7 @@ function fmtWrap(text: string, format: number): string {
   if (format & STRIKE) inner = `~~${inner}~~`;
   if (format & ITALIC) inner = `*${inner}*`;
   if (format & BOLD) inner = `**${inner}**`;
+  if (format & REDACT) inner = `||${inner}||`;
   return m[1] + inner + m[3];
 }
 
@@ -202,7 +203,21 @@ export function richToMarkdown(state: any, refOf: (cid: Id, eid: Id) => string |
       return fmtWrap(f & CODE ? String(n.text ?? "") : escapeMd(String(n.text ?? "")), f);
     }
     if (n?.type === "linebreak") return "  \n";
-    if (Array.isArray(n?.children)) return n.children.map(inline).join("");
+    if (Array.isArray(n?.children)) {
+      // A redacted run becomes one ||...|| span, whatever formatting is inside it.
+      let out = "";
+      let run: typeof n.children = [];
+      const flush = () => {
+        if (run.length) out += fmtWrap(run.map((c: typeof n) => inline({ ...c, format: (c.format ?? 0) & ~REDACT })).join(""), REDACT);
+        run = [];
+      };
+      for (const c of n.children) {
+        if ((c?.type === "text" || c?.type === "entity-link") && ((c.format ?? 0) & REDACT)) run.push(c);
+        else { flush(); out += inline(c); }
+      }
+      flush();
+      return out;
+    }
     return "";
   };
   const block = (b: any): string => {
@@ -258,6 +273,7 @@ function parseInline(s: string, format: number, out: Seg[]): void {
     if (c === "*" && (tryPair("**", "**", BOLD) || tryPair("*", "*", ITALIC))) continue;
     if (c === "~" && tryPair("~~", "~~", STRIKE)) continue;
     if (c === "<" && tryPair("<u>", "</u>", UNDERLINE)) continue;
+    if (c === "|" && tryPair("||", "||", REDACT)) continue;
     // _italic_ only at a word boundary, so snake_case and RECORD_IDS stay as they are.
     if (c === "_" && !/\w/.test(s[i - 1] ?? "")) {
       const j = s.indexOf("_", i + 1);

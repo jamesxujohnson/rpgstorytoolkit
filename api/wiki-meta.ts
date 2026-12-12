@@ -17,6 +17,9 @@ const MAX_TEXT = 24000;
 const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+// Redacted passages arrive as runs of "█" (the real words are never published).
+const unmask = (s: string) => s.replace(/\u2588+/g, "[redacted]");
+
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
 // Plain text of a Lexical JSON document (record descriptions are stored this way).
@@ -91,14 +94,16 @@ export default async function handler(req: Request): Promise<Response> {
   let title = siteTitle;
   let desc = siteDesc;
   let body = "";
+  const crumbs: [string, string][] = [[siteTitle, wikiHome]];
   const kind = segs[1];
   const id = segs[2] ?? "";
 
   if (kind === "page" && id) {
     const d = docs.find((x) => String(x.id) === id);
     if (d) {
-      const text = String(d.content ?? "").replace(/​/g, "");
+      const text = unmask(String(d.content ?? "").replace(/\u200B/g, ""));
       title = `${d.title || "Untitled"} · ${siteTitle}`;
+      crumbs.push([d.title || "Untitled", `${wikiHome}/page/${encodeURIComponent(d.id)}`]);
       desc = clip(text.replace(/\s+/g, " ").trim(), 200) || siteDesc;
       body = `<h1>${esc(d.title || "Untitled")}</h1>\n${paras(clip(text, MAX_TEXT))}`;
     }
@@ -109,16 +114,18 @@ export default async function handler(req: Request): Promise<Response> {
       const entity = url.searchParams.get("entity") ?? "";
       const sel = entity ? rows.find((r) => String(r.id) === entity) : null;
       if (sel) {
-        const descText = lexicalText(sel.descriptionRich) || String(sel.values?.description ?? "");
+        const descText = unmask(lexicalText(sel.descriptionRich) || String(sel.values?.description ?? ""));
         const fields = (Array.isArray(c.schema) ? c.schema : [])
           .map((f: any): [string, any] => [String(f.name ?? f.id), sel.values?.[f.id]])
           .filter(([, v]: [string, any]) => v !== undefined && v !== null && String(v).trim() !== "");
         title = `${rowLabel(sel)} · ${c.name} · ${siteTitle}`;
+        crumbs.push([c.name, `${wikiHome}/collection/${encodeURIComponent(c.id)}`], [rowLabel(sel), `${wikiHome}/collection/${encodeURIComponent(c.id)}?entity=${encodeURIComponent(sel.id)}`]);
         desc = clip(descText.replace(/\s+/g, " ").trim(), 200) || siteDesc;
         body = `<h1>${esc(rowLabel(sel))}</h1>\n<p>${esc(c.name)}</p>\n${paras(clip(descText, MAX_TEXT))}` +
           (fields.length ? `\n<dl>${fields.map(([k, v]: [string, any]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "");
       } else {
         title = `${c.name} · ${siteTitle}`;
+        crumbs.push([c.name, `${wikiHome}/collection/${encodeURIComponent(c.id)}`]);
         desc = siteDesc || `${rows.length} entries in ${c.name}.`;
         body = `<h1>${esc(c.name)}</h1>\n<ul>${rows.slice(0, 300).map((r) =>
           `<li><a href="${wikiHome}/collection/${encodeURIComponent(c.id)}?entity=${encodeURIComponent(r.id)}">${esc(rowLabel(r))}</a></li>`).join("")}</ul>`;
@@ -153,6 +160,10 @@ export default async function handler(req: Request): Promise<Response> {
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${esc(image)}">
+${allowIndexing ? `<script type="application/ld+json">${JSON.stringify([
+    { "@context": "https://schema.org", "@type": "WebSite", name: siteTitle, url: wikiHome },
+    ...(crumbs.length > 1 ? [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) }] : []),
+  ]).replace(/</g, "\\u003c")}</script>` : ""}
 </head><body>
 <main>
 ${body}

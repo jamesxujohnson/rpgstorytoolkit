@@ -5,7 +5,7 @@ import type { Project } from "../types";
 import { TOOLS, ToolError, findTool, type ToolPlatform } from "./tools";
 
 export const SERVER_NAME = "rpg-story-toolkit";
-export const SERVER_VERSION = "1.0.1";
+export const SERVER_VERSION = "1.0.2";
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 export interface ProjectInfo {

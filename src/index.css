@@ -1213,3 +1213,26 @@ html[data-theme="light"] .themed-select {
 .kebabMenuItem:hover { background: var(--bg-hover); }
 .kebabMenuItemDanger { border: none; background: transparent; color: var(--danger-text); }
 .kebabMenuItemDanger:hover { background: var(--danger-bg); }
+
+/* ── Redacted text (editor). Hidden on the public wiki; see src/wiki/redact.ts ── */
+.toolBtn.is-on {
+  background: var(--bg-row-sel);
+  color: var(--text);
+  border-color: var(--accent);
+}
+/* Lexical wraps highlight-format text in <mark>; drop the browser's yellow. */
+mark[data-lexical-text="true"] {
+  background: transparent;
+  color: inherit;
+}
+.se-text-redacted {
+  color: inherit;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--text) 18%, transparent) 0 5px,
+    color-mix(in srgb, var(--text) 7%, transparent) 5px 10px
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+}

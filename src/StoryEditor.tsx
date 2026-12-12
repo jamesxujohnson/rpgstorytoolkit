@@ -378,6 +378,8 @@ const theme = {
   text: {
     bold: "se-text-bold",
     italic: "se-text-italic",
+    // Lexical's highlight bit is the app's "redacted" mark (see src/wiki/redact.ts).
+    highlight: "se-text-redacted",
   },
 };
 
@@ -386,12 +388,42 @@ function onError(error: Error) {
   console.error(error);
 }
 
+const REDACT_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318\u21e7X" : "Ctrl+Shift+X";
+
 const ToolbarPlugin: React.FC = () => {
   const { t } = useLang();
   const [editor] = useLexicalComposerContext();
 
   const onBold = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "bold");
   const onItalic = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "italic");
+  // Redacted = hidden on the public wiki (only the author sees it).
+  const onRedact = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "highlight");
+  const [active, setActive] = React.useState({ bold: false, italic: false, redact: false });
+
+  React.useEffect(() => {
+    const read = () => {
+      editor.getEditorState().read(() => {
+        const sel = $getSelection();
+        const next = $isRangeSelection(sel)
+          ? { bold: sel.hasFormat("bold"), italic: sel.hasFormat("italic"), redact: sel.hasFormat("highlight") }
+          : { bold: false, italic: false, redact: false };
+        setActive((p) => (p.bold === next.bold && p.italic === next.italic && p.redact === next.redact ? p : next));
+      });
+    };
+    const offUpdate = editor.registerUpdateListener(read);
+    // Ctrl/Cmd+Shift+X toggles redaction.
+    const offKey = editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      (e: KeyboardEvent) => {
+        if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "x") return false;
+        e.preventDefault();
+        editor.dispatchCommand(FORMAT_TEXT_COMMAND, "highlight");
+        return true;
+      },
+      COMMAND_PRIORITY_LOW
+    );
+    return () => { offUpdate(); offKey(); };
+  }, [editor]);
 
   const setParagraph = () => {
     editor.update(() => {
@@ -435,11 +467,24 @@ const ToolbarPlugin: React.FC = () => {
         flexWrap: "wrap",
       }}
     >
-      <button type="button" onClick={onBold} className="toolBtn" title={t("editor.bold")}>
+      <button type="button" onClick={onBold} className={"toolBtn" + (active.bold ? " is-on" : "")} aria-pressed={active.bold} title={t("editor.bold")}>
         B
       </button>
-      <button type="button" onClick={onItalic} className="toolBtn" title={t("wmap.textItalic")}>
+      <button type="button" onClick={onItalic} className={"toolBtn" + (active.italic ? " is-on" : "")} aria-pressed={active.italic} title={t("wmap.textItalic")}>
         I
+      </button>
+      <button
+        type="button"
+        onClick={onRedact}
+        className={"toolBtn toolBtn-redact" + (active.redact ? " is-on" : "")}
+        aria-pressed={active.redact}
+        title={t("editor.redactTip").replace("{keys}", REDACT_KEYS)}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="9" width="18" height="6" rx="1" fill="currentColor" stroke="none" />
+          <path d="M3 5h8M3 19h12M15 5h6" />
+        </svg>
+        <span>{t("editor.redact")}</span>
       </button>
 
       <div style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />

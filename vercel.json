@@ -2,6 +2,8 @@
   "routes": [
     { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "continue": true },
     { "handle": "filesystem" },
+    { "src": "/robots\\.txt", "dest": "/api/robots" },
+    { "src": "/([^/.]+)/sitemap\\.xml", "dest": "/api/wiki-sitemap?slug=$1" },
     { "src": "/mcp/?", "dest": "/api/mcp" },
     { "src": "/\\.well-known/oauth-protected-resource(?:/mcp)?/?", "dest": "/api/oauth-protected-resource" },
     { "src": "/\\.well-known/oauth-authorization-server(?:/.*)?", "dest": "/api/oauth-authorization-server" },
