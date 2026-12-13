@@ -364,6 +364,8 @@ interface StoryEditorProps {
   dialogueQuoteItems?: SlashEntityItem[];
   onDialogueQuoteLinkCreate?: (payload: DialogueQuoteLinkCreatePayload) => void;
   enableDialogueQuoteLinking?: boolean;
+  // Show the Redact / Spoiler buttons (only where the text can reach the public wiki).
+  showWikiMarks?: boolean;
 }
 
 // Minimal theme
@@ -392,7 +394,7 @@ function onError(error: Error) {
 
 const REDACT_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318\u21e7X" : "Ctrl+Shift+X";
 
-const ToolbarPlugin: React.FC = () => {
+const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) => {
   const { t } = useLang();
   const [editor] = useLexicalComposerContext();
 
@@ -477,6 +479,9 @@ const ToolbarPlugin: React.FC = () => {
       <button type="button" onClick={onItalic} className={"toolBtn" + (active.italic ? " is-on" : "")} aria-pressed={active.italic} title={t("wmap.textItalic")}>
         I
       </button>
+      {/* Wiki-only marks: shown where this text is on the public wiki, or when the
+          selection already carries one (so it can still be removed). */}
+      {(showWikiMarks || active.redact || active.spoiler) && (<>
       <button
         type="button"
         onClick={onRedact}
@@ -503,6 +508,7 @@ const ToolbarPlugin: React.FC = () => {
         </svg>
         <span>{t("editor.spoiler")}</span>
       </button>
+      </>)}
 
       <div style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
 
@@ -1900,6 +1906,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
   dialogueQuoteItems,
   onDialogueQuoteLinkCreate,
   enableDialogueQuoteLinking = true,
+  showWikiMarks = false,
 }) => {
   const { t } = useLang();
   const initialConfig = useMemo(
@@ -1970,7 +1977,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
           minHeight: 120,
         }}
       >
-        <ToolbarPlugin />
+        <ToolbarPlugin showWikiMarks={showWikiMarks} />
         <RichTextPlugin
           contentEditable={
             <ContentEditable

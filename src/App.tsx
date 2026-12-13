@@ -1876,6 +1876,28 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const activeDataset = datasets.find((d) => d.id === activeDatasetId) ?? datasets[0] ?? null;
 
   const wikiSettings = project?.view?.wiki;
+
+  // What reaches the published wiki: its pages, its tables' records, and any record
+  // linked from those (shown in link previews). Wiki-only controls (Redact, Spoiler,
+  // property visibility) appear only there. null = no published wiki.
+  const wikiReach = useMemo(() => {
+    const w = project?.view?.wiki;
+    if (!project || !w?.published) return null;
+    const docs = new Set<Id>(Array.isArray(w.includedDocumentIds) ? w.includedDocumentIds : project.documents.map((d) => d.id));
+    const cols = new Set<Id>(Array.isArray(w.includedCollectionIds) ? w.includedCollectionIds : project.collections.map((c) => c.id));
+    const recs = new Set<string>();
+    for (const d of project.documents) if (docs.has(d.id)) for (const l of d.entityLinks ?? []) recs.add(`${l.collectionId}:${l.entityId}`);
+    for (const c of project.collections) {
+      if (!cols.has(c.id)) continue;
+      for (const r of c.rows) {
+        recs.add(`${c.id}:${r.id}`);
+        for (const l of r.descriptionLinks ?? []) recs.add(`${l.collectionId}:${l.entityId}`);
+      }
+    }
+    return { docs, cols, recs };
+  }, [project?.documents, project?.collections, project?.view?.wiki]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recordOnWiki = (cid: Id, rid: Id) => !!wikiReach?.recs.has(`${cid}:${rid}`);
+  const tableOnWiki = (c: Collection) => !!wikiReach && (wikiReach.cols.has(c.id) || c.rows.some((r) => wikiReach.recs.has(`${c.id}:${r.id}`)));
   // The public wiki is web-only; on desktop, treat it as not-published so no
   // wiki UI (Public badges, etc.) shows even for imported projects that had one.
   const wikiIsPublished = !isDesktop && !!wikiSettings?.published;
@@ -12941,7 +12963,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                       <React.Fragment key={f.id}>
                                         <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
                                           <label style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</label>
-                                          {f.id !== "id" && f.id !== "name" && (
+                                          {f.id !== "id" && f.id !== "name" && (recordOnWiki(cid, rid) || !!recordPageRow!.wikiCells?.[f.id]) && (
                                             <WikiVisibilityButton
                                               scope="record"
                                               value={recordPageRow!.wikiCells?.[f.id]}
@@ -13029,6 +13051,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           onSlashLinkCreate={handleSlashLinkCreate}
                           enableSlashLinking={true}
                           enableDialogueQuoteLinking={false}
+                          showWikiMarks={recordOnWiki(recordPage!.collectionId, recordPage!.rowId)}
                         />
                       </div>
                       </>)}
@@ -13058,6 +13081,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       onSlashLinkCreate={handleSlashLinkCreate}
                       enableSlashLinking={true}
                       enableDialogueQuoteLinking={false}
+                      showWikiMarks={!!activeDoc && !!wikiReach?.docs.has(activeDoc.id)}
                     />
                   </div>
                   )}
@@ -13227,7 +13251,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 >
                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                                     <div style={{ fontWeight: 800, fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</div>
-                                    {f.id !== "id" && f.id !== "name" && f.id !== "description" && (
+                                    {f.id !== "id" && f.id !== "name" && f.id !== "description" && (tableOnWiki(activeCollection) || !!activeCollection.wikiFields?.[f.id]) && (
                                       <WikiVisibilityButton
                                         scope="column"
                                         value={activeCollection.wikiFields?.[f.id]}
