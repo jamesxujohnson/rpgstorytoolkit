@@ -39,8 +39,12 @@ import type {
   WorldNameCtx,
   TimelineLine,
   WikiFieldVisibility,
+  AssetSpriteSettings,
 } from "./types";
 import StoryEditor from "./StoryEditor";
+import { AssetGallery, AssetViewer, AssetStack, AssetThumb } from "./AssetViewer";
+import { QuickOpen, type QuickItem } from "./QuickOpen";
+import { AssetBrowser } from "./AssetBrowser";
 import { AiConnectDialog } from "./AiConnectDialog";
 import Timeline from "./Timeline";
 import WorldMap from "./WorldMap";
@@ -570,17 +574,6 @@ const IconFile: React.FC = () => (
     <path d="M10 16h4" />
   </svg>
 );
-// Small monospace chip showing an asset's file type (PNG, GIF, MP4, …).
-const AssetTypeBadge: React.FC<{ name: string; mime: string; size?: number }> = ({ name, mime, size = 9 }) => {
-  const dot = name.lastIndexOf(".");
-  let ext = dot >= 0 ? name.slice(dot + 1) : (mime.split("/")[1] || "file");
-  ext = ext.toUpperCase().slice(0, 4);
-  return (
-    <span style={{ fontSize: size - 1, fontWeight: 800, letterSpacing: 0.3, color: "var(--text-3)", border: "1px solid var(--border-2)", borderRadius: 3, padding: "1px 3px", lineHeight: 1.1, fontFamily: "ui-monospace, SFMono-Regular, monospace", whiteSpace: "nowrap" }}>
-      {ext}
-    </span>
-  );
-};
 const IconChat: React.FC = () => (
   <svg {...svgProps} width={14} height={14}>
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -617,11 +610,16 @@ const TreeRow: React.FC<{
   dragId: string;
   dropId?: string;
   selected?: boolean;
+  /** The open document / table: accent bar + tint (same look in every section). */
+  current?: boolean;
   onClick?: (e: React.MouseEvent) => void;
   onContextMenu?: (e: React.MouseEvent) => void;
+  onDoubleClick?: (e: React.MouseEvent) => void;
+  /** F2 renames, Delete deletes (when the row has keyboard focus). */
+  onRenameKey?: () => void;
   style?: React.CSSProperties;
   children: React.ReactNode;
-}> = ({ dragId, dropId, selected, onClick, onContextMenu, style, children }) => {
+}> = ({ dragId, dropId, selected, current, onClick, onContextMenu, onDoubleClick, onRenameKey, style, children }) => {
   const drag = useDraggable({ id: dragId });
   const drop = useDroppable({ id: dropId ?? `__nodrop__${dragId}`, disabled: !dropId });
   const setRef = (el: HTMLElement | null) => {
@@ -635,7 +633,12 @@ const TreeRow: React.FC<{
       {...drag.listeners}
       onClick={onClick}
       onContextMenu={onContextMenu}
-      className={selected ? "treeRow is-selected" : "treeRow"}
+      onDoubleClick={onDoubleClick}
+      onKeyDown={(e) => {
+        if (e.key === "F2" && onRenameKey) { e.preventDefault(); onRenameKey(); return; }
+        (drag.listeners as any)?.onKeyDown?.(e);
+      }}
+      className={"treeRow" + (selected ? " is-selected" : "") + (current ? " is-current" : "")}
       style={{
         ...style,
         opacity: drag.isDragging ? 0.4 : style?.opacity ?? 1,
@@ -645,6 +648,28 @@ const TreeRow: React.FC<{
     >
       {children}
     </div>
+  );
+};
+
+// Inline rename box for a sidebar row (Enter saves, Esc cancels, clicking away saves).
+const InlineRename: React.FC<{ value: string; onDone: (v: string | null) => void }> = ({ value, onDone }) => {
+  const [v, setV] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  const finish = (val: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(val === null || !val.trim() || val.trim() === value ? null : val.trim());
+  };
+  return (
+    <input ref={ref} className="sb-rename" value={v} dir="auto" data-testid="sidebar-rename"
+      onChange={(e) => setV(e.target.value)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") finish(v); if (e.key === "Escape") finish(null); }}
+      onBlur={() => finish(v)} />
   );
 };
 
@@ -1106,6 +1131,36 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     id?: Id;
   } | null>(null);
   const [dragLabel, setDragLabel] = useState<{ icon: React.ReactNode; text: string } | null>(null);
+  // Inline rename in the sidebar (F2 / double-click). id = item id or folder path key.
+  const [inlineRename, setInlineRename] = useState<{ kind: "doc" | "col" | "docfolder" | "colfolder"; id: string } | null>(null);
+  // Collapsed sidebar sections (per device).
+  const [sideCollapsed, setSideCollapsed] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("rpgst_side_collapsed") || "{}") || {}; } catch { return {}; }
+  });
+  const toggleSideSection = (key: string) => setSideCollapsed((prev) => {
+    const next = { ...prev, [key]: !prev[key] };
+    try { localStorage.setItem("rpgst_side_collapsed", JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
+  // Sidebar style (per device): the tree of collapsible sections, or an icon rail that
+  // shows one section at a time (James liked the rail as an option, 13 Dec 2026).
+  const [sidebarStyle, setSidebarStyleState] = useState<"tree" | "rail">(() => {
+    try { return localStorage.getItem("rpgst_sidebar_style") === "rail" ? "rail" : "tree"; } catch { return "tree"; }
+  });
+  const setSidebarStyle = (v: "tree" | "rail") => {
+    setSidebarStyleState(v);
+    try { localStorage.setItem("rpgst_sidebar_style", v); } catch { /* private mode */ }
+  };
+  const [railSection, setRailSectionState] = useState<string>(() => {
+    try { return localStorage.getItem("rpgst_rail_section") || "docs"; } catch { return "docs"; }
+  });
+  const setRailSection = (v: string) => {
+    setRailSectionState(v);
+    try { localStorage.setItem("rpgst_rail_section", v); } catch { /* private mode */ }
+  };
+  const isRail = sidebarStyle === "rail";
+  const sectionOpen = (key: string) => (isRail ? railSection === key : !sideCollapsed[key]);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [treeSelection, setTreeSelection] = useState<Set<string>>(new Set());
   const treeAnchorRef = useRef<string | null>(null);
 
@@ -1117,15 +1172,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   /** =========================
  *  Entity assets
  *  ========================= */
-  const [assetModalOpen, setAssetModalOpen] = useState(false);
-  const [assetModalCollectionId, setAssetModalCollectionId] = useState<Id>("");
-  const [assetModalRowId, setAssetModalRowId] = useState<Id>("");
   // Unified asset/entity actions menu (used by the modal and the sidebar Assets tree)
   const [assetCtxMenu, setAssetCtxMenu] = useState<{ kind: "entity" | "asset"; colId: Id; rowId: Id; assetId?: Id; x: number; y: number } | null>(null);
   const [rowCtxMenu, setRowCtxMenu] = useState<{ collectionId: Id; rowId: Id; x: number; y: number } | null>(null);
-  // Small image-preview window (with an Edit button to the assets modal).
-  const [assetPreview, setAssetPreview] = useState<{ collectionId: Id; rowId: Id; assetId: Id } | null>(null);
-  const [assetUploadMsg, setAssetUploadMsg] = useState<string | null>(null);
+  // Full-screen asset viewer (plays sprites); key = asset id or a frame-sequence key.
+  const [assetViewer, setAssetViewer] = useState<{ collectionId: Id; rowId: Id; key: string } | null>(null);
+  // Table "Assets" cell popover (thumbnails + drop zone).
+  // Table whose "Assets" view (the asset browser) is showing instead of its rows.
+  const [assetBrowserCol, setAssetBrowserCol] = useState<Id | null>(null);
+  const [assetPop, setAssetPop] = useState<{ collectionId: Id; rowId: Id; x: number; y: number } | null>(null);
   const [showAssetsTree, setShowAssetsTree] = useState(false);
   const [collapsedAssetGroups, setCollapsedAssetGroups] = useState<Record<string, boolean>>({});
   const [showDialogueTree, setShowDialogueTree] = useState(false);
@@ -1188,6 +1243,23 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     return url;
   };
 
+  // Synchronous URL lookup for the asset components: returns the cached URL and asks for
+  // it (once) when it isn't there yet; the component re-renders when it arrives.
+  const requestedAssetUrls = useRef<Set<string>>(new Set());
+  const assetUrlFor = useCallback((path: string): string | undefined => {
+    const u = assetUrlCache[path];
+    if (!u && path && !requestedAssetUrls.current.has(path)) {
+      requestedAssetUrls.current.add(path);
+      queueMicrotask(() => {
+        void platform.getAssetUrl(path).then((url) => {
+          if (url) setAssetUrlCache((prev) => ({ ...prev, [path]: url }));
+          else requestedAssetUrls.current.delete(path);
+        }).catch(() => requestedAssetUrls.current.delete(path));
+      });
+    }
+    return u;
+  }, [assetUrlCache]);
+
   // ✅ Ensure entity profile images show up after reload:
   // Pre-sign URLs for any row.profileAssetId image so assetUrlCache gets populated.
   useEffect(() => {
@@ -1220,34 +1292,31 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
 
-  const openAssetsForEntity = (collectionId: Id, rowId: Id) => {
-    const col = project?.collections.find((c) => c.id === collectionId);
-    if (!col || col.assetsEnabled === false) return;
-
-    setAssetModalCollectionId(collectionId);
-    setAssetModalRowId(rowId);
-    setAssetModalOpen(true);
+  // Click an asset anywhere (gallery, table popover, sidebar tree): open the viewer.
+  const openAssetPreview = (collectionId: Id, rowId: Id, key: string) => {
+    setAssetPop(null);
+    setAssetViewer({ collectionId, rowId, key });
   };
 
-  // Click an asset (sidebar tree or record page): image → preview window; otherwise
-  // open it in the browser as before.
-  const openAssetPreview = async (collectionId: Id, rowId: Id, assetId: Id) => {
-    const col = project?.collections.find((c) => c.id === collectionId);
-    const row = col?.rows.find((r) => r.id === rowId);
-    const a = row?.assets?.find((x) => x.id === assetId);
-    if (!a) return;
-    if ((a.mime || "").startsWith("image/")) {
-      getSignedAssetUrl(a.path); // warm the cache
-      setAssetPreview({ collectionId, rowId, assetId });
-    } else {
-      const url = await getSignedAssetUrl(a.path);
-      if (!url) { await appModal.alert(t("alert.openAssetFailed"), { title: t("alert.openFailed") }); return; }
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
+  // Pick files for a record (sidebar "Upload files…", record icon with no image yet).
+  const pickAssetsFor = (colId: Id, rowId: Id) => {
+    pendingUploadTargetRef.current = { colId, rowId };
+    assetUploadInputRef.current?.click();
   };
 
-  const addAssetsToEntity = async (collectionId: Id, rowId: Id, files: FileList | null) => {
-    if (!files || !project || !projectRowId || !userId) return;
+  // Asset browser "Upload": ask which record the files belong to, then pick them.
+  const pickRecordForUpload = async (colId: Id) => {
+    const col = project?.collections.find((c) => c.id === colId);
+    if (!col || col.rows.length === 0) return;
+    if (col.rows.length === 1) { pickAssetsFor(colId, col.rows[0].id); return; }
+    const options = col.rows.map((r) => ({ value: r.id, label: (getRowLabel(r) || String(r.values["id"] ?? "")) + (getRowLabel(r) && getRowLabel(r) !== String(r.values["id"] ?? "") ? ` (${String(r.values["id"] ?? "")})` : "") }));
+    const picked = await appModal.select({ title: t("ab.pickRecord"), options, defaultValue: options[0].value, confirmText: t("ab.chooseFiles"), cancelText: t("common.cancel") });
+    if (picked) pickAssetsFor(colId, picked);
+  };
+
+  const addAssetsToEntity = async (collectionId: Id, rowId: Id, fileList: FileList | File[] | null) => {
+    const files = fileList ? Array.from(fileList) : [];
+    if (!files.length || !project || !projectRowId || !userId) return;
     if (!requireAccount("upload assets")) return;
     if (!(await requireAssetCapacity(files.length))) return;
     trackFeature("asset_upload");
@@ -1271,7 +1340,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const nextRow = nextCol.rows.find((r) => r.id === rowId)!;
     nextRow.assets = nextRow.assets ?? [];
 
-    for (const f of Array.from(files)) {
+    for (const f of files) {
       const assetId = crypto.randomUUID();
       const safeName = sanitizeSegment(f.name) || "file";
       // Compress images for web storage; desktop vaults keep full-res originals.
@@ -1358,7 +1427,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     await saveProjectToSupabase(nextProject);
   };
 
-  const renameEntityAsset = async (collectionId: Id, rowId: Id, assetId: Id) => {
+  const renameEntityAsset = async (collectionId: Id, rowId: Id, assetId: Id, typedBase?: string) => {
     if (!project || !projectRowId) return;
     const col = project.collections.find((c) => c.id === collectionId);
     const row = col?.rows.find((r) => r.id === rowId);
@@ -1370,7 +1439,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const ext = dot >= 0 ? asset.name.slice(dot) : "";
     const currentBase = dot >= 0 ? asset.name.slice(0, dot) : asset.name;
 
-    const input = await appModal.prompt({
+    const input = typedBase ?? await appModal.prompt({
       title: t("dlg.renameAsset"),
       message: t("dlg.renameAssetMsg"),
       defaultValue: currentBase,
@@ -1427,6 +1496,34 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     setProject(nextProject);
     await saveProjectToSupabase(nextProject);
+  };
+
+  // Viewer settings for one image (frames grid, preview FPS, sharp/smooth). null = reset.
+  const updateAssetSprite = (collectionId: Id, rowId: Id, assetId: Id, patch: Partial<AssetSpriteSettings> | null) => {
+    setProject((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        collections: prev.collections.map((c) => c.id !== collectionId ? c : {
+          ...c,
+          rows: c.rows.map((r) => r.id !== rowId ? r : {
+            ...r,
+            assets: (r.assets ?? []).map((a) => {
+              if (a.id !== assetId) return a;
+              const next: AssetSpriteSettings = patch === null ? {} : { ...(a.sprite ?? {}), ...patch };
+              for (const k of Object.keys(next) as (keyof AssetSpriteSettings)[]) if (next[k] === undefined) delete next[k];
+              const { sprite: _old, ...rest } = a;
+              return Object.keys(next).length ? { ...rest, sprite: next } : rest;
+            }),
+          }),
+        }),
+      };
+    });
+  };
+
+  const confirmDeleteAsset = async (collectionId: Id, rowId: Id, assetId: Id) => {
+    const ok = await appModal.confirm({ title: t("asset.deleteQ"), message: t("asset.deleteMsg"), confirmText: t("common.delete"), cancelText: t("common.cancel"), danger: true });
+    if (ok) await deleteEntityAsset(collectionId, rowId, assetId);
   };
 
   // Rename an entity from the Assets tree (renames its ID — the asset folder name —
@@ -1868,6 +1965,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     );
 
   const activeCollection = project?.collections.find((c) => c.id === activeCollectionId) ?? null;
+  const showAssetBrowser = !!(activeCollection && assetBrowserCol === activeCollection.id && activeCollection.assetsEnabled !== false);
   const timelineEnabled = project?.view?.timelineEnabled ?? false;
   const timelineLabels = project?.timelineLabels ?? [];
   const timelineStyle = project?.view?.timelineStyle ?? "section";
@@ -1905,6 +2003,33 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Free plan caps document count; Pro is unlimited. (Desktop has no Pro gate.)
   const atFreeDocLimit =
     !isDesktop && !profile?.is_pro && (project?.documents.length ?? 0) >= FREE_DOC_LIMIT;
+
+  // Sidebar section header: click to collapse; actions show on hover / focus. The
+  // explanation that used to sit behind an "i" badge is the header's tooltip now.
+  const assetFileCount = useMemo(() => (project?.collections ?? []).reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.assets?.length ?? 0), 0), 0), [project]);
+  const datasetCount = getDatasets(project).length;
+  const renderSideHead = (key: string, label: string, info: string, count: number | null, actions: React.ReactNode) => {
+    if (isRail) {
+      if (railSection !== key) return null;
+      return (
+        <div className="sb-head is-rail" data-testid={"side-head-" + key}>
+          <span className="sb-head-title" title={info}>{label}{count !== null && <span className="sb-head-count">{count}</span>}</span>
+          {actions && <span className="sb-head-acts">{actions}</span>}
+        </div>
+      );
+    }
+    const collapsed = !!sideCollapsed[key];
+    return (
+      <div className="sb-head" data-testid={"side-head-" + key}>
+        <button type="button" className="sb-head-toggle" onClick={() => toggleSideSection(key)} aria-expanded={!collapsed} title={info}>
+          <UiIcon name="chevronDown" size={12} className={"sb-chev" + (collapsed ? " is-collapsed" : "")} />
+          <span>{label}</span>
+          {count !== null && <span className="sb-head-count">{count}</span>}
+        </button>
+        {actions && <span className="sb-head-acts">{actions}</span>}
+      </div>
+    );
+  };
 
   const publicDocIdSet = useMemo(() => {
     if (!project || !wikiIsPublished) return new Set<Id>();
@@ -1974,6 +2099,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     (collectionId: Id, rowId: Id) => {
       // Ensure the collection editor is visible (focus mode → switch to it).
       setFocusView("collection");
+      setAssetBrowserCol(null);
 
       setActiveCollectionId(collectionId);
       setActiveRowId(rowId);
@@ -5158,6 +5284,34 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
 
+  // Esc closes the sidebar / table right-click menus (they sit above a click-catcher).
+  const anyCtxMenuOpen = !!(treeCtxMenu || assetCtxMenu || rowCtxMenu);
+  useEffect(() => {
+    if (!anyCtxMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setTreeCtxMenu(null);
+      setAssetCtxMenu(null);
+      setRowCtxMenu(null);
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [anyCtxMenuOpen]);
+
+  // Cmd/Ctrl+K: quick open (documents, tables, records, conditions).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "k") {
+        e.preventDefault();
+        setQuickOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, []);
+
   // Cmd/Ctrl+S manual save
   useEffect(() => {
     const opts: AddEventListenerOptions = { capture: true };
@@ -5951,13 +6105,46 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setActiveDocId(newDoc.id);
   };
 
+  // Sidebar "Duplicate": a copy right after the original, in the same folder.
+  const duplicateDocument = (id: Id) => {
+    if (!project || !profile) return;
+    const src = project.documents.find((d) => d.id === id);
+    if (!src) return;
+    if (!profile.is_pro && project.documents.length >= FREE_DOC_LIMIT) { addDocument(); return; }
+    const copy: Doc = { ...structuredClone(src), id: `doc_${Date.now()}`, title: t("side.copyOf").replace("{name}", src.title) };
+    setProject((prev) => {
+      if (!prev) return prev;
+      const i = prev.documents.findIndex((d) => d.id === id);
+      const docs = [...prev.documents];
+      docs.splice(i + 1, 0, copy);
+      return { ...prev, documents: docs };
+    });
+    setActiveDocId(copy.id);
+    setFocusView("doc");
+    setRecordPage(null);
+  };
 
-  const renameDocument = async (id: Id) => {
+  // Sidebar "Move to folder…": pick any existing folder (or the top level).
+  const moveItemToFolderPrompt = async (kind: "doc" | "col", id: Id) => {
+    if (!project) return;
+    const paths = new Map<string, string[]>();
+    const addPrefixes = (fp: string[]) => { for (let i = 1; i <= fp.length; i++) paths.set(fp.slice(0, i).join("/"), fp.slice(0, i)); };
+    for (const f of (kind === "doc" ? project.documentFolders : project.collectionFolders) ?? []) addPrefixes(f);
+    for (const it of kind === "doc" ? project.documents : project.collections) addPrefixes(it.folderPath ?? []);
+    const current = ((kind === "doc" ? project.documents.find((d) => d.id === id) : project.collections.find((c) => c.id === id))?.folderPath ?? []).join("/");
+    const options = [{ value: "", label: t("side.topLevel") }, ...[...paths.keys()].sort((a, b) => a.localeCompare(b)).map((k) => ({ value: k, label: k.split("/").join(" › ") }))];
+    const picked = await appModal.select({ title: t("side.moveTo"), options, defaultValue: current, confirmText: t("side.move"), cancelText: t("common.cancel") });
+    if (picked === null || picked === current) return;
+    moveTreeEntries(kind, [(kind === "doc" ? "docitem:" : "colitem:") + id], picked ? paths.get(picked)! : []);
+  };
+
+
+  const renameDocument = async (id: Id, typed?: string) => {
     if (!project) return;
     const doc = project.documents.find((d) => d.id === id);
     const current = doc?.title ?? "";
 
-    const title = await appModal.prompt({
+    const title = typed ?? await appModal.prompt({
       title: t("dlg.renameDocument"),
       message: t("dlg.renameDocMsg"),
       defaultValue: current,
@@ -6094,12 +6281,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setActiveCollectionId(newCollection.id);
   };
 
-  const renameCollection = async (id: Id) => {
+  const renameCollection = async (id: Id, typed?: string) => {
     if (!project) return;
     const col = project.collections.find((c) => c.id === id);
     const current = col?.name ?? "";
 
-    const name = await appModal.prompt({
+    const name = typed ?? await appModal.prompt({
       title: t("dlg.renameTable"),
       message: t("dlg.renameTableMsg"),
       defaultValue: current,
@@ -6291,9 +6478,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
   };
 
-  const renameFolder = async (kind: "doc" | "col", path: string[]) => {
+  const renameFolder = async (kind: "doc" | "col", path: string[], typed?: string) => {
     const current = path[path.length - 1];
-    const name = await appModal.prompt({
+    const name = typed ?? await appModal.prompt({
       title: t("dlg.renameFolder"),
       message: t("dlg.renameFolderMsg"),
       defaultValue: current,
@@ -8108,6 +8295,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       // it into view if the table is actually visible.
       setActiveCollectionId(link.collectionId);
       setActiveRowId(link.entityId);
+      setAssetBrowserCol(null);
       if (layoutMode === "dual" || focusView === "collection") {
         setTimeout(() => {
           const el = document.querySelector(
@@ -8308,6 +8496,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setTreeSelection(new Set(["colitem:" + collectionId]));
     treeAnchorRef.current = "colitem:" + collectionId;
     closeLinkEditor();
+  };
+  const openAssetBrowser = (collectionId: Id) => {
+    trackFeature("asset_browser");
+    setRecordPage(null);
+    setActiveCollectionId(collectionId);
+    setAssetBrowserCol(collectionId);
+    setFocusView("collection");
+    setTreeSelection(new Set(["colitem:" + collectionId]));
+    treeAnchorRef.current = "colitem:" + collectionId;
   };
   const closeRecordPage = () => {
     // In focus mode, return to the table the record came from (not an empty doc slot).
@@ -9977,6 +10174,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                 <button
                   type="button"
+                  onClick={() => { setSidebarStyle(isRail ? "tree" : "rail"); setViewMenuOpen(false); }}
+                  role="menuitem" className="app-menu-item" data-testid="view-sidebar-style"
+                >
+                  <UiIcon name="sidebar" />
+                  <span className="app-menu-label">{t("view.sidebarStyle")}</span>
+                  <span className="app-menu-hint">{isRail ? t("view.sidebarRail") : t("view.sidebarTree")}</span>
+                </button>
+
+                {!isRail && (<>
+                <button
+                  type="button"
                   onClick={() => { setShowAssetsTree((v) => !v); setViewMenuOpen(false); }}
                   role="menuitem" className="app-menu-item"
                 >
@@ -9990,6 +10198,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 >
                   <UiIcon name="sidebar" />{showDialogueTree ? t("view.hideConditions") : t("view.showConditions")}
                 </button>
+                </>)}
 
                 {/* Theme */}
                 <button
@@ -12178,92 +12387,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         </Modal>
       )}
 
-      {assetModalOpen && project && (
-        <Modal onClose={() => setAssetModalOpen(false)}>
-          {(() => {
-            const col = project.collections.find((c) => c.id === assetModalCollectionId);
-            const row = col?.rows.find((r) => r.id === assetModalRowId);
-            if (!col || !row) return <div>{t("record.missing")}</div>;
-
-            const assets = row.assets ?? [];
-            const profileId = row.profileAssetId;
-
-            return (
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                <div style={{ fontWeight: 900, fontSize: 14 }}>
-                  {t("nav.assets")}: {col.name} / {getRowLabel(row) || row.id}
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/*,video/*,.gif"
-                      onChange={async (e) => {
-                        const count = e.target.files?.length ?? 0;
-                        await addAssetsToEntity(col.id, row.id, e.target.files);
-                        e.currentTarget.value = ""; // allow re-upload same file
-                        if (count > 0) {
-                          setAssetUploadMsg(`${t("asset.uploaded")} ${count} ${t("exp.filesLabel")} ✓`);
-                          window.setTimeout(() => setAssetUploadMsg(null), 2500);
-                        }
-                      }}
-                    />
-                  </label>
-
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>
-                    {uploadingCount > 0
-                      ? `${t("asset.uploading")} ${uploadingCount} ${t("exp.filesLabel")}…`
-                      : (assetUploadMsg ?? "")}
-                  </div>
-                </div>
-
-                {assets.length === 0 ? (
-                  <div style={{ opacity: 0.75, fontSize: 13 }}>{t("asset.noAssetsUploaded")}</div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 2, border: "1px solid var(--border-2)", borderRadius: 10, padding: 6 }}>
-                    {assets.map((a) => {
-                      const isProfile = profileId === a.id;
-                      return (
-                        <div
-                          key={a.id}
-                          className="treeRow"
-                          style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 8px", borderRadius: 6 }}
-                        >
-                          <span style={{ flexShrink: 0, display: "flex" }}><AssetTypeBadge name={a.name} mime={a.mime} size={10} /></span>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                              {a.name} {isProfile ? <span style={{ fontSize: 11, opacity: 0.7 }}>({t("asset.iconTag")})</span> : null}
-                            </div>
-                            <div style={{ fontSize: 11, opacity: 0.55 }}>{(a.size / 1024).toFixed(1)} KB</div>
-                          </div>
-                          <div className="kebabWrap" data-assetkebab style={{ flex: "0 0 auto" }}>
-                            <button
-                              type="button"
-                              className="kebabBtn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const r = e.currentTarget.getBoundingClientRect();
-                                setAssetCtxMenu((cur) => (cur?.assetId === a.id ? null : { kind: "asset", colId: col.id, rowId: row.id, assetId: a.id, x: r.right, y: r.bottom }));
-                              }}
-                              title={t("common.actions")}
-                            >
-                              ⋯
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-              </div>
-            );
-          })()}
-        </Modal>
-      )}
-
       {/* Main app */}
       <div
         style={{
@@ -12285,62 +12408,61 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             {showLeftPanel && (
               <>
                 <Panel id="left-panel" order={1} defaultSize={panelSizes[0] ?? 20} minSize={16}>
+                  <div className={"sb-wrap" + (isRail ? " is-rail" : "")}>
+                  {isRail && (
+                    <nav className="sb-rail" aria-label={t("side.sections")} data-testid="sidebar-rail">
+                      {([
+                        ["docs", "file", t("nav.documents"), project?.documents.length ?? 0],
+                        ["db", "table", t("nav.database"), project?.collections.length ?? 0],
+                        ["assets", "image", t("nav.assets"), assetFileCount],
+                        ["conds", "conditions", t("nav.conditions"), datasetCount],
+                      ] as [string, React.ComponentProps<typeof UiIcon>["name"], string, number][]).map(([key, icon, label, n]) => (
+                        <button key={key} type="button" className={"sb-rail-btn" + (railSection === key ? " is-on" : "")}
+                          aria-pressed={railSection === key} aria-label={label} data-testid={"rail-" + key}
+                          onClick={() => setRailSection(key)}>
+                          <UiIcon name={icon} size={19} />
+                          <span className="sb-rail-tip">{label} <b>{n}</b></span>
+                        </button>
+                      ))}
+                      <span style={{ flex: 1 }} />
+                      <button type="button" className="sb-rail-btn" aria-label={t("qo.placeholder")} onClick={() => setQuickOpen(true)} data-testid="rail-search">
+                        <UiIcon name="search" size={18} />
+                        <span className="sb-rail-tip">{t("qo.placeholder")} <b>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</b></span>
+                      </button>
+                    </nav>
+                  )}
                   <div
+                    className="sb-body"
                     style={{
                       height: "100%",
-                      borderRight: "1px solid var(--border-2)",
                       padding: "12px",
-                      backgroundColor: "var(--bg-panel)",
                       boxSizing: "border-box",
                       overflowY: "auto",
                       overflowX: "hidden",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                        <div style={{ fontWeight: 800, fontSize: 12, opacity: 0.85 }}>{t("nav.documents")}</div>
+                    {!isRail && (
+                    <button type="button" className="sb-search" onClick={() => setQuickOpen(true)} data-testid="quick-open-button">
+                      <UiIcon name="search" size={15} />
+                      <span>{t("qo.placeholder")}</span>
+                      <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+                    </button>
+                    )}
 
-                        <span
-                          className="infoIcon"
-                          tabIndex={0}
-                          role="button"
-                          aria-label={t("side.aboutDocs")}
-                        >
-                          i
-                          <span className="infoTooltip" role="tooltip">
-                            {t("side.aboutDocsBody")}
-                          </span>
-                        </span>
-                      </div>
-
-                      <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-                        <button
-                          type="button"
-                          className="iconBtn"
-                          onClick={() => addDocument()}
-                          disabled={atFreeDocLimit}
-                          title={
-                            atFreeDocLimit
-                              ? isGuest
-                                ? t("side.docLimitGuest").replace("{n}", String(FREE_DOC_LIMIT))
-                                : t("side.docLimitFree").replace("{n}", String(FREE_DOC_LIMIT))
-                              : t("side.newDocument")
-                          }
-                          style={{ opacity: atFreeDocLimit ? 0.5 : 1, cursor: atFreeDocLimit ? "not-allowed" : "pointer" }}
-                        >
+                    {renderSideHead("docs", t("nav.documents"), t("side.aboutDocsBody"), project?.documents.length ?? 0, (
+                      <>
+                        <button type="button" className="sb-ib" onClick={() => addDocument()} disabled={atFreeDocLimit}
+                          title={atFreeDocLimit ? (isGuest ? t("side.docLimitGuest") : t("side.docLimitFree")).replace("{n}", String(FREE_DOC_LIMIT)) : t("side.newDocument")}
+                          aria-label={t("side.newDocument")}>
                           <IconNewNote />
                         </button>
-                        <button
-                          type="button"
-                          className="iconBtn"
-                          onClick={() => addFolder("doc", [])}
-                          title={t("side.newFolder")}
-                        >
+                        <button type="button" className="sb-ib" onClick={() => addFolder("doc", [])} title={t("side.newFolder")} aria-label={t("side.newFolder")}>
                           <IconNewFolder />
                         </button>
-                      </div>
-                    </div>
+                      </>
+                    ))}
 
+                    {sectionOpen("docs") && (<>
                     <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragStart={handleDocTreeDragStart} onDragEnd={handleDocTreeDragEnd} onDragCancel={() => setDragLabel(null)}>
                     <TreeRootDroppable id="doc-root">
                       {documentTreeRows.map((row) => {
@@ -12360,30 +12482,31 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 e.preventDefault();
                                 setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "doc", targetType: "folder", path: row.path });
                               }}
+                              onDoubleClick={() => setInlineRename({ kind: "docfolder", id: pathKey })}
+                              onRenameKey={() => setInlineRename({ kind: "docfolder", id: pathKey })}
                               style={{
                                 display: "flex",
                                 alignItems: "center",
                                 gap: 6,
-                                paddingLeft: 6 + row.depth * 14,
-                                paddingRight: 6,
-                                height: 26,
+                                paddingInlineStart: 6 + row.depth * 14,
+                                paddingInlineEnd: 4,
+                                height: 28,
                                 cursor: "pointer",
                                 borderRadius: 6,
                                 color: "var(--text-2)",
                                 background: treeSelection.has("docfolder:" + pathKey) ? "var(--bg-row-sel)" : undefined,
                               }}
                             >
-                              <span style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}>{row.collapsed ? "▸" : "▾"}</span>
+                              <span className="sb-chev-sm">{row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}</span>
                               <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
-                              <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{row.name}</span>
-                              <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
-                              <button
-                                type="button"
-                                title={t("side.newDocInFolder")}
-                                onClick={(e) => { e.stopPropagation(); addDocument(row.path); }}
-                                style={{ border: "none", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 15, lineHeight: 1, padding: "0 4px", flexShrink: 0 }}
-                              >
-                                +
+                              {inlineRename?.kind === "docfolder" && inlineRename.id === pathKey
+                                ? <InlineRename value={row.name} onDone={(v) => { setInlineRename(null); if (v) void renameFolder("doc", row.path, v); }} />
+                                : <span className="sb-name sb-folder-name">{row.name}</span>}
+                              <span className="sb-count">{row.count}</span>
+                              <button type="button" className="sb-more" title={t("side.newDocInFolder")} aria-label={t("side.newDocInFolder")}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => { e.stopPropagation(); addDocument(row.path); }}>
+                                <UiIcon name="plus" size={14} />
                               </button>
                             </TreeRow>
                           );
@@ -12402,33 +12525,33 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               setRecordPage(null); // selecting a document returns from a record page
                             }}
                             onContextMenu={(e) => { e.preventDefault(); setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "doc", targetType: "item", id: d.id }); }}
+                            current={selected}
+                            onDoubleClick={() => setInlineRename({ kind: "doc", id: d.id })}
+                            onRenameKey={() => setInlineRename({ kind: "doc", id: d.id })}
                             style={{
                               display: "flex",
                               alignItems: "center",
                               gap: 6,
-                              paddingLeft: 6 + row.depth * 14 + 16,
-                              paddingRight: 6,
-                              height: 26,
+                              paddingInlineStart: 6 + row.depth * 14 + 16,
+                              paddingInlineEnd: 4,
+                              height: 28,
                               cursor: "pointer",
                               borderRadius: 6,
-                              border: selected ? "1px solid var(--accent)" : "1px solid transparent",
-                              background: treeSelection.has("docitem:" + d.id) || selected ? "var(--bg-row-sel)" : "transparent",
+                              background: treeSelection.has("docitem:" + d.id) ? "var(--bg-row-sel)" : undefined,
                             }}
                           >
-                            <span style={{ display: "flex", opacity: 0.5, flexShrink: 0 }}><IconFile /></span>
-                            <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{d.title}</span>
+                            <span style={{ display: "flex", opacity: 0.55, flexShrink: 0 }}><IconFile /></span>
+                            {inlineRename?.kind === "doc" && inlineRename.id === d.id
+                              ? <InlineRename value={d.title} onDone={(v) => { setInlineRename(null); if (v) void renameDocument(d.id, v); }} />
+                              : <span className="sb-name">{d.title}</span>}
                             {wikiIsPublished && publicDocIdSet.has(d.id) && (
                               <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
                             )}
-                            <div className="kebabWrap" data-docmenu={d.id}>
-                              <button type="button" className="kebabBtn" onClick={(e) => { e.stopPropagation(); setOpenDocMenuId((cur) => (cur === d.id ? null : d.id)); }} title={t("common.actions")}>⋯</button>
-                              {openDocMenuId === d.id && (
-                                <div className="kebabMenu">
-                                  <button type="button" className="kebabMenuItem" onClick={(e) => { e.stopPropagation(); setOpenDocMenuId(null); renameDocument(d.id); }}>{t("common.rename")}</button>
-                                  <button type="button" className="kebabMenuItem kebabMenuItemDanger" onClick={(e) => { e.stopPropagation(); setOpenDocMenuId(null); deleteDocument(d.id); }}>{t("common.delete")}</button>
-                                </div>
-                              )}
-                            </div>
+                            <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTreeCtxMenu({ x: r.left, y: r.bottom, kind: "doc", targetType: "item", id: d.id }); }}>
+                              <UiIcon name="more" size={15} />
+                            </button>
                           </TreeRow>
                         );
                       })}
@@ -12442,46 +12565,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       )}
                     </DragOverlay>
                     </DndContext>
+                    </>)}
 
-                    <div style={{ height: 1, background: "var(--border)", margin: "14px 0" }} />
-
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                        <div style={{ fontWeight: 800, fontSize: 12, opacity: 0.85 }}>{t("nav.database")}</div>
-
-                        <span
-                          className="infoIcon"
-                          tabIndex={0}
-                          role="button"
-                          aria-label={t("side.aboutDb")}
-                        >
-                          i
-                          <span className="infoTooltip" role="tooltip">
-                            {t("side.aboutDbBody")}
-                          </span>
-                        </span>
-                      </div>
-
-                      <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-                        <button
-                          type="button"
-                          className="iconBtn"
-                          onClick={() => addCollection()}
-                          title={t("side.newTable")}
-                        >
+                    {renderSideHead("db", t("nav.database"), t("side.aboutDbBody"), project?.collections.length ?? 0, (
+                      <>
+                        <button type="button" className="sb-ib" onClick={() => addCollection()} title={t("side.newTable")} aria-label={t("side.newTable")}>
                           <IconNewCollection />
                         </button>
-                        <button
-                          type="button"
-                          className="iconBtn"
-                          onClick={() => addFolder("col", [])}
-                          title={t("side.newFolder")}
-                        >
+                        <button type="button" className="sb-ib" onClick={() => addFolder("col", [])} title={t("side.newFolder")} aria-label={t("side.newFolder")}>
                           <IconNewFolder />
                         </button>
-                      </div>
-                    </div>
+                      </>
+                    ))}
 
+                    {sectionOpen("db") && (<>
                     <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragStart={handleColTreeDragStart} onDragEnd={handleColTreeDragEnd} onDragCancel={() => setDragLabel(null)}>
                     <TreeRootDroppable id="col-root">
                       {collectionTreeRows.map((row) => {
@@ -12501,30 +12598,31 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 e.preventDefault();
                                 setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "col", targetType: "folder", path: row.path });
                               }}
+                              onDoubleClick={() => setInlineRename({ kind: "colfolder", id: pathKey })}
+                              onRenameKey={() => setInlineRename({ kind: "colfolder", id: pathKey })}
                               style={{
                                 display: "flex",
                                 alignItems: "center",
                                 gap: 6,
-                                paddingLeft: 6 + row.depth * 14,
-                                paddingRight: 6,
-                                height: 26,
+                                paddingInlineStart: 6 + row.depth * 14,
+                                paddingInlineEnd: 4,
+                                height: 28,
                                 cursor: "pointer",
                                 borderRadius: 6,
                                 color: "var(--text-2)",
                                 background: treeSelection.has("colfolder:" + pathKey) ? "var(--bg-row-sel)" : undefined,
                               }}
                             >
-                              <span style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}>{row.collapsed ? "▸" : "▾"}</span>
+                              <span className="sb-chev-sm">{row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}</span>
                               <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
-                              <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{row.name}</span>
-                              <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
-                              <button
-                                type="button"
-                                title={t("side.newTableInFolder")}
-                                onClick={(e) => { e.stopPropagation(); addCollection(row.path); }}
-                                style={{ border: "none", background: "transparent", color: "var(--text-3)", cursor: "pointer", fontSize: 15, lineHeight: 1, padding: "0 4px", flexShrink: 0 }}
-                              >
-                                +
+                              {inlineRename?.kind === "colfolder" && inlineRename.id === pathKey
+                                ? <InlineRename value={row.name} onDone={(v) => { setInlineRename(null); if (v) void renameFolder("col", row.path, v); }} />
+                                : <span className="sb-name sb-folder-name">{row.name}</span>}
+                              <span className="sb-count">{row.count}</span>
+                              <button type="button" className="sb-more" title={t("side.newTableInFolder")} aria-label={t("side.newTableInFolder")}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => { e.stopPropagation(); addCollection(row.path); }}>
+                                <UiIcon name="plus" size={14} />
                               </button>
                             </TreeRow>
                           );
@@ -12538,37 +12636,39 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             selected={treeSelection.has("colitem:" + c.id)}
                             onClick={(e) => {
                               if (handleTreeRowClick(e, "col", "colitem:" + c.id)) return;
+                              setAssetBrowserCol(null);
                               setActiveCollectionId(c.id);
                               setFocusView("collection");
                             }}
                             onContextMenu={(e) => { e.preventDefault(); setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "col", targetType: "item", id: c.id }); }}
+                            current={selected}
+                            onDoubleClick={() => setInlineRename({ kind: "col", id: c.id })}
+                            onRenameKey={() => setInlineRename({ kind: "col", id: c.id })}
                             style={{
                               display: "flex",
                               alignItems: "center",
-                              gap: 6,
-                              paddingLeft: 6 + row.depth * 14 + 16,
-                              paddingRight: 6,
-                              height: 26,
+                              gap: 7,
+                              paddingInlineStart: 6 + row.depth * 14 + 16,
+                              paddingInlineEnd: 4,
+                              height: 28,
                               cursor: "pointer",
                               borderRadius: 6,
-                              border: selected ? "1px solid var(--accent)" : "1px solid transparent",
-                              background: treeSelection.has("colitem:" + c.id) || selected ? "var(--bg-row-sel)" : "transparent",
+                              background: treeSelection.has("colitem:" + c.id) ? "var(--bg-row-sel)" : undefined,
                             }}
                           >
                             <span style={{ width: 9, height: 9, borderRadius: 999, background: c.color, flexShrink: 0 }} />
-                            <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{c.name}</span>
+                            {inlineRename?.kind === "col" && inlineRename.id === c.id
+                              ? <InlineRename value={c.name} onDone={(v) => { setInlineRename(null); if (v) void renameCollection(c.id, v); }} />
+                              : <span className="sb-name">{c.name}</span>}
+                            <span className="sb-count" title={t("side.recordCount").replace("{n}", String(c.rows.length))}>{c.rows.length}</span>
                             {wikiIsPublished && publicCollectionIdSet.has(c.id) && (
                               <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid rgba(79,140,255,0.35)", background: "rgba(79,140,255,0.12)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
                             )}
-                            <div className="kebabWrap" data-colmenu={c.id}>
-                              <button type="button" className="kebabBtn" onClick={(e) => { e.stopPropagation(); setOpenColMenuId((cur) => (cur === c.id ? null : c.id)); }} title={t("common.actions")}>⋯</button>
-                              {openColMenuId === c.id && (
-                                <div className="kebabMenu">
-                                  <button type="button" className="kebabMenuItem" onClick={(e) => { e.stopPropagation(); setOpenColMenuId(null); renameCollection(c.id); }}>{t("common.rename")}</button>
-                                  <button type="button" className="kebabMenuItem kebabMenuItemDanger" onClick={(e) => { e.stopPropagation(); setOpenColMenuId(null); deleteCollection(c.id); }}>{t("common.delete")}</button>
-                                </div>
-                              )}
-                            </div>
+                            <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTreeCtxMenu({ x: r.left, y: r.bottom, kind: "col", targetType: "item", id: c.id }); }}>
+                              <UiIcon name="more" size={15} />
+                            </button>
                           </TreeRow>
                         );
                       })}
@@ -12582,102 +12682,98 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       )}
                     </DragOverlay>
                     </DndContext>
+                    </>)}
 
-                    {showAssetsTree && (
+                    {(showAssetsTree || isRail) && (
                       <>
-                        <div style={{ height: 1, background: "var(--border)", margin: "14px 0" }} />
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                            <div style={{ fontWeight: 800, fontSize: 12, opacity: 0.85 }}>{t("nav.assets")}</div>
-                            <span className="infoIcon" tabIndex={0} role="button" aria-label={t("side.aboutAssets")}>
-                              i
-                              <span className="infoTooltip" role="tooltip">
-                                {t("side.aboutAssetsBody")}
-                              </span>
-                            </span>
-                          </div>
-                        </div>
+                        {renderSideHead("assets", t("nav.assets"), t("side.aboutAssetsBody"), assetFileCount, null)}
 
-                        <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 10 }}>
+                        {sectionOpen("assets") && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
                           {assetsTreeRows.length === 0 && (
                             <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noAssets")}</div>
                           )}
                           {assetsTreeRows.map((row) => {
                             if (row.kind === "collection") {
                               const key = `col:${row.colId}`;
+                              const color = project?.collections.find((c) => c.id === row.colId)?.color;
                               return (
-                                <div key={key} className="treeRow" onClick={() => setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) }))}
-                                  style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6, paddingRight: 6, height: 26, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
-                                  <span style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}>{row.collapsed ? "▸" : "▾"}</span>
-                                  <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
-                                  <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{row.name}</span>
-                                  <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
+                                <div key={key} className={"treeRow" + (showAssetBrowser && assetBrowserCol === row.colId ? " is-current" : "")} role="button" tabIndex={0}
+                                  data-testid="side-asset-table" title={t("ab.openTip")}
+                                  onClick={() => { openAssetBrowser(row.colId); setCollapsedAssetGroups((p) => ({ ...p, [key]: false })); }}
+                                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAssetBrowser(row.colId); } }}
+                                  style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 6, paddingInlineEnd: 6, height: 28, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
+                                  <button type="button" className="sb-chev-btn sb-chev-sm" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}
+                                    onClick={(e) => { e.stopPropagation(); setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) })); }}>
+                                    {row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}
+                                  </button>
+                                  <span style={{ width: 9, height: 9, borderRadius: 999, background: color, flexShrink: 0 }} />
+                                  <span className="sb-name">{row.name}</span>
+                                  <span className="sb-count">{row.count}</span>
                                 </div>
                               );
                             }
                             if (row.kind === "entity") {
                               const key = `ent:${row.colId}:${row.rowId}`;
-                              const iconUrl = row.iconPath ? assetUrlCache[row.iconPath] : null;
+                              const ent = project?.collections.find((c) => c.id === row.colId)?.rows.find((r) => r.id === row.rowId);
+                              const icon = ent?.assets?.find((x) => x.id === ent.profileAssetId) ?? ent?.assets?.find((x) => (x.mime || "").startsWith("image/"));
+                              const isCurrent = recordPage?.collectionId === row.colId && recordPage?.rowId === row.rowId && showRecordPage;
                               return (
-                                <div key={key} className="treeRow"
-                                  onClick={() => setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) }))}
+                                <div key={key} className={"treeRow" + (isCurrent ? " is-current" : "")} role="button" tabIndex={0} data-testid="side-asset-record"
+                                  onClick={() => openRecordPage(row.colId, row.rowId)}
+                                  onKeyDown={(e) => { if (e.key === "Enter") openRecordPage(row.colId, row.rowId); }}
                                   onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: e.clientX, y: e.clientY }); }}
-                                  style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 20, paddingRight: 6, height: 28, cursor: "pointer", borderRadius: 6 }}>
-                                  <span style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}>{row.collapsed ? "▸" : "▾"}</span>
-                                  <span style={{ width: 18, height: 18, borderRadius: 4, overflow: "hidden", flexShrink: 0, background: "var(--bg-deep)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                                    {row.iconPath
-                                      ? <img src={iconUrl || ""} onError={() => getSignedAssetUrl(row.iconPath!)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                                      : <span style={{ opacity: 0.5, display: "flex" }}><IconFile /></span>}
-                                  </span>
-                                  <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{row.label}</span>
-                                  <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
-                                  <div className="kebabWrap" data-assetkebab>
-                                    <button type="button" className="kebabBtn" title={t("common.actions")}
-                                      onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: r.right, y: r.bottom }); }}>⋯</button>
-                                  </div>
+                                  onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); e.currentTarget.classList.add("is-drop"); } }}
+                                  onDragLeave={(e) => e.currentTarget.classList.remove("is-drop")}
+                                  onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("is-drop"); if (e.dataTransfer.files?.length) void addAssetsToEntity(row.colId, row.rowId, e.dataTransfer.files); }}
+                                  title={t("side.assetRecordTip")}
+                                  style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 20, paddingInlineEnd: 4, height: 30, cursor: "pointer", borderRadius: 6 }}>
+                                  <button type="button" className="sb-chev-btn" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}
+                                    onClick={(e) => { e.stopPropagation(); setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) })); }}>
+                                    {row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}
+                                  </button>
+                                  {icon
+                                    ? <AssetThumb item={{ kind: "file", key: icon.id, asset: icon }} getUrl={assetUrlFor} size={20} radius={5} checker={false} />
+                                    : <span style={{ opacity: 0.5, display: "flex", width: 20, justifyContent: "center" }}><IconFile /></span>}
+                                  <span className="sb-name" style={{ fontWeight: 600 }}>{row.label}</span>
+                                  <span className="sb-count">{row.count}</span>
+                                  <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")} data-assetkebab
+                                    onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: r.left, y: r.bottom }); }}>
+                                    <UiIcon name="more" size={15} />
+                                  </button>
                                 </div>
                               );
                             }
-                            // asset row
+                            // file row
                             const a = row.asset;
                             return (
-                              <div key={a.id} className="treeRow"
+                              <div key={a.id} className="treeRow" role="button" tabIndex={0} data-testid="side-asset-file"
                                 onClick={() => openAssetPreview(row.colId, row.rowId, a.id)}
+                                onKeyDown={(e) => { if (e.key === "Enter") openAssetPreview(row.colId, row.rowId, a.id); }}
                                 onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: e.clientX, y: e.clientY }); }}
-                                title={t("common.open")}
-                                style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 44, paddingRight: 6, height: 26, borderRadius: 6, cursor: "pointer" }}>
-                                <span style={{ flexShrink: 0, display: "flex" }}><AssetTypeBadge name={a.name} mime={a.mime} /></span>
-                                <span style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0, opacity: 0.85 }}>{a.name}</span>
-                                <div className="kebabWrap" data-assetkebab>
-                                  <button type="button" className="kebabBtn" title={t("common.actions")}
-                                    onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: r.right, y: r.bottom }); }}>⋯</button>
-                                </div>
+                                title={a.name}
+                                style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 44, paddingInlineEnd: 4, height: 28, borderRadius: 6, cursor: "pointer" }}>
+                                <AssetThumb item={{ kind: "file", key: a.id, asset: a }} getUrl={assetUrlFor} size={18} radius={4} checker={false} />
+                                <span className="sb-name" dir="auto" style={{ fontSize: 12.5, color: "var(--text-2)" }}>{a.name}</span>
+                                <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")} data-assetkebab
+                                  onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: r.left, y: r.bottom }); }}>
+                                  <UiIcon name="more" size={15} />
+                                </button>
                               </div>
                             );
                           })}
-                        </div>
+                        </div>}
                       </>
                     )}
 
-                    {showDialogueTree && (
+                    {(showDialogueTree || isRail) && (
                       <>
-                        <div style={{ height: 1, background: "var(--border)", margin: "14px 0" }} />
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                            <div style={{ fontWeight: 800, fontSize: 12, opacity: 0.85 }}>{t("nav.conditions")}</div>
-                            <span className="infoIcon" tabIndex={0} role="button" aria-label={t("side.aboutConds")}>
-                              i
-                              <span className="infoTooltip" role="tooltip">
-                                {t("side.aboutCondsBody")}
-                              </span>
-                            </span>
-                          </div>
-                          <button type="button" className="iconBtn" onClick={addDataset} title={t("dlg.newCondition")}>
+                        {renderSideHead("conds", t("nav.conditions"), t("side.aboutCondsBody"), datasetCount, (
+                          <button type="button" className="sb-ib" onClick={addDataset} title={t("dlg.newCondition")} aria-label={t("dlg.newCondition")}>
                             <IconNewDataset />
                           </button>
-                        </div>
+                        ))}
 
-                        <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 10 }}>
+                        {sectionOpen("conds") && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
                           {datasetTreeRows.length === 0 && (
                             <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noConds")}</div>
                           )}
@@ -12727,9 +12823,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               </div>
                             );
                           })}
-                        </div>
+                        </div>}
                       </>
                     )}
+                  </div>
                   </div>
                 </Panel>
 
@@ -12942,11 +13039,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               </div>
                               {assetsOn && (
                                 <button type="button"
-                                  onClick={() => { if (profile) openAssetPreview(cid, rid, profile.id); else openAssetsForEntity(cid, rid); }}
+                                  onClick={() => { if (profile) openAssetPreview(cid, rid, profile.id); else pickAssetsFor(cid, rid); }}
                                   title={profile ? t("record.openIcon") : t("record.addIcon")}
                                   style={{ flexShrink: 0, width: 88, height: 88, borderRadius: 12, border: "1px solid var(--border-2)", background: "var(--bg-panel)", overflow: "hidden", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>
                                   {profileUrl
-                                    ? <img src={profileUrl} alt="" onError={() => profile && getSignedAssetUrl(profile.path)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                                    ? <img src={profileUrl} alt="" onError={() => profile && getSignedAssetUrl(profile.path)} style={{ width: "100%", height: "100%", objectFit: "cover", imageRendering: profile?.sprite?.smooth ? "auto" : "pixelated" }} />
                                     : <span style={{ fontSize: 28, opacity: 0.35 }}>🖼️</span>}
                                 </button>
                               )}
@@ -12994,37 +13091,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               </div>
                             )}
 
-                            {/* Assets carousel */}
+                            {/* Assets gallery: drop files, hover for quick actions, click to open the viewer */}
                             {assetsOn && (
-                              <div>
-                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)" }}>{t("nav.assets")}</div>
-                                  <button type="button" className="toolBtn" style={{ fontSize: 12 }} onClick={() => openAssetsForEntity(cid, rid)} title={t("rec.editAssetsTitle")}>{t("rec.editAssets")}</button>
-                                </div>
-                                {assets.length === 0 ? (
-                                  <div style={{ fontSize: 12, opacity: 0.55 }}>{t("rec.noAssets")}</div>
-                                ) : (
-                                  <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 4 }}>
-                                    {assets.map((a) => {
-                                      const isImg = (a.mime || "").startsWith("image/");
-                                      const u = isImg ? assetUrlCache[a.path] : null;
-                                      return (
-                                        <button key={a.id} type="button"
-                                          onClick={() => openAssetPreview(cid, rid, a.id)}
-                                          onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "asset", colId: cid, rowId: rid, assetId: a.id, x: e.clientX, y: e.clientY }); }}
-                                          title={a.name}
-                                          style={{ flexShrink: 0, width: 116, borderRadius: 10, border: "1px solid var(--border-2)", background: "var(--bg-panel)", cursor: "pointer", padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                                          <div style={{ width: "100%", height: 86, display: "grid", placeItems: "center", position: "relative", background: u ? `var(--bg-deep, var(--bg-surface)) center/cover no-repeat url("${u}")` : "var(--bg-deep, var(--bg-surface))" }}>
-                                            {!u && <AssetTypeBadge name={a.name} mime={a.mime} size={11} />}
-                                            {a.id === recordPageRow!.profileAssetId && <span style={{ position: "absolute", top: 4, left: 4, fontSize: 9, fontWeight: 700, background: "var(--accent-bg-2)", color: "var(--accent-text)", border: "1px solid var(--accent)", borderRadius: 999, padding: "0 5px" }}>{t("asset.iconTag")}</span>}
-                                          </div>
-                                          <div style={{ fontSize: 11, padding: "5px 6px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }}>{a.name}</div>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
+                              <AssetGallery
+                                assets={assets}
+                                profileId={recordPageRow!.profileAssetId}
+                                uploading={uploadingCount}
+                                getUrl={assetUrlFor}
+                                onUpload={(files) => void addAssetsToEntity(cid, rid, files)}
+                                onOpen={(key) => openAssetPreview(cid, rid, key)}
+                                onSetIcon={(id) => void setEntityProfileAsset(cid, rid, id)}
+                                onRename={(id, base) => void renameEntityAsset(cid, rid, id, base)}
+                                onDelete={(id) => void confirmDeleteAsset(cid, rid, id)}
+                              />
                             )}
                           </>
                         );
@@ -13113,8 +13192,22 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 ) : (
                 <div style={{ height: "100%", padding: "12px 16px", boxSizing: "border-box", overflow: "auto" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                    <div style={{ fontWeight: 800, fontSize: 14 }}>
-                      {activeCollection ? activeCollection.name : t("tbl.noTable")}
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, fontSize: 14 }}>
+                        {activeCollection ? activeCollection.name : t("tbl.noTable")}
+                      </div>
+                      {activeCollection && activeCollection.assetsEnabled !== false && (
+                        <div className="ab-viewseg" role="tablist" aria-label={t("ab.viewLabel")}>
+                          <button type="button" role="tab" aria-selected={!showAssetBrowser} className={!showAssetBrowser ? "is-on" : ""}
+                            data-testid="table-view-records" onClick={() => setAssetBrowserCol(null)}>
+                            <UiIcon name="grid" size={14} />{t("ab.records")}
+                          </button>
+                          <button type="button" role="tab" aria-selected={showAssetBrowser} className={showAssetBrowser ? "is-on" : ""}
+                            data-testid="table-view-assets" onClick={() => openAssetBrowser(activeCollection.id)}>
+                            <UiIcon name="image" size={14} />{t("nav.assets")}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {activeCollection && (
@@ -13128,7 +13221,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     )}
                   </div>
 
-                  {activeCollection ? (
+                  {activeCollection && showAssetBrowser ? (
+                    <AssetBrowser
+                      collection={activeCollection}
+                      getUrl={assetUrlFor}
+                      getRowLabel={getRowLabel}
+                      uploading={uploadingCount}
+                      onUpload={(rid, files) => (files ? void addAssetsToEntity(activeCollection.id, rid, files) : pickAssetsFor(activeCollection.id, rid))}
+                      onPickUpload={() => void pickRecordForUpload(activeCollection.id)}
+                      onOpen={(rid, key) => openAssetPreview(activeCollection.id, rid, key)}
+                      onOpenRecord={(rid) => openRecordPage(activeCollection.id, rid)}
+                      onSetIcon={(rid, id) => void setEntityProfileAsset(activeCollection.id, rid, id)}
+                      onRename={(rid, id, base) => void renameEntityAsset(activeCollection.id, rid, id, base)}
+                      onDelete={(rid, id) => void confirmDeleteAsset(activeCollection.id, rid, id)}
+                    />
+                  ) : activeCollection ? (
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                       <button type="button" className="toolBtn" onClick={addFieldToActiveCollection} title={t("table.addColumnTip")}>
                         <IconAddColumn />
@@ -13188,7 +13295,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     </div>
                   )}
 
-                  {activeCollection ? (
+                  {activeCollection && !showAssetBrowser ? (
                     <div style={{ marginTop: 12, border: "1px solid var(--border)", borderRadius: 10, overflow: "hidden", width: "fit-content", maxWidth: "100%" }}>
                       <div style={{ overflowX: "auto" }}>
                         <table
@@ -13218,8 +13325,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                     textAlign: "start",
                                     padding: "10px 10px",
                                     borderBottom: "1px solid var(--border-2)",
-                                    width: 64,
-                                    minWidth: 64,
+                                    width: 118,
+                                    minWidth: 118,
                                     background: "var(--bg-table-hd)",
                                     zIndex: 2,
                                   }}
@@ -13230,7 +13337,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                       fontSize: 12,
                                     }}
                                   >
-                                    {t("table.profileCol")}
+                                    {t("nav.assets")}
                                   </div>
                                 </th>
                               )}
@@ -13297,29 +13404,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 </th>
                               ))}
 
-                              {/* Assets column */}
-                              {activeCollection.assetsEnabled !== false && (
-                                <th
-                                  style={{
-                                    textAlign: "start",
-                                    padding: "10px 10px",
-                                    borderBottom: "1px solid var(--border-2)",
-                                    width: 120,
-                                    minWidth: 120,
-                                    background: "var(--bg-table-hd)",
-                                    zIndex: 2,
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      fontWeight: 800,
-                                      fontSize: 12,
-                                    }}
-                                  >
-                                    {t("nav.assets")}
-                                  </div>
-                                </th>
-                              )}
                             </tr>
                           </thead>
 
@@ -13378,46 +13462,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                   </button>
                                 </td>
 
-                                {/* Profile cell */}
+                                {/* Assets cell: thumbnails; click for the popover (add, drop, open) */}
                                 {activeCollection.assetsEnabled !== false && (
-                                  <td style={{ padding: "6px 10px", borderBottom: "1px solid var(--border-row)" }}>
-                                    {(() => {
-                                      const profileAsset =
-                                        r.profileAssetId && r.assets?.find((a) => a.id === r.profileAssetId);
-
-                                      if (profileAsset && assetUrlCache[profileAsset.path]) {
-                                        return (
-                                          <img
-                                            src={assetUrlCache[profileAsset.path]}
-                                            alt=""
-                                            style={{
-                                              width: 28,
-                                              height: 28,
-                                              borderRadius: 999,
-                                              objectFit: "cover",
-                                              border: "1px solid var(--border-2)",
-                                            }}
-                                          />
-                                        );
-                                      }
-
-                                      return (
-                                        <div
-                                          style={{
-                                            width: 28,
-                                            height: 28,
-                                            borderRadius: 999,
-                                            background: "var(--bg-dark)",
-                                            display: "grid",
-                                            placeItems: "center",
-                                            fontSize: 11,
-                                            opacity: 0.5,
-                                          }}
-                                        >
-                                          —
-                                        </div>
-                                      );
-                                    })()}
+                                  <td style={{ padding: "4px 8px", borderBottom: "1px solid var(--border-row)" }}>
+                                    <button type="button" className={"ag-cell" + (assetPop?.rowId === r.id ? " is-open" : "")} data-testid="asset-cell"
+                                      title={t("ag.cellTip")}
+                                      onClick={(e) => { e.stopPropagation(); const rc = e.currentTarget.getBoundingClientRect(); setAssetPop((cur) => cur?.rowId === r.id ? null : { collectionId: activeCollection.id, rowId: r.id, x: rc.left, y: rc.bottom }); }}
+                                      onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault(); }}
+                                      onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) void addAssetsToEntity(activeCollection.id, r.id, e.dataTransfer.files); }}>
+                                      {(r.assets ?? []).length > 0
+                                        ? <AssetStack assets={r.assets ?? []} profileId={r.profileAssetId} getUrl={assetUrlFor} />
+                                        : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><UiIcon name="plus" size={14} />{t("ag.add")}</span>}
+                                    </button>
                                   </td>
                                 )}
 
@@ -13724,74 +13780,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                                 
 
-                                {activeCollection.assetsEnabled !== false ? (
-                                  <td style={{ padding: "6px 10px", borderBottom: "1px solid var(--border-row)" }}>
-                                    <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          openAssetsForEntity(activeCollection.id, r.id);
-                                        }}
-                                        style={{
-                                          flex: 1,
-                                          height: 32,
-                                          minHeight: 32,
-                                          borderRadius: 6,
-                                          border: "1px solid var(--border-2)",
-                                          background: "var(--bg-surface)",
-                                          color: "var(--text-2)",
-                                          cursor: "pointer",
-                                          padding: "0 8px",
-                                          fontSize: 13,
-                                          display: "flex",
-                                          alignItems: "center",
-                                          gap: 8,
-                                          boxSizing: "border-box",
-                                          whiteSpace: "nowrap",
-                                        }}
-                                      >
-                                        {(() => {
-                                          const profileAsset =
-                                            r.profileAssetId && r.assets?.find((a) => a.id === r.profileAssetId);
-                                          if (profileAsset && assetUrlCache[profileAsset.path]) {
-                                            return (
-                                              <img
-                                                src={assetUrlCache[profileAsset.path]}
-                                                alt=""
-                                                style={{
-                                                  width: 18,
-                                                  height: 18,
-                                                  borderRadius: 4,
-                                                  objectFit: "cover",
-                                                  flex: "0 0 auto",
-                                                }}
-                                              />
-                                            );
-                                          }
-                                          return (
-                                            <div
-                                              style={{
-                                                width: 18,
-                                                height: 18,
-                                                borderRadius: 4,
-                                                background: "var(--bg-dark)",
-                                                display: "grid",
-                                                placeItems: "center",
-                                                fontSize: 9,
-                                                opacity: 0.7,
-                                                flex: "0 0 auto",
-                                              }}
-                                            >
-                                              IMG
-                                            </div>
-                                          );
-                                        })()}
-                                        ({(r.assets ?? []).length})
-                                      </button>
-                                    </div>
-                                  </td>
-                                ) : null}
                                 </>)}
                               </SortableTableRow>
                             ))}
@@ -13822,82 +13810,62 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           ref={assetUploadInputRef}
           type="file"
           multiple
-          accept="image/*,video/*,.gif"
           style={{ display: "none" }}
-          onChange={async (e) => {
+          data-testid="asset-upload-input"
+          onChange={(e) => {
+            const input = e.currentTarget;
             const target = pendingUploadTargetRef.current;
-            const count = e.target.files?.length ?? 0;
-            if (target && count > 0) {
-              await addAssetsToEntity(target.colId, target.rowId, e.target.files);
-            }
-            e.currentTarget.value = "";
+            const files = Array.from(input.files ?? []);
+            input.value = "";
             pendingUploadTargetRef.current = null;
+            if (target && files.length > 0) void addAssetsToEntity(target.colId, target.rowId, files);
           }}
         />
 
-        {/* Shared asset/entity actions menu (modal + Assets tree) */}
+        {/* Assets tree menu (record or file) */}
         {assetCtxMenu && project && (() => {
           const m = assetCtxMenu;
           const col = project.collections.find((c) => c.id === m.colId);
           const row = col?.rows.find((r) => r.id === m.rowId);
           if (!col || !row) return null;
           const close = () => setAssetCtxMenu(null);
-          const itemStyle: React.CSSProperties = { textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
-          const dangerStyle: React.CSSProperties = { ...itemStyle, color: "var(--danger-text)" };
-
+          const mi = (icon: React.ComponentProps<typeof UiIcon>["name"], label: string, onClick: () => void, opts: { danger?: boolean; disabled?: boolean } = {}) => (
+            <button type="button" role="menuitem" className={"app-menu-item" + (opts.danger ? " is-danger" : "")} disabled={opts.disabled} onClick={() => { close(); onClick(); }}>
+              <UiIcon name={icon} /><span className="app-menu-label">{label}</span>
+            </button>
+          );
+          let body: React.ReactNode;
+          if (m.kind === "entity") {
+            body = (
+              <>
+                {mi("externalLink", t("ag.openRecord"), () => openRecordPage(col.id, row.id))}
+                {mi("upload", t("ctx.uploadAsset"), () => pickAssetsFor(col.id, row.id))}
+                {mi("pencil", t("common.rename"), () => renameEntity(col.id, row.id))}
+              </>
+            );
+          } else {
+            const a = (row.assets ?? []).find((x) => x.id === m.assetId);
+            if (!a) return null;
+            const isImage = (a.mime || "").startsWith("image/");
+            const isProfile = row.profileAssetId === a.id;
+            body = (
+              <>
+                {mi("externalLink", t("common.open"), () => openAssetPreview(col.id, row.id, a.id))}
+                {mi("pencil", t("common.rename"), () => void renameEntityAsset(col.id, row.id, a.id))}
+                {isImage && mi("star", isProfile ? t("asset.currentIcon") : t("asset.setAsIcon"), () => void setEntityProfileAsset(col.id, row.id, a.id), { disabled: isProfile })}
+                <div className="app-menu-sep" />
+                {mi("trash", t("common.delete"), () => void confirmDeleteAsset(col.id, row.id, a.id), { danger: true })}
+              </>
+            );
+          }
           return (
-            <div
-              data-assetmenupopup
-              style={{
-                position: "fixed",
-                top: Math.min(m.y + 4, window.innerHeight - 200),
-                left: Math.max(8, m.x - 200),
-                zIndex: 300,
-                minWidth: 200,
-                background: "var(--bg-elevated)",
-                border: "1px solid var(--border-2)",
-                borderRadius: 8,
-                padding: 6,
-                boxShadow: "0 10px 25px var(--overlay-3)",
-                display: "flex",
-                flexDirection: "column",
-                gap: 2,
-              }}
-            >
-              {m.kind === "entity" ? (
-                <>
-                  <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); pendingUploadTargetRef.current = { colId: col.id, rowId: row.id }; assetUploadInputRef.current?.click(); }}>
-                    {t("ctx.uploadAsset")}
-                  </button>
-                  <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); renameEntity(col.id, row.id); }}>
-                    {t("common.rename")}
-                  </button>
-                </>
-              ) : (() => {
-                const a = (row.assets ?? []).find((x) => x.id === m.assetId);
-                if (!a) return null;
-                const isImage = (a.mime || "").startsWith("image/");
-                const isProfile = row.profileAssetId === a.id;
-                return (
-                  <>
-                    <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); openAssetPreview(col.id, row.id, a.id); }}>
-                      {t("common.open")}
-                    </button>
-                    <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); renameEntityAsset(col.id, row.id, a.id); }}>
-                      {t("common.rename")}
-                    </button>
-                    {isImage && (
-                      <button type="button" className="ctxItem" disabled={isProfile} style={{ ...itemStyle, opacity: isProfile ? 0.5 : 1, cursor: isProfile ? "default" : "pointer" }} onClick={() => { close(); setEntityProfileAsset(col.id, row.id, a.id); }}>
-                        {isProfile ? `${t("asset.currentIcon")} ✓` : t("asset.setAsIcon")}
-                      </button>
-                    )}
-                    <button type="button" className="ctxItem" style={dangerStyle} onClick={async () => { close(); const ok = await appModal.confirm({ title: t("asset.deleteQ"), message: t("asset.deleteMsg"), confirmText: t("common.delete"), cancelText: t("common.cancel"), danger: true }); if (!ok) return; deleteEntityAsset(col.id, row.id, a.id); }}>
-                      {t("common.delete")}
-                    </button>
-                  </>
-                );
-              })()}
-            </div>
+            <>
+              <div onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, zIndex: 299 }} />
+              <div data-assetmenupopup className="app-menu" role="menu" onKeyDown={menuKeyNav}
+                style={{ position: "fixed", top: Math.min(m.y + 4, window.innerHeight - 200), left: Math.max(8, Math.min(m.x, window.innerWidth - 230)), zIndex: 300, minWidth: 210 }}>
+                {body}
+              </div>
+            </>
           );
         })()}
 
@@ -13905,129 +13873,166 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         {rowCtxMenu && project && (() => {
           const m = rowCtxMenu;
           const close = () => setRowCtxMenu(null);
-          const itemStyle: React.CSSProperties = { textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6, whiteSpace: "nowrap" };
+          const assetsOn = project.collections.find((c) => c.id === m.collectionId)?.assetsEnabled !== false;
           return (
             <>
               <div onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, zIndex: 290 }} />
-              <div style={{ position: "fixed", top: Math.min(m.y + 4, window.innerHeight - 120), left: Math.max(8, Math.min(m.x, window.innerWidth - 200)), zIndex: 300, minWidth: 180, background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 8, padding: 6, boxShadow: "0 10px 25px var(--overlay-3)", display: "flex", flexDirection: "column", gap: 2 }}>
-                <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); openRecordPage(m.collectionId, m.rowId); }}>
-                  {t("rec.editAsPage")}
+              <div className="app-menu" role="menu" onKeyDown={menuKeyNav} style={{ position: "fixed", top: Math.min(m.y + 4, window.innerHeight - 150), left: Math.max(8, Math.min(m.x, window.innerWidth - 220)), zIndex: 300, minWidth: 200 }}>
+                <button type="button" role="menuitem" className="app-menu-item" onClick={() => { close(); openRecordPage(m.collectionId, m.rowId); }}>
+                  <UiIcon name="file" /><span className="app-menu-label">{t("rec.editAsPage")}</span>
                 </button>
-                <button type="button" className="ctxItem" style={{ ...itemStyle, color: "var(--danger-text)" }} onClick={() => { close(); deleteRow(m.collectionId, m.rowId); }}>
-                  {t("rec.deleteRow")}
+                {assetsOn && (
+                  <button type="button" role="menuitem" className="app-menu-item" onClick={() => { close(); pickAssetsFor(m.collectionId, m.rowId); }}>
+                    <UiIcon name="upload" /><span className="app-menu-label">{t("ctx.uploadAsset")}</span>
+                  </button>
+                )}
+                <div className="app-menu-sep" />
+                <button type="button" role="menuitem" className="app-menu-item is-danger" onClick={() => { close(); deleteRow(m.collectionId, m.rowId); }}>
+                  <UiIcon name="trash" /><span className="app-menu-label">{t("rec.deleteRow")}</span>
                 </button>
               </div>
             </>
           );
         })()}
 
-        {/* Asset image preview window */}
-        {assetPreview && project && (() => {
-          const col = project.collections.find((c) => c.id === assetPreview.collectionId);
-          const row = col?.rows.find((r) => r.id === assetPreview.rowId);
-          const a = row?.assets?.find((x) => x.id === assetPreview.assetId);
-          if (!col || !row || !a) return null;
-          const url = assetUrlCache[a.path];
-          const close = () => setAssetPreview(null);
+        {quickOpen && project && (
+          <QuickOpen onClose={() => setQuickOpen(false)} items={(() => {
+            const out: QuickItem[] = [];
+            for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => { setActiveDocId(d.id); setFocusView("doc"); setRecordPage(null); } });
+            for (const c of project.collections) out.push({ key: "t:" + c.id, group: "table", label: c.name, sub: (c.folderPath ?? []).join(" › "), color: c.color, onOpen: () => { setRecordPage(null); setAssetBrowserCol(null); setActiveCollectionId(c.id); setFocusView("collection"); } });
+            for (const ds of getDatasets(project)) out.push({ key: "c:" + ds.id, group: "cond", label: ds.name, onOpen: () => openDataset(ds.id) });
+            for (const c of project.collections) for (const r of c.rows) {
+              const id = String(r.values["id"] ?? "");
+              const name = String(r.values["name"] ?? "");
+              out.push({ key: "r:" + r.id, group: "record", label: name || id || r.id, sub: name && id ? `${c.name} · ${id}` : c.name, also: id, color: c.color, onOpen: () => openRecordPage(c.id, r.id) });
+            }
+            return out;
+          })()} />
+        )}
+
+        {/* Asset viewer (plays sprites) */}
+        {assetViewer && project && (() => {
+          const col = project.collections.find((c) => c.id === assetViewer.collectionId);
+          const row = col?.rows.find((r) => r.id === assetViewer.rowId);
+          if (!col || !row || !(row.assets ?? []).length) return null;
+          const cid = col.id, rid = row.id;
           return (
-            <div
-              style={{ position: "fixed", inset: 0, backgroundColor: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 320, padding: 24 }}
-              onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}
-            >
-              <div style={{ width: 520, maxWidth: "100%", maxHeight: "100%", background: "var(--bg-panel)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 12, boxShadow: "0 12px 30px var(--overlay-2)", display: "flex", flexDirection: "column", gap: 10, minHeight: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                    <AssetTypeBadge name={a.name} mime={a.mime} />
-                    <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name}</div>
-                  </div>
-                  <button type="button" onClick={close} style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "5px 10px", height: 30 }}>{t("common.close")}</button>
-                </div>
-                <div style={{ flex: "1 1 auto", minHeight: 200, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-deep, var(--bg-surface))", borderRadius: 8, overflow: "hidden" }}>
-                  {url ? (
-                    <img src={url} alt={a.name} onError={() => getSignedAssetUrl(a.path)} style={{ maxWidth: "100%", maxHeight: "60vh", objectFit: "contain", display: "block" }} />
-                  ) : (
-                    <div style={{ fontSize: 12, opacity: 0.6, padding: 24 }}>{t("common.loading")}</div>
-                  )}
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                  <button type="button" onClick={() => { close(); openAssetsForEntity(col.id, row.id); }}
-                    style={{ borderRadius: 8, border: "1px solid var(--accent)", background: "var(--accent-bg)", color: "var(--text)", cursor: "pointer", padding: "7px 14px", fontSize: 13 }}>
-                    {t("rec.editAssets")}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <AssetViewer
+              assets={row.assets ?? []}
+              profileId={row.profileAssetId}
+              recordLabel={getRowLabel(row) || String(row.values["id"] ?? "")}
+              openKey={assetViewer.key}
+              onNavigate={(key) => setAssetViewer({ collectionId: cid, rowId: rid, key })}
+              onClose={() => setAssetViewer(null)}
+              getUrl={assetUrlFor}
+              onUpload={(files) => void addAssetsToEntity(cid, rid, files)}
+              onOpen={(key) => setAssetViewer({ collectionId: cid, rowId: rid, key })}
+              onSetIcon={(id) => void setEntityProfileAsset(cid, rid, id)}
+              onRename={(id, base) => void renameEntityAsset(cid, rid, id, base)}
+              onDelete={(id) => void confirmDeleteAsset(cid, rid, id)}
+              onUpdateSprite={(id, patch) => updateAssetSprite(cid, rid, id, patch)}
+            />
           );
         })()}
 
-        {/* Folder-tree right-click context menu */}
-        {treeCtxMenu && (
-          <>
-            <div
-              onClick={() => setTreeCtxMenu(null)}
-              onContextMenu={(e) => { e.preventDefault(); setTreeCtxMenu(null); }}
-              style={{ position: "fixed", inset: 0, zIndex: 200 }}
-            />
-            <div
-              style={{
-                position: "fixed",
-                left: Math.min(treeCtxMenu.x, window.innerWidth - 200),
-                top: Math.min(treeCtxMenu.y, window.innerHeight - 200),
-                zIndex: 201,
-                minWidth: 180,
-                background: "var(--bg-elevated)",
-                border: "1px solid var(--border-2)",
-                borderRadius: 8,
-                padding: 6,
-                boxShadow: "0 10px 25px var(--overlay-3)",
-                display: "flex",
-                flexDirection: "column",
-                gap: 2,
-              }}
-            >
-              {(() => {
-                const m = treeCtxMenu;
-                const close = () => setTreeCtxMenu(null);
-                const itemStyle: React.CSSProperties = { textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 10px", fontSize: 13, borderRadius: 6 };
-                const dangerStyle: React.CSSProperties = { ...itemStyle, color: "var(--danger-text)" };
-                if (m.targetType === "folder" && m.path) {
-                  const path = m.path;
-                  return (
-                    <>
-                      <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); m.kind === "doc" ? addDocument(path) : addCollection(path); }}>
-                        {m.kind === "doc" ? t("side.newDocHere") : t("side.newTableHere")}
-                      </button>
-                      <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); addFolder(m.kind, path); }}>
-                        {t("ctx.newSubfolder")}
-                      </button>
-                      <div style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />
-                      <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); renameFolder(m.kind, path); }}>
-                        {t("dlg.renameFolder")}
-                      </button>
-                      <button type="button" className="ctxItem" style={dangerStyle} onClick={() => { close(); deleteFolder(m.kind, path); }}>
-                        {t("ctx.deleteFolder")}
-                      </button>
-                    </>
-                  );
-                }
-                if (m.targetType === "item" && m.id) {
-                  const id = m.id;
-                  return (
-                    <>
-                      <button type="button" className="ctxItem" style={itemStyle} onClick={() => { close(); m.kind === "doc" ? renameDocument(id) : renameCollection(id); }}>
-                        {t("common.rename")}
-                      </button>
-                      <button type="button" className="ctxItem" style={dangerStyle} onClick={() => { close(); m.kind === "doc" ? deleteDocument(id) : deleteCollection(id); }}>
-                        {t("common.delete")}
-                      </button>
-                    </>
-                  );
-                }
-                return null;
-              })()}
-            </div>
-          </>
-        )}
+        {/* Table "Assets" cell popover */}
+        {assetPop && project && (() => {
+          const col = project.collections.find((c) => c.id === assetPop.collectionId);
+          const row = col?.rows.find((r) => r.id === assetPop.rowId);
+          if (!col || !row) return null;
+          const cid = col.id, rid = row.id;
+          const close = () => setAssetPop(null);
+          const w = 440;
+          const left = Math.max(8, Math.min(assetPop.x, window.innerWidth - w - 8));
+          const top = Math.min(assetPop.y + 6, window.innerHeight - 320);
+          return (
+            <>
+              <div style={{ position: "fixed", inset: 0, zIndex: 379 }} onMouseDown={close} />
+              <div className="ag-pop" style={{ left, top }} data-testid="asset-popover"
+                onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+                <AssetGallery
+                  compact
+                  assets={row.assets ?? []}
+                  profileId={row.profileAssetId}
+                  uploading={uploadingCount}
+                  header={
+                    <div className="ag-pop-head">
+                      <b dir="auto">{getRowLabel(row) || String(row.values["id"] ?? "")}</b>
+                      <span className="ag-count">{t("ag.nFiles").replace("{n}", String((row.assets ?? []).length))}</span>
+                      {uploadingCount > 0 && <span className="ag-count">{t("asset.uploading")} {uploadingCount}…</span>}
+                      <button type="button" className="ag-btn" style={{ marginInlineStart: "auto", height: 28 }} onClick={() => { close(); openRecordPage(cid, rid); }}>{t("ag.openRecord")}</button>
+                      <button type="button" className="av-ib" onClick={close} aria-label={t("common.close")}><UiIcon name="x" /></button>
+                    </div>
+                  }
+                  getUrl={assetUrlFor}
+                  onUpload={(files) => void addAssetsToEntity(cid, rid, files)}
+                  onOpen={(key) => openAssetPreview(cid, rid, key)}
+                  onSetIcon={(id) => void setEntityProfileAsset(cid, rid, id)}
+                  onRename={(id, base) => void renameEntityAsset(cid, rid, id, base)}
+                  onDelete={(id) => void confirmDeleteAsset(cid, rid, id)}
+                />
+              </div>
+            </>
+          );
+        })()}
+
+        {/* Sidebar tree menu (right-click or ⋯): documents, tables and their folders */}
+        {treeCtxMenu && project && (() => {
+          const m = treeCtxMenu;
+          const close = () => setTreeCtxMenu(null);
+          const item = (icon: React.ComponentProps<typeof UiIcon>["name"], label: string, onClick: () => void, opts: { danger?: boolean; hint?: string; testId?: string } = {}) => (
+            <button type="button" role="menuitem" className={"app-menu-item" + (opts.danger ? " is-danger" : "")} data-testid={opts.testId}
+              onClick={() => { close(); onClick(); }}>
+              <UiIcon name={icon} /><span className="app-menu-label">{label}</span>{opts.hint && <span className="app-menu-hint"><kbd>{opts.hint}</kbd></span>}
+            </button>
+          );
+          let body: React.ReactNode = null;
+          if (m.targetType === "folder" && m.path) {
+            const path = m.path;
+            const key = path.join("/");
+            body = (
+              <>
+                {item("plus", m.kind === "doc" ? t("side.newDocHere") : t("side.newTableHere"), () => (m.kind === "doc" ? addDocument(path) : addCollection(path)))}
+                {item("folder", t("ctx.newSubfolder"), () => addFolder(m.kind, path))}
+                <div className="app-menu-sep" />
+                {item("pencil", t("common.rename"), () => setInlineRename({ kind: m.kind === "doc" ? "docfolder" : "colfolder", id: key }), { hint: "F2" })}
+                {item("trash", t("ctx.deleteFolder"), () => deleteFolder(m.kind, path), { danger: true })}
+              </>
+            );
+          } else if (m.targetType === "item" && m.id) {
+            const id = m.id;
+            body = m.kind === "doc" ? (
+              <>
+                {item("file", t("common.open"), () => { setActiveDocId(id); setFocusView("doc"); setRecordPage(null); })}
+                <div className="app-menu-sep" />
+                {item("pencil", t("common.rename"), () => setInlineRename({ kind: "doc", id }), { hint: "F2", testId: "menu-rename" })}
+                {item("copy", t("side.duplicate"), () => duplicateDocument(id), { testId: "menu-duplicate" })}
+                {item("folderOpen", t("side.moveTo"), () => void moveItemToFolderPrompt("doc", id))}
+                <div className="app-menu-sep" />
+                {item("trash", t("common.delete"), () => deleteDocument(id), { danger: true })}
+              </>
+            ) : (
+              <>
+                {item("table", t("common.open"), () => { setAssetBrowserCol(null); setActiveCollectionId(id); setFocusView("collection"); })}
+                <div className="app-menu-sep" />
+                {item("pencil", t("common.rename"), () => setInlineRename({ kind: "col", id }), { hint: "F2" })}
+                {item("folderOpen", t("side.moveTo"), () => void moveItemToFolderPrompt("col", id))}
+                <div className="app-menu-sep" />
+                {item("trash", t("common.delete"), () => deleteCollection(id), { danger: true })}
+              </>
+            );
+          }
+          if (!body) return null;
+          return (
+            <>
+              <div onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, zIndex: 200 }} />
+              <div className="app-menu" role="menu" data-testid="tree-menu" onKeyDown={menuKeyNav}
+                style={{ position: "fixed", top: Math.min(m.y + 4, window.innerHeight - 260), left: Math.max(8, Math.min(m.x, window.innerWidth - 240)), zIndex: 201, minWidth: 220 }}>
+                {body}
+              </div>
+            </>
+          );
+        })()}
 
         {/* WORLD MAP overlay (full-screen, above everything) — web only; desktop uses a separate window */}
         {worldMapOpen && project && !isDesktop && (

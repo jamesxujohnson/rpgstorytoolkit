@@ -31,6 +31,8 @@ test("a world map can be made and a document pinned on it", async ({ page, sb })
   await expect(page.getByText("The Road to Emberfall").first()).toBeVisible();
 
   await saveNow(page);
+  // "Saved." can still be on screen from an earlier save, so wait for the pin to land.
+  await expect.poll(() => sb.savedProject().worldMapDocPins?.length ?? 0).toBe(1);
   const p = sb.savedProject();
   const chapter = p.documents.find((d: any) => d.title === "The Road to Emberfall");
   expect(p.worldMapDocPins).toEqual([expect.objectContaining({ docId: chapter.id })]);

@@ -8,7 +8,8 @@ export type UiIconName =
   | "trash" | "layout" | "sidebar" | "sun" | "moon" | "monitor" | "timeline" | "map"
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
   | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check"
-  | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid";
+  | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid"
+  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "video" | "tiles" | "list";
 
 const P: Record<UiIconName, React.ReactNode> = {
   save: (
@@ -137,7 +138,21 @@ const P: Record<UiIconName, React.ReactNode> = {
   copy: <path d="M8 8h12v12H8zM16 8V4H4v12h4" />,
   script: <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />,
   grid: <path d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14" />,
+  tiles: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
+  list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
   externalLink: <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />,
+  play: <path d="M7 4.5v15a.8.8 0 0 0 1.2.7l12-7.5a.8.8 0 0 0 0-1.4l-12-7.5A.8.8 0 0 0 7 4.5Z" fill="currentColor" />,
+  pause: <path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor" />,
+  stepBack: <path d="M18 6 10 12l8 6zM6 5v14" />,
+  stepForward: <path d="m6 6 8 6-8 6zM18 5v14" />,
+  film: <path d="M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4" />,
+  music: <path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />,
+  image: <path d="M3 5h18v14H3zM21 15l-5-5-11 9M9.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />,
+  file: <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />,
+  wand: <path d="m14 4 6 6L9 21l-6-6zM11 7l6 6M4 4l1.5 1.5M2 9h2M9 2v2" />,
+  chevronLeft: <path d="m15 18-6-6 6-6" />,
+  splitView: <path d="M3 4h18v16H3zM12 4v16" />,
+  video: <path d="M3 6h13v12H3zM16 10l5-3v10l-5-3" />,
 };
 
 export const UiIcon: React.FC<{ name: UiIconName; size?: number; className?: string; style?: React.CSSProperties }> = ({ name, size = 16, className, style }) => (

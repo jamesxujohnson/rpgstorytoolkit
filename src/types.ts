@@ -20,6 +20,18 @@ export interface AssetFile {
   // Web form only: the file's place in the desktop vault (e.g. "characters/MAIN/run_fire/run_fire1.png"),
   // so a download goes back into the same subfolder. Set by rekeyForWeb, dropped again on the way down.
   vaultPath?: string;
+  // How the asset viewer plays this image (only the preview: never written to engine files).
+  sprite?: AssetSpriteSettings;
+}
+
+// Viewer settings for one image asset. Absent = use the automatic detection.
+export interface AssetSpriteSettings {
+  cols?: number;
+  rows?: number;
+  frames?: number; // frames used when the last row of a sheet is partly empty
+  fps?: number; // preview speed only
+  notSprite?: boolean; // the user said "this is just a picture"
+  smooth?: boolean; // true = smooth scaling; default is sharp (pixel art) for small images
 }
 
 // Context passed when uploading a world-map image so the upload can be filed as a
