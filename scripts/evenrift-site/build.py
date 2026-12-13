@@ -1,0 +1,642 @@
+#!/usr/bin/env python3
+"""Build evenrift.com's home page (redesign "C", James picked it 13 Dec 2026).
+
+Usage: python3 build.py            -> out/index.html
+
+The page is plain static HTML with inline CSS/JS, like the old one. Everything the old
+page measured or promised carries over (see README.md, "Rules kept"):
+  GA4 G-NKRQ8GDFHZ + Consent Mode v2 by region (same code, same localStorage key),
+  the newsletter form (same ids, same Supabase function, same events + Substack fallback),
+  outbound tracking (steam_wishlist_click, newsletter_click, community_click, ...),
+  canonical/OG/Twitter, VideoGame + FAQPage JSON-LD, skip link, reduced motion,
+  self-hosted fonts (no Google Fonts: blocked in mainland China).
+"""
+import html, json, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ICONS = json.load(open(os.path.join(HERE, 'icons.json')))
+OUT = os.path.join(HERE, 'out')
+MARK = '<!-- evenrift-redesign-2026-12 -->'
+
+def icon(name, size=20):
+    return (f'<svg class="ico" width="{size}" height="{size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+            f'<path fill="currentColor" d="{ICONS[name]}"/></svg>')
+
+esc = html.escape
+
+# ── Links (only accounts that exist; Patreon unpublished, Mastodon deleted) ──────
+YT = 'https://www.youtube.com/channel/UCiTKd2lKdDePRSkCI5q7zmA'
+IG = 'https://www.instagram.com/evenrift'
+# TikTok is renamed to @evenrift around 20 Dec 2026: change this one line then.
+TT = 'https://www.tiktok.com/@eveningado'
+DC = 'https://discord.gg/hb7t4BkZm9'
+NL = 'https://evenrift.substack.com/'
+RD = 'https://reddit.com/r/evenrift'
+BS = 'https://bsky.app/profile/jamesxujohnson.com'
+XX = 'https://x.com/jamesxujohnson'
+TH = 'https://www.threads.com/@jamesxujohnson'
+ME = 'https://jamesxujohnson.com/'
+RPGST = 'https://rpgstorytoolkit.com/?utm_source=evenrift&amp;utm_medium=referral&amp;utm_campaign=built_with'
+
+# Game channels (@evenrift) first, as the Brand thread decided; IG and TikTok carry the same reels.
+CHANNELS = [
+    ('instagram', 'Instagram', '@evenrift', 'Short videos from the game and how I make it', IG),
+    ('tiktok', 'TikTok', 'Evenrift', 'The same short videos, on TikTok', TT),
+    ('youtube', 'YouTube', 'James Xu-Johnson', 'My channel: longer videos on games, plus Evenrift dev logs', YT),
+    ('discord', 'Discord', 'Evenrift', 'The Evenrift server: chat with me and other players', DC),
+    ('substack', 'Newsletter', 'Evenrift on Substack', 'Dev journals and lore by email, written by me', NL),
+]
+MORE = [('reddit', 'r/evenrift', RD), ('bluesky', 'Bluesky', BS), ('x', 'X', XX), ('threads', 'Threads', TH)]
+PERSONAL = [('youtube', 'YouTube', YT), ('bluesky', 'Bluesky', BS), ('x', 'X', XX), ('threads', 'Threads', TH)]
+
+FACTS = [
+    ('Genre', 'Narrative RPG sidescroller', 'Hand-animated pixel art'),
+    ('Inspired by', 'Metal Slug and Final Fantasy', 'Sidescrolling action, a party RPG story'),
+    ('Platform', 'PC first', 'Consoles and mobile maybe later'),
+    ('Release', 'No date yet', 'The newsletter hears first'),
+    ('Price', 'About $9 to $15', 'USD, planned'),
+    ('Made by', 'James Xu-Johnson', 'Solo developer'),
+]
+
+# Visible FAQ text = FAQPage JSON-LD text (Google wants them to match).
+FAQ = [
+    ('release', 'When is it coming out?',
+     "No release date yet. It'll be announced on the newsletter first, so sign up above to hear the moment it's set."),
+    ('ai', 'Is any of it made with AI?',
+     "Not the art, story or music. Every sprite, animation and background is drawn and animated by hand, the story and "
+     "dialogue are written by me, and the music is human-made too. For transparency: I do use AI as a coding assistant. "
+     "I was programming long before AI tools existed, and I use them to help with the code, like a lot of devs do now."),
+    ('price', 'How much will it cost?',
+     "I'm a solo indie dev funding this out of pocket, but I don't plan to price it too high. Expect something in the "
+     "$9–$15 USD range."),
+    ('platforms', 'What platforms will it be on?',
+     "Development is focused on PC. I'd love to bring it to consoles later, and even mobile, but it will depend on how "
+     "development goes and whether I can get the right support."),
+    ('first', 'Have you made games before?',
+     "No, Evenrift is my first full game. I've wanted to make a story-driven RPG for a long time, alongside videos "
+     "sharing how I make it."),
+    ('contact', 'Still have a question?',
+     'Email hello@evenrift.com, or drop into the Discord and ask there.'),
+]
+
+# Shared with jamesxujohnson.com (proposed 13 Dec, waiting on James's OK).
+BIO = ("Hi, I'm James. I spent ten years building apps as a product manager at tech startups, then left to make "
+       "games full-time. Now I'm making Evenrift on my own, from the code and pixel art to the story. I write it in "
+       "RPG Story Toolkit, a tool I built for it, which other game makers can use for free.")
+
+# Static "Latest" rows: shown as-is if the live feeds can't load (no JS, blocked, offline).
+# Filled from the live page's dev-log fallback; refresh when posting resumes.
+STATIC_POSTS = [  # (network icon, network name, date, title, url, thumbnail or '')
+    ('youtube', 'YouTube', '6 Jul 2026', 'I left my cushy tech job as a Product Manager to build Evenrift full-time',
+     'https://www.youtube.com/shorts/MjopD1FbudM', 'https://i.ytimg.com/vi/MjopD1FbudM/mqdefault.jpg'),
+    ('bluesky', 'Bluesky', '5 Apr 2026', 'World-building for my game was a mess, so I fixed it.',
+     'https://bsky.app/profile/jamesxujohnson.com/post/3mirds6upk22n', ''),
+    ('bluesky', 'Bluesky', '3 Apr 2026', 'If AI could do everything you do, would you still be a gamedev? I just enjoy the process of creating something, and maybe that’s reason enough.',
+     'https://bsky.app/profile/jamesxujohnson.com/post/3mim7h734j22z', ''),
+]
+
+TITLE = 'Evenrift: An Upcoming Narrative Pixel RPG'
+DESC = ('Evenrift is an upcoming narrative-driven pixel sidescroller RPG by solo developer James Xu-Johnson. '
+        'Sign up to get notified on launch.')
+OG_DESC = ('A hand-animated, narrative-driven pixel sidescroller RPG by solo dev James Xu-Johnson. Coming to PC. '
+           'Sign up to get notified on launch.')
+OG_ALT = 'Pixel art from Evenrift: three siblings at a campfire beside an old jeep under pink clouds'
+
+HEAD_GTAG = r"""  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-NKRQ8GDFHZ"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+
+    (function () {
+      var stored = null;
+      try { stored = localStorage.getItem('evenrift_consent'); } catch (e) {}
+      // Consent Mode v2, by region. UK/EEA/Switzerland: analytics stays off until the
+      // visitor clicks Allow (GDPR/UK GDPR/ePrivacy). Everywhere else analytics is on by
+      // default and "No thanks" turns it off. Ad storage is always denied.
+      gtag('consent', 'default', {
+        ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+        analytics_storage: 'denied', wait_for_update: 500,
+        region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']
+      });
+      gtag('consent', 'default', {
+        ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+        analytics_storage: 'granted'
+      });
+      if (stored === 'granted' || stored === 'denied') gtag('consent', 'update', { analytics_storage: stored });
+    })();
+
+    gtag('config', 'G-NKRQ8GDFHZ');
+  </script>"""
+
+CSS = r"""
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/inter-latin.woff2) format('woff2')}
+@font-face{font-family:'Pixelify Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/pixelify-sans-latin.woff2) format('woff2')}
+:root{--bg:#120f24;--bg2:#17132e;--surface:#1f1a3c;--surface2:#272149;--line:rgba(255,255,255,.09);
+--text:#f4eef8;--text2:#c9bfdc;--text3:#9a90b5;--accent:#ffb454;--accent-ink:#2a1606;
+--px:'Pixelify Sans',system-ui,sans-serif;--sans:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);color:var(--text);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;scroll-padding-top:16px}
+body{min-height:100vh}
+a{color:inherit;text-decoration:none}
+img{max-width:100%}
+.px{image-rendering:pixelated}
+.ico{display:block;flex:none}
+h1,h2{font-family:var(--px);font-weight:600;letter-spacing:.01em;line-height:1.1}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--accent);color:var(--accent-ink);font-weight:700;padding:10px 16px;border-radius:6px}
+.skip:focus{top:12px}
+
+/* hero: full-width looping clip, poster first */
+.hero{position:relative;height:560px;overflow:hidden;background:#1c1838 url(/hero-night-1920x900.jpg) 50% 55%/cover no-repeat;image-rendering:pixelated}
+.hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 55%;image-rendering:pixelated}
+.hero:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,15,36,.4) 0%,rgba(18,15,36,0) 22%,rgba(18,15,36,0) 62%,var(--bg) 100%)}
+.hero .in{position:absolute;left:0;right:0;bottom:0;z-index:1;max-width:640px;margin:0 auto;padding:0 20px}
+.hero .logo{width:84px;height:84px;border-radius:14px;border:3px solid rgba(255,255,255,.15);display:block}
+.hero h1{font-size:56px;letter-spacing:.04em;margin:12px 0 0;text-shadow:0 2px 16px rgba(0,0,0,.5)}
+.topnav{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;justify-content:flex-end;gap:6px;padding:16px 24px}
+.topnav a{height:38px;padding:0 15px;border-radius:99px;background:rgba(10,8,22,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;font-size:14px;font-weight:500}
+.topnav a.nav-cta{background:var(--accent);color:var(--accent-ink);font-weight:700}
+
+.col{max-width:640px;margin:0 auto;padding:8px 20px 40px}
+.lede{margin:14px 0 18px;font-size:17px;color:var(--text2)}
+.lede b{color:var(--text);font-weight:600}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--line);font:500 13px/1 var(--sans);color:var(--text2)}
+button.chip{cursor:pointer}
+
+/* notify card */
+.primary{background:linear-gradient(135deg,#ffbe62,#ff9d3d);color:var(--accent-ink);border-radius:12px;padding:18px 18px 16px}
+.primary h2{display:flex;align-items:center;gap:10px;font:700 18px/1.3 var(--sans);letter-spacing:0}
+.primary .why{font-size:14px;margin:4px 0 12px}
+.form-row{display:flex;gap:8px}
+.form-row input{flex:1;min-width:0;height:48px;border-radius:6px;border:0;background:rgba(255,255,255,.94);color:#1a1208;padding:0 16px;font:16px var(--sans)}
+.form-row input::placeholder{color:#6e5a44}
+.form-row button{height:48px;padding:0 20px;border-radius:6px;border:0;background:var(--accent-ink);color:#ffd7a0;font:700 15px/1 var(--sans);cursor:pointer;white-space:nowrap}
+.form-row button:disabled{opacity:.6;cursor:wait}
+.primary :focus-visible{outline-color:var(--accent-ink)}
+.signup-status{font-size:14px;font-weight:600;min-height:0;margin-top:8px}
+.signup-status:empty{display:none}
+.signup-status a{text-decoration:underline}
+.fine{font-size:13px;margin-top:10px}
+.fine a{text-decoration:underline;text-underline-offset:2px}
+
+/* channels */
+.links{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.row{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;transition:border-color .15s,background .15s}
+.row:hover{border-color:rgba(255,180,84,.45);background:var(--surface2)}
+.row .ib{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--surface2);flex:none}
+.row b{display:block;font-size:16px}
+.row small{display:block;color:var(--text3);font-size:13px;line-height:1.4}
+.row .ar{margin-left:auto;color:var(--text3);font-size:20px;padding-left:8px}
+.minis{display:flex;gap:8px;justify-content:center;margin:16px 0 0}
+.minis a{width:44px;height:44px;border-radius:99px;display:grid;place-items:center;border:1px solid var(--line);color:var(--text2)}
+.minis a:hover{color:var(--text);border-color:rgba(255,255,255,.3)}
+
+.blk{margin-top:52px}
+.label{font:600 12px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.blk h2{font-size:26px;margin:8px 0 14px}
+.blk p.sub{color:var(--text2);margin-bottom:16px}
+.more{color:var(--accent);font-weight:600;font-size:15px;display:inline-block;margin-top:14px}
+
+/* latest */
+.plist{display:flex;flex-direction:column;gap:10px}
+.prow{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px}
+.prow:hover{border-color:rgba(255,180,84,.45)}
+.prow .th{width:132px;height:auto;aspect-ratio:16/9;border-radius:8px;object-fit:cover;flex:none;background:var(--surface2)}
+.prow .meta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text3)}
+.prow .t{font:600 15px/1.35 var(--sans);margin-top:4px;overflow-wrap:anywhere}
+.prow.text{padding:14px 16px}
+
+/* game */
+.facts{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--line);gap:1px}
+.fact{background:var(--bg2);padding:16px 18px}
+.fact dt{font-size:13px;color:var(--text3);margin-bottom:2px}
+.fact dd{font-weight:600;font-size:16px}
+.fact dd small{display:block;font-weight:400;font-size:14px;color:var(--text2)}
+
+/* about */
+.me{display:flex;gap:18px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.me img{width:96px;height:96px;border-radius:50%;flex:none;object-fit:cover}
+.me p{color:var(--text2);font-size:15px}
+.me .acc{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.me .acc a{height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text2)}
+.me .acc a:hover{color:var(--text);border-color:rgba(255,255,255,.3)}
+
+/* faq */
+.faq{display:flex;flex-direction:column;gap:8px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+summary{font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';color:var(--accent);font:600 20px/1 var(--sans)}
+details[open] summary:after{content:'–'}
+details p{color:var(--text2);margin-top:10px;font-size:15px}
+details a{color:var(--accent)}
+
+footer{border-top:1px solid var(--line);margin-top:24px;padding:36px 20px 72px;color:var(--text3);font-size:14px;text-align:center}
+footer .fsoc{display:flex;gap:4px;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+footer .fsoc a{width:40px;height:40px;display:grid;place-items:center;color:var(--text2);border-radius:8px}
+footer .fsoc a:hover{color:var(--text)}
+footer p{margin-top:6px}
+footer p a,.cookie-link{color:var(--text2);text-decoration:underline;text-underline-offset:3px}
+.cookie-link{background:none;border:0;font:inherit;cursor:pointer;padding:0}
+
+/* consent: slim bottom strip, never over the form */
+.cookie-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(23,19,46,.97);border-top:1px solid var(--line);padding:10px 16px;text-align:center;font-size:13.5px;color:var(--text2)}
+.cookie-bar p{display:inline;margin-right:12px}
+.cookie-actions{display:inline-flex;gap:8px;vertical-align:middle;margin-top:4px}
+.cookie-actions button{height:34px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--text);font:600 13px var(--sans);cursor:pointer}
+.cookie-actions .cookie-yes{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+
+@media (max-width:700px){
+ .hero{height:320px;background-image:url(/hero-night-960x450.jpg);background-position:92% 50%}
+ .hero video{object-position:92% 50%}
+ .hero h1{font-size:36px;margin-top:8px}.hero .logo{width:56px;height:56px;border-radius:12px}
+ .lede{font-size:16px;margin:10px 0 14px}.chips{margin-bottom:16px}
+ .cookie-bar{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);font-size:12.5px;line-height:1.45;padding:8px 12px}.cookie-bar p{display:block;margin:0 0 6px}.cookie-actions{margin:0}.cookie-actions button{height:32px}
+ .topnav{padding:12px}
+ .topnav a:not(.nav-cta){display:none}
+ .prow .th{width:104px}
+ .form-row{flex-direction:column}
+ .form-row input,.form-row button{flex:none;width:100%}
+ .me{flex-direction:column;align-items:center;text-align:center}.me .acc{justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.row{transition:none}}
+"""
+
+def channel_rows():
+    out = ''
+    for k, name, handle, desc, url in CHANNELS:
+        out += (f'<a class="row" href="{url}" target="_blank" rel="noopener noreferrer">'
+                f'<span class="ib">{icon(k, 22)}</span><span><b>{esc(name)}</b>'
+                f'<small>{esc(handle)} · {esc(desc)}</small></span><span class="ar" aria-hidden="true">›</span></a>')
+    return out
+
+def minis():
+    return ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer" aria-label="{esc(n)}" title="{esc(n)}">{icon(k, 18)}</a>'
+                   for k, n, u in MORE)
+
+def static_posts():
+    if not STATIC_POSTS:
+        return (f'<a class="prow text" href="{YT}" target="_blank" rel="noopener noreferrer"><div><div class="meta">{icon("youtube", 14)}YouTube</div>'
+                f'<div class="t">Watch the latest videos on YouTube ↗</div></div></a>')
+    out = ''
+    for k, name, date, title, url, thumb in STATIC_POSTS:
+        th = f'<img class="th" src="{thumb}" alt="" width="320" height="180" loading="lazy" decoding="async">' if thumb else ''
+        out += (f'<a class="prow{"" if thumb else " text"}" href="{url}" target="_blank" rel="noopener noreferrer">{th}<div><div class="meta">{icon(k, 14)}{esc(name)} · {esc(date)}</div>'
+                f'<div class="t">{esc(title)}</div></div></a>')
+    return out
+
+def facts():
+    return ''.join(f'<div class="fact"><dt>{esc(a)}</dt><dd>{esc(b)}<small>{esc(c)}</small></dd></div>' for a, b, c in FACTS)
+
+def faq_html():
+    out = ''
+    for fid, q, a in FAQ:
+        body = esc(a).replace('hello@evenrift.com', '<a href="mailto:hello@evenrift.com">hello@evenrift.com</a>')
+        body = body.replace('the Discord', f'the <a href="{DC}" target="_blank" rel="noopener noreferrer">Discord</a>')
+        out += f'<details id="faq-{fid}"><summary>{esc(q)}</summary><p>{body}</p></details>'
+    return out
+
+def jsonld():
+    game = {
+        "@context": "https://schema.org", "@type": "VideoGame", "name": "Evenrift", "url": "https://evenrift.com/",
+        "description": "A hand-animated, narrative-driven pixel sidescroller RPG by solo indie developer James Xu-Johnson.",
+        "image": "https://evenrift.com/og-image.jpg", "genre": ["RPG", "Sidescroller", "Pixel art"], "gamePlatform": "PC",
+        "author": {"@type": "Person", "name": "James Xu-Johnson", "url": ME},
+        "publisher": {"@type": "Person", "name": "James Xu-Johnson", "url": ME},
+        "inLanguage": "en",
+        "sameAs": [YT, IG, RD, NL, DC],
+    }
+    faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for _, q, a in FAQ]}
+    dump = lambda o: json.dumps(o, ensure_ascii=False, indent=2).replace('</', '<\\/')
+    return (f'<script type="application/ld+json">\n{dump(game)}\n</script>\n'
+            f'<script type="application/ld+json">\n{dump(faq)}\n</script>')
+
+BODY_JS = r"""<script>
+  // Consent bar. The defaults are set alongside the gtag snippet in <head>;
+  // this only records the visitor's choice and updates it.
+  (function () {
+    var KEY = 'evenrift_consent';
+    var bar = document.getElementById('cookie-bar');
+    function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+    function choose(value) {
+      try { localStorage.setItem(KEY, value); } catch (e) {}
+      if (typeof gtag === 'function') {
+        gtag('consent', 'update', { analytics_storage: value });
+        gtag('event', 'consent_choice', { choice: value });
+      }
+      bar.style.display = 'none';
+    }
+    document.getElementById('cookie-yes').addEventListener('click', function () { choose('granted'); });
+    document.getElementById('cookie-no').addEventListener('click', function () { choose('denied'); });
+    var reopen = document.getElementById('cookie-reopen');
+    if (reopen) reopen.addEventListener('click', function () { bar.style.display = 'block'; });
+    var s = stored();
+    if (s !== 'granted' && s !== 'denied') setTimeout(function () { bar.style.display = 'block'; }, 1200);
+  })();
+
+  // ── Outbound + conversion tracking (same events and parameters as before) ──
+  (function () {
+    function ev(name, params) { if (typeof gtag === 'function') gtag('event', name, params || {}); }
+    function where(el) { var s = el.closest('section,nav,footer,header'); return (s && (s.id || s.tagName.toLowerCase())) || 'page'; }
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a') : null;
+      if (!a) return;
+      var href = a.getAttribute('href') || '';
+      if (/store\.steampowered\.com|s\.team\//.test(href)) ev('steam_wishlist_click', { link_location: where(a) });
+      else if (/substack\.com/.test(href)) ev('newsletter_click', { link_location: where(a) });
+      else if (href === '#top' || href === '#notify' || a.classList.contains('nav-cta')) ev('wishlist_cta', { link_location: where(a) });
+      else if (/jamesxujohnson\.com|eveningado\.com|jayxujo\.com/.test(href) && !/bsky\.app/.test(href)) ev('click_brand_site', { link_location: where(a) });
+      else if (/rpgstorytoolkit\.com/.test(href)) ev('click_rpgst', { link_location: where(a) });
+      else if (/^https?:/.test(href)) ev('community_click', { network: (href.split('/')[2] || 'other').replace(/^www\./, ''), link_location: where(a) });
+    }, true);
+
+    // Which sections people actually reach (once each per page view).
+    if ('IntersectionObserver' in window) {
+      var seen = {};
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting || seen[en.target.id]) return;
+          seen[en.target.id] = 1;
+          ev('section_view', { section: en.target.id });
+          io.unobserve(en.target);
+        });
+      }, { threshold: 0.35 });
+      ['notify', 'follow', 'latest', 'about', 'made-by', 'faq'].forEach(function (id) {
+        var el = document.getElementById(id); if (el) io.observe(el);
+      });
+    }
+
+    // "No AI art" chip: jump to the FAQ and open the AI question.
+    var tag = document.getElementById('no-ai-tag');
+    var aiQ = document.getElementById('faq-ai');
+    if (tag && aiQ) tag.addEventListener('click', function () {
+      ev('no_ai_tag_click', {});
+      aiQ.open = true;
+      aiQ.scrollIntoView({ block: 'center' });
+      aiQ.querySelector('summary').focus({ preventScroll: true });
+    });
+
+    // FAQ questions people open.
+    document.querySelectorAll('#faq details').forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        if (d.open) ev('faq_open', { question: d.querySelector('summary').textContent.trim().slice(0, 60) });
+      });
+    });
+  })();
+
+  // Newsletter form: subscribe through our function, fall back to Substack's own page.
+  (function () {
+    var form = document.getElementById('nl-form');
+    if (!form) return;
+    var input = document.getElementById('nl-email');
+    var btn = document.getElementById('nl-btn');
+    var msg = document.getElementById('nl-msg');
+    var FN = 'https://pkhqngaovzxvphtrpvdp.supabase.co/functions/v1/subscribe-newsletter';
+    function track(name, params) { if (typeof gtag === 'function') gtag('event', name, params || {}); }
+    function say(kind, text) { msg.className = 'signup-status ' + kind; msg.textContent = text; }
+    var started = false;
+    input.addEventListener('focus', function () { if (!started) { started = true; track('newsletter_start', { form_location: 'hero' }); } });
+    function fallback(email, reason) {
+      var a = document.createElement('a');
+      a.href = 'https://evenrift.substack.com/subscribe?email=' + encodeURIComponent(email);
+      a.target = '_blank';
+      a.rel = 'noreferrer';
+      a.textContent = 'finish on Substack';
+      say('info', 'One more step: ');
+      msg.appendChild(a);
+      msg.appendChild(document.createTextNode(' (your email is already filled in).'));
+      track('newsletter_fallback', { method: 'substack', reason: reason || 'unknown', form_location: 'hero' });
+    }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = (input.value || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('error', "That email doesn't look quite right."); track('newsletter_error', { reason: 'invalid_email', form_location: 'hero' }); input.focus(); return; }
+      btn.disabled = true;
+      say('info', 'Signing you up...');
+      track('newsletter_submit', { form_location: 'hero' });
+      var ctrl = 'AbortController' in window ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 9000);
+      fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email }), signal: ctrl ? ctrl.signal : undefined })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.ok) {
+            say('success', "You're on the list. Look out for a welcome email from Substack.");
+            input.value = '';
+            track('generate_lead', { method: 'substack', form_location: 'hero' });
+          } else { fallback(email, 'not_ok'); }
+        })
+        .catch(function () { fallback(email, 'network'); })
+        .then(function () { clearTimeout(timer); btn.disabled = false; });
+    });
+  })();
+
+  // Hero clip: wide or tall file, poster only for reduced motion / data saver, pause when hidden.
+  (function () {
+    var v = document.querySelector('.hero video');
+    if (!v) return;
+    var small = window.matchMedia('(max-width: 700px)').matches;
+    v.poster = small ? v.dataset.posterSmall : v.dataset.poster;
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+                (navigator.connection && navigator.connection.saveData);
+    if (still) return;
+    v.muted = true;
+    v.src = small ? v.dataset.srcSmall : v.dataset.src;
+    var play = function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); };
+    play();
+    document.addEventListener('visibilitychange', function () { if (document.hidden) v.pause(); else play(); });
+  })();
+
+  // Latest: newest YouTube video + Bluesky posts. Built with textContent (no HTML from feeds).
+  // If either feed fails, the static rows already in the page stay.
+  (function () {
+    var list = document.getElementById('latest-list');
+    if (!list || !window.fetch) return;
+    var YT_ID = 'UCiTKd2lKdDePRSkCI5q7zmA';
+    var BSKY = 'did:plc:dggg4rlmmag56eppsszk72nl';
+    var ICON = { youtube: list.dataset.iconYoutube, bluesky: list.dataset.iconBluesky };
+    function fmt(d) { try { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
+    function safeUrl(u, host) { try { var x = new URL(u); return (x.protocol === 'https:' && (!host || x.hostname.slice(-host.length) === host)) ? x.href : ''; } catch (e) { return ''; } }
+    function row(net, label, date, title, url, thumb) {
+      var a = document.createElement('a'); a.className = 'prow' + (thumb ? '' : ' text'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      if (thumb) { var img = document.createElement('img'); img.className = 'th'; img.src = thumb; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; a.appendChild(img); }
+      var box = document.createElement('div');
+      var meta = document.createElement('div'); meta.className = 'meta';
+      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('width', '14'); svg.setAttribute('height', '14'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ico');
+      var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('fill', 'currentColor'); p.setAttribute('d', ICON[net]); svg.appendChild(p); meta.appendChild(svg);
+      meta.appendChild(document.createTextNode(label + (date ? ' · ' + date : '')));
+      var t = document.createElement('div'); t.className = 't'; t.textContent = title;
+      box.appendChild(meta); box.appendChild(t); a.appendChild(box); return a;
+    }
+    var rows = { yt: [], bs: [] }, pending = 2;
+    function done() {
+      if (--pending) return;
+      var all = rows.yt.concat(rows.bs);
+      if (!all.length) return;
+      list.textContent = '';
+      all.slice(0, 4).forEach(function (r) { list.appendChild(r); });
+    }
+    var rss = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + YT_ID;
+    fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(rss))
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (d) {
+        var it = d && d.items && d.items[0]; if (!it) return;
+        var url = safeUrl(it.link, 'youtube.com'); if (!url) return;
+        var id = (url.split('v=')[1] || '').replace(/[^\w-]/g, '');
+        rows.yt.push(row('youtube', 'YouTube', it.pubDate ? fmt(it.pubDate.replace(' ', 'T') + 'Z') : '', it.title || 'Latest video', url, id ? 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg' : ''));
+      })
+      .catch(function () {}).then(done);
+    fetch('https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=' + BSKY + '&limit=6&filter=posts_no_replies')
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (d) {
+        (d.feed || []).filter(function (f) { return !f.reason; }).slice(0, 3).forEach(function (f) {
+          var post = f.post || {}; var text = (post.record && post.record.text) || '';
+          if (!text) return;
+          var rkey = (post.uri || '').split('/').pop().replace(/[^\w-]/g, '');
+          var thumb = (post.embed && ((post.embed.images && post.embed.images[0] && post.embed.images[0].thumb) || post.embed.thumbnail)) || '';
+          thumb = safeUrl(thumb, 'bsky.app');
+          if (text.length > 140) text = text.slice(0, 137) + '…';
+          rows.bs.push(row('bluesky', 'Bluesky', fmt(post.indexedAt), text, 'https://bsky.app/profile/jamesxujohnson.com/post/' + rkey, thumb));
+        });
+      })
+      .catch(function () {}).then(done);
+  })();
+</script>"""
+
+
+def page(preview=False):
+    robots = '\n  <meta name="robots" content="noindex">' if preview else ''
+    channels = channel_rows()
+    fsoc = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer" aria-label="{esc(n)}" title="{esc(n)}">{icon(k, 18)}</a>'
+                   for k, n, _, _, u in CHANNELS) + ''.join(
+        f'<a href="{u}" target="_blank" rel="noopener noreferrer" aria-label="{esc(n)}" title="{esc(n)}">{icon(k, 18)}</a>' for k, n, u in MORE)
+    personal = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer">{icon(k, 14)}{esc(n)}</a>' for k, n, u in PERSONAL)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+{HEAD_GTAG}{robots}
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{esc(TITLE)}</title>
+  <meta name="description" content="{esc(DESC)}">
+  <link rel="canonical" href="https://evenrift.com/">
+  <link rel="icon" href="/favicon.png">
+  <meta name="theme-color" content="#120f24">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Evenrift">
+  <meta property="og:url" content="https://evenrift.com/">
+  <meta property="og:title" content="{esc(TITLE)}">
+  <meta property="og:description" content="{esc(OG_DESC)}">
+  <meta property="og:image" content="https://evenrift.com/og-image.jpg">
+  <meta property="og:image:width" content="1080">
+  <meta property="og:image:height" content="566">
+  <meta property="og:image:alt" content="{esc(OG_ALT)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:creator" content="@jamesxujohnson">
+  <meta name="twitter:title" content="{esc(TITLE)}">
+  <meta name="twitter:description" content="{esc(OG_DESC)}">
+  <meta name="twitter:image" content="https://evenrift.com/og-image.jpg">
+  <meta name="twitter:image:alt" content="{esc(OG_ALT)}">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  {jsonld()}
+  {MARK}
+  <style>{CSS}</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hero" id="top">
+  <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"
+    data-src="/hero-night-1920x900.mp4" data-poster="/hero-night-1920x900.jpg"
+    data-src-small="/hero-night-960x450.mp4" data-poster-small="/hero-night-960x450.jpg"></video>
+  <nav class="topnav" aria-label="Page sections">
+    <a href="#latest">Latest</a><a href="#about">The game</a><a href="#made-by">About me</a><a href="#faq">FAQ</a>
+    <a href="#notify" class="nav-cta">Get notified</a>
+  </nav>
+  <div class="in"><img class="logo px" src="/favicon.png" alt="" width="84" height="84"><h1>EVENRIFT</h1></div>
+</header>
+
+<main class="col" id="main">
+  <p class="lede"><b>A hand-animated pixel RPG sidescroller.</b> Three siblings travel the world of Evenra in an old
+    Gimba Jet, and Sil, the sister, has carried a strange amulet her whole life. Made by one person.</p>
+  <div class="chips"><span class="chip">PC</span><span class="chip">Release date TBA</span>
+    <button type="button" class="chip" id="no-ai-tag">No AI art or music</button></div>
+
+  <section id="notify" class="primary" aria-labelledby="notify-h">
+    <h2 id="notify-h">{icon('steam', 22)}Get the Steam launch alert</h2>
+    <p class="why">Evenrift isn't on Steam yet. Leave your email and I'll tell you the moment you can wishlist it.</p>
+    <!-- Newsletter signup: posts to the subscribe-newsletter Supabase function, which adds the
+         address to the Evenrift Substack server-side. If that fails (Substack can ask for a
+         captcha), the visitor gets Substack's own page with the email filled in. -->
+    <form class="nl-form" id="nl-form" novalidate>
+      <label for="nl-email" class="sr-only">Email address</label>
+      <div class="form-row">
+        <input type="email" id="nl-email" name="email" placeholder="you@email.com" autocomplete="email" required>
+        <button type="submit" id="nl-btn">Notify me</button>
+      </div>
+      <p class="signup-status" id="nl-msg" role="status" aria-live="polite"></p>
+    </form>
+    <noscript><p class="fine"><a href="https://evenrift.substack.com/subscribe">Subscribe on Substack</a></p></noscript>
+    <p class="fine">You'll get the Evenrift newsletter: dev updates and the launch news. Free.
+      <a href="https://evenrift.substack.com/" target="_blank" rel="noreferrer">Unsubscribe any time.</a></p>
+  </section>
+
+  <section id="follow" aria-label="Follow Evenrift">
+    <div class="links">{channels}</div>
+    <div class="minis">{minis()}</div>
+  </section>
+
+  <section class="blk" id="latest" aria-labelledby="latest-h">
+    <div class="label">Latest</div><h2 id="latest-h">New posts</h2>
+    <div class="plist" id="latest-list" data-icon-youtube="{ICONS['youtube']}" data-icon-bluesky="{ICONS['bluesky']}">{static_posts()}</div>
+    <a class="more" href="{YT}" target="_blank" rel="noopener noreferrer">See every video on YouTube →</a>
+  </section>
+
+  <section class="blk" id="about" aria-labelledby="about-h">
+    <div class="label">The game</div><h2 id="about-h">Quick facts</h2>
+    <dl class="facts">{facts()}</dl>
+  </section>
+
+  <section class="blk" id="made-by" aria-labelledby="made-by-h">
+    <div class="label">Made by</div><h2 id="made-by-h">James Xu-Johnson</h2>
+    <div class="me">
+      <img src="/img/james.jpg" alt="James Xu-Johnson" width="96" height="96" loading="lazy" decoding="async">
+      <div><p>{esc(BIO).replace('RPG Story Toolkit', f'<a href="{RPGST}" target="_blank" rel="noopener" style="color:var(--accent)">RPG Story Toolkit</a>', 1)}</p>
+        <div class="acc">{personal}<a href="{ME}" target="_blank" rel="noopener">jamesxujohnson.com</a></div></div>
+    </div>
+  </section>
+
+  <section class="blk" id="faq" aria-labelledby="faq-h">
+    <div class="label">FAQ</div><h2 id="faq-h">Questions</h2>
+    <div class="faq">{faq_html()}</div>
+  </section>
+</main>
+
+<footer>
+  <div class="fsoc">{fsoc}</div>
+  <p>© 2026 Evenrift · Made by <a href="{ME}" target="_blank" rel="noopener">James Xu-Johnson</a> · <a href="mailto:hello@evenrift.com">hello@evenrift.com</a> · <a href="/privacy.html">Privacy</a> · <button type="button" class="cookie-link" id="cookie-reopen">Cookies</button></p>
+  <p>Story and data written in <a href="{RPGST}" target="_blank" rel="noopener">RPG Story Toolkit</a></p>
+</footer>
+
+<div class="cookie-bar" id="cookie-bar" role="dialog" aria-live="polite" aria-label="Cookies">
+  <p>We use Google Analytics to count visits and see which pages people actually read. No ads, nothing sold, and no tracking across other sites.</p>
+  <div class="cookie-actions">
+    <button type="button" id="cookie-no">No thanks</button>
+    <button type="button" id="cookie-yes" class="cookie-yes">Allow</button>
+  </div>
+</div>
+{BODY_JS}
+</body>
+</html>
+"""
+
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True)
+    for name, prev in (('index.html', False),):
+        s = page(prev)
+        open(os.path.join(OUT, name), 'w', encoding='utf-8').write(s)
+        print(name, len(s.encode('utf-8')), 'bytes')
