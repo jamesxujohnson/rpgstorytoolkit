@@ -9,7 +9,7 @@
     { "src": "/\\.well-known/oauth-authorization-server(?:/.*)?", "dest": "/api/oauth-authorization-server" },
     {
       "src": "/((?!api/)[^/.]+(?:/[^.]*)?)",
-      "has": [{ "type": "header", "key": "user-agent", "value": "(?i).*(facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|linkedinbot|telegrambot|bluesky|cardyb|redditbot|pinterest|embedly|iframely|skypeuripreview|mastodon|vkshare|tumblr|xing-contenttabreceiver|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-user|claude-searchbot|perplexitybot|perplexity-user|meta-externalagent|youbot|amazonbot|ccbot|cohere-ai|mistralai-user).*" }],
+      "has": [{ "type": "header", "key": "user-agent", "value": "(?i).*(facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|linkedinbot|telegrambot|bluesky|cardyb|redditbot|pinterest|embedly|iframely|skypeuripreview|mastodon|vkshare|tumblr|xing-contenttabreceiver|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-user|claude-searchbot|perplexitybot|perplexity-user|meta-externalagent|youbot|amazonbot|ccbot|cohere-ai|mistralai-user|bingbot|msnbot|adidxbot|bingpreview|yandex|baiduspider|duckduckbot|duckassistbot|yeti|naverbot|seznambot|applebot|petalbot|sogou|360spider|haosouspider|yisouspider|bytespider|daum|qwantify|qwantbot|mojeek|coccocbot|slurp|ecosia).*" }],
       "dest": "/api/wiki-meta?path=$1"
     },
     { "src": "/(.*)", "dest": "/index.html" }

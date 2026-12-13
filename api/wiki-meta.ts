@@ -4,11 +4,14 @@
 // so link-preview bots (X, Discord, Slack, WhatsApp, LinkedIn, Bluesky, Facebook...) and AI
 // crawlers saw only the bare SPA shell. vercel.json routes those user agents here; this
 // returns the same wiki's title, description, share image and readable text.
+// Search engines that don't run JavaScript well (Bing, Yandex, Baidu, Naver, Seznam,
+// DuckDuckGo, Apple, Petal, Sogou, Coc Coc, Mojeek...) get the same readable page, so a
+// wiki is indexable everywhere, not only on Google (which renders the app itself).
 // People never land here: anything that isn't a known bot gets the normal app (index.html).
 export const config = { runtime: "edge" };
 
 const BOT_UA =
-  /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|linkedinbot|telegrambot|bluesky|cardyb|redditbot|pinterest|embedly|iframely|skypeuripreview|mastodon|vkshare|tumblr|xing-contenttabreceiver|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-user|claude-searchbot|perplexitybot|perplexity-user|meta-externalagent|youbot|amazonbot|ccbot|cohere-ai|mistralai-user/i;
+  /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|linkedinbot|telegrambot|bluesky|cardyb|redditbot|pinterest|embedly|iframely|skypeuripreview|mastodon|vkshare|tumblr|xing-contenttabreceiver|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-user|claude-searchbot|perplexitybot|perplexity-user|meta-externalagent|youbot|amazonbot|ccbot|cohere-ai|mistralai-user|bingbot|msnbot|adidxbot|bingpreview|yandex|baiduspider|duckduckbot|duckassistbot|yeti|naverbot|seznambot|applebot|petalbot|sogou|360spider|haosouspider|yisouspider|bytespider|daum|qwantify|qwantbot|mojeek|coccocbot|slurp|ecosia/i;
 
 const APP = "https://app.rpgstorytoolkit.com";
 const DEFAULT_IMAGE = `${APP}/og-image.png`;
@@ -47,6 +50,23 @@ function rowLabel(row: any): string {
   for (const k of ["name", "title", "label"]) if (typeof v[k] === "string" && v[k].trim()) return v[k].trim();
   const first = Object.values(v).find((x) => typeof x === "string" && x.trim() && x.length < 80);
   return (first as string | undefined)?.trim() || "Untitled";
+}
+
+// Best guess at the page language from its script, for <html lang>. Latin text could be
+// any of many languages, so it gets no tag rather than a wrong one.
+function guessLang(text: string): string {
+  const t = text.slice(0, 4000);
+  const n = (re: RegExp) => (t.match(re) ?? []).length;
+  const kana = n(/[\u3040-\u30ff]/g), han = n(/[\u4e00-\u9fff]/g), hangul = n(/[\uac00-\ud7af]/g);
+  const arabic = n(/[\u0600-\u06ff]/g), deva = n(/[\u0900-\u097f]/g), cyr = n(/[\u0400-\u04ff]/g), latin = n(/[A-Za-z]/g);
+  const best = Math.max(kana + han, hangul, arabic, deva, cyr);
+  if (best < 20 || best < latin) return "";
+  if (kana > 10 && kana + han === best) return "ja";
+  if (han === best || kana + han === best) return "zh";
+  if (hangul === best) return "ko";
+  if (arabic === best) return "ar";
+  if (deva === best) return "hi";
+  return "ru";
 }
 
 const paras = (text: string) =>
@@ -140,11 +160,20 @@ export default async function handler(req: Request): Promise<Response> {
       (docs.length ? `\n<h2>Pages</h2><ul>${docs.map((d) => `<li><a href="${wikiHome}/page/${encodeURIComponent(d.id)}">${esc(d.title || "Untitled")}</a></li>`).join("")}</ul>` : "") +
       (cols.length ? `\n<h2>Database</h2><ul>${cols.map((c) => `<li><a href="${wikiHome}/collection/${encodeURIComponent(c.id)}">${esc(c.name)}</a></li>`).join("")}</ul>` : "");
   }
+  // Every page links to every page and table, so crawlers can find the whole wiki.
+  let nav = "";
+  if (allowIndexing && (docs.length || cols.length)) {
+    nav = `<nav><ul><li><a href="${esc(wikiHome)}">${esc(wikiName)}</a></li>` +
+      docs.slice(0, 200).map((d) => `<li><a href="${wikiHome}/page/${encodeURIComponent(d.id)}">${esc(d.title || "Untitled")}</a></li>`).join("") +
+      cols.slice(0, 100).map((c) => `<li><a href="${wikiHome}/collection/${encodeURIComponent(c.id)}">${esc(c.name)}</a></li>`).join("") +
+      `</ul></nav>`;
+  }
+  const lang = guessLang(`${title} ${body.replace(/<[^>]+>/g, " ")}`);
   if (!allowIndexing) body = `<h1>${esc(title)}</h1>`; // the author opted out of indexing: preview only, no text
 
   const canonical = `${APP}/${path}${kind === "collection" && url.searchParams.get("entity") ? `?entity=${encodeURIComponent(url.searchParams.get("entity")!)}` : ""}`;
   const html = `<!doctype html>
-<html lang="en"><head>
+<html${lang ? ` lang="${lang}"${lang === "ar" ? ' dir="rtl"' : ""}` : ""}><head>
 <meta charset="utf-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
@@ -168,6 +197,7 @@ ${allowIndexing ? `<script type="application/ld+json">${JSON.stringify([
 <main>
 ${body}
 </main>
+${nav}
 <footer><p><a href="${esc(wikiHome)}">${esc(wikiName)}</a> · made with <a href="https://rpgstorytoolkit.com/">RPG Story Toolkit</a></p></footer>
 </body></html>`;
   return new Response(html, {

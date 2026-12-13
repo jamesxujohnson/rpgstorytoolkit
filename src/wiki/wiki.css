@@ -594,7 +594,9 @@ a.pw-kicker:hover { color: var(--text); }
 
 /* Drawer navigation on wide screens (magazine, book). */
 .pw.nav-drawer .pw-body { grid-template-columns: minmax(0, 1fr); }
-.pw-iconbtn.has-label { display: inline-flex; align-items: center; width: auto; gap: 8px; padding: 0 12px 0 10px; font-size: 14px; font-weight: 600; }
+.pw .pw-iconbtn.has-label { display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: center; width: auto; height: 38px; gap: 8px; padding: 0 12px 0 10px; font-size: 14px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.pw .pw-iconbtn.has-label > svg { flex-shrink: 0; display: block; }
+.pw .pw-iconbtn.has-label > span { display: inline-block; }
 .pw-foot-note { flex-basis: 100%; color: var(--text-2); white-space: pre-wrap; }
 
 /* Preview inside the app: the wiki is its own scroll box. */

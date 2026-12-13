@@ -5169,6 +5169,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
    *  Wiki publish helpers
    *  ========================= */
 
+  // Ask IndexNow engines (Bing, Yandex, Naver, Seznam...) to recrawl a public wiki.
+  // Always after an explicit publish; after ordinary saves at most every 6 hours.
+  const pingWikiIndexNow = (slug: string, force: boolean) => {
+    if (isDesktop || !slug) return;
+    const k = `rpgst_indexnow_${slug}`;
+    try {
+      const last = Number(localStorage.getItem(k) || 0);
+      if (!force && Date.now() - last < 6 * 3600 * 1000) return;
+      localStorage.setItem(k, String(Date.now()));
+    } catch { /* storage blocked: still ping */ }
+    fetch("/api/indexnow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug }) }).catch(() => {});
+  };
+
   const syncPublishedWikiSnapshot = async (p: Project) => {
     const w = p.view?.wiki;
     if (!wikiRowId || !w?.published) return;
@@ -5215,6 +5228,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       if (error) throw error;
       lastWikiSnapshotHashRef.current = hash;
+      if (w.allowIndexing !== false && w.slug) pingWikiIndexNow(w.slug, false);
     } catch {
       // Best-effort: project saving should still succeed even if snapshot sync fails.
     }
@@ -5372,6 +5386,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       setProject(nextProject);
       await saveProjectToSupabase(nextProject);
+      if (wikiDraftAllowIndexing) pingWikiIndexNow(finalSlug, true);
 
       setWikiModalOpen(false);
     } catch (e: any) {
