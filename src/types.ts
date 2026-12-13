@@ -1,3 +1,4 @@
+import type { WikiAppearance } from "./wiki/appearance";
 export type Id = string;
 
 // what "kind" of collection this is
@@ -310,6 +311,9 @@ export interface WikiSettings {
   seoDescription?: string;   // meta description and og:description
   seoImageUrl?: string;      // og:image (optional)
   allowIndexing?: boolean;   // true => index/follow, false => noindex/nofollow
+
+  // Look of the public wiki (layout, theme, fonts, cover). See src/wiki/appearance.ts.
+  appearance?: WikiAppearance;
 }
 
 export interface ProjectViewSettings {

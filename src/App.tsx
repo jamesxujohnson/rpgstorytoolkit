@@ -120,6 +120,8 @@ import { useAppModal } from "./AppModal";
 import { UiIcon, Submenu } from "./appMenu";
 import { menuKeyNav } from "./menuKeys";
 import { buildWikiSnapshot } from "./wiki/wikiSnapshot";
+import { cleanAppearance, type WikiAppearance } from "./wiki/appearance";
+import { WikiAppearanceControls, WikiPreviewOverlay } from "./wiki/WikiAppearanceEditor";
 import { redactForWiki } from "./wiki/redact";
 import { LANGS, LanguageSelect, useLang } from "./i18n";
 import { PersonaPrompt } from "./PersonaPrompt";
@@ -963,6 +965,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [wikiDraftSeoDescription, setWikiDraftSeoDescription] = useState("");
   const [wikiDraftSeoImageUrl, setWikiDraftSeoImageUrl] = useState("");
   const [wikiDraftAllowIndexing, setWikiDraftAllowIndexing] = useState(true);
+  const [wikiDraftAppearance, setWikiDraftAppearance] = useState<WikiAppearance>({});
+  const [wikiPreviewSnap, setWikiPreviewSnap] = useState<ReturnType<typeof buildWikiSnapshot> | null>(null); // visitor preview (snapshot built on open)
 
   /** ---------- Project persistence ---------- */
   const [project, setProject] = useState<Project | null>(null);
@@ -4933,6 +4937,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             seoDescription: typeof s.seoDescription === "string" ? s.seoDescription : undefined,
             seoImageUrl: typeof s.seoImageUrl === "string" ? s.seoImageUrl : undefined,
             allowIndexing: typeof s.allowIndexing === "boolean" ? s.allowIndexing : undefined,
+            appearance: cleanAppearance(s.appearance),
           };
 
           return next;
@@ -5194,6 +5199,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         seoDescription: (w.seoDescription ?? "").trim(),
         seoImageUrl: (w.seoImageUrl ?? "").trim(),
         allowIndexing: w.allowIndexing !== false,
+        appearance: cleanAppearance(w.appearance),
       };
 
       const snapshot = buildWikiSnapshot(p, docIds, colIds);
@@ -5271,6 +5277,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setWikiDraftSeoDescription((w?.seoDescription ?? "").trim() || defaultDescription);
     setWikiDraftSeoImageUrl((w?.seoImageUrl ?? "").trim());
     setWikiDraftAllowIndexing(w?.allowIndexing !== false); // default true
+    setWikiDraftAppearance(w?.appearance ?? {});
 
     setWikiModalOpen(true);
   };
@@ -5308,6 +5315,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         seoDescription: (wikiDraftSeoDescription || "").trim(),
         seoImageUrl: (wikiDraftSeoImageUrl || "").trim(),
         allowIndexing: !!wikiDraftAllowIndexing,
+        appearance: cleanAppearance(wikiDraftAppearance),
       };
 
       const snapshot = buildWikiSnapshot(project, docIds, colIds);
@@ -5359,6 +5367,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         seoDescription: (wikiDraftSeoDescription || "").trim(),
         seoImageUrl: (wikiDraftSeoImageUrl || "").trim(),
         allowIndexing: !!wikiDraftAllowIndexing,
+        appearance: cleanAppearance(wikiDraftAppearance),
       };
 
       setProject(nextProject);
@@ -5422,6 +5431,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         includedDocumentIds: docIds,
         includedCollectionIds: colIds,
         homeDocumentId: homeDocId,
+        // Keep the rest of the settings (this used to drop the SEO fields on a rename).
+        seoTitle: (w.seoTitle ?? "").trim(),
+        seoDescription: (w.seoDescription ?? "").trim(),
+        seoImageUrl: (w.seoImageUrl ?? "").trim(),
+        allowIndexing: w.allowIndexing !== false,
+        appearance: cleanAppearance(w.appearance),
       };
 
       const snapshot = buildWikiSnapshot(p, docIds, colIds);
@@ -11624,6 +11639,59 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 )}
               </div>
             </div>
+
+            {/* Look of the public wiki: layout, theme, fonts, cover. */}
+            {(() => {
+              const wikiImages: { path: string; label: string }[] = [];
+              for (const c of project.collections) {
+                for (const r of c.rows) {
+                  for (const a of r.assets ?? []) {
+                    if (!String(a.mime ?? "").startsWith("image/") || !a.path) continue;
+                    const rname = String(r.values?.["name"] ?? "").trim() || String(r.values?.["id"] ?? r.id);
+                    wikiImages.push({ path: a.path, label: `${c.name} · ${rname} · ${a.name}` });
+                  }
+                }
+              }
+              const openPreview = () => {
+                setWikiPreviewSnap(buildWikiSnapshot(project, wikiDraftDocIds, wikiDraftColIds));
+              };
+              return (
+                <>
+                  <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, background: "var(--bg-surface)" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 800 }}>{t("wa.title")}</div>
+                        <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 2 }}>{t("wa.subtitle")}</div>
+                      </div>
+                      <button type="button" className="wa-preview-btn" onClick={openPreview} disabled={wikiDraftDocIds.length === 0}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+                        {t("wa.preview")}
+                      </button>
+                    </div>
+                    <WikiAppearanceControls value={wikiDraftAppearance} onChange={setWikiDraftAppearance} images={wikiImages} getUrl={getSignedAssetUrl} />
+                  </div>
+                  {wikiPreviewSnap && (
+                    <WikiPreviewOverlay
+                      onClose={() => setWikiPreviewSnap(null)}
+                      row={{
+                        slug: (wikiDraftSlug || slugFromProjectName(project.name)).trim() || "preview",
+                        snapshot: wikiPreviewSnap,
+                        updated_at: new Date().toISOString(),
+                        settings: {
+                          homeDocumentId: wikiDraftHomeDocId,
+                          seoTitle: wikiDraftSeoTitle,
+                          seoDescription: wikiDraftSeoDescription,
+                          seoImageUrl: wikiDraftSeoImageUrl,
+                          appearance: wikiDraftAppearance,
+                        },
+                      }}
+                    >
+                      <WikiAppearanceControls value={wikiDraftAppearance} onChange={setWikiDraftAppearance} images={wikiImages} getUrl={getSignedAssetUrl} compact />
+                    </WikiPreviewOverlay>
+                  )}
+                </>
+              );
+            })()}
 
             {/* ✅ SEO / Search settings + preview */}
             <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 10, background: "var(--bg-surface)" }}>

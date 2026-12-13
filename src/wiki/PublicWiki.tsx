@@ -12,6 +12,7 @@ import WorldMapWiki from "../WorldMapWiki";
 import type { EntityLink } from "../types";
 import { applyNoIndex, applyPageSeo } from "./seo";
 import { bodyText, renderRich, type Heading } from "./richRender";
+import { appearanceVars, normalizeAppearance } from "./appearance";
 import "./wiki.css";
 
 type Route =
@@ -20,13 +21,13 @@ type Route =
   | { slug: string; kind: "collection"; id: string; entity: string }
   | { slug: string; kind: "map" };
 
-const parseRoute = (): Route => {
-  const segs = (window.location.pathname || "/").split("/").filter(Boolean).map((s) => decodeURIComponent(s));
+const parseRoute = (pathname = window.location.pathname, search = window.location.search): Route => {
+  const segs = (pathname || "/").split("/").filter(Boolean).map((s) => decodeURIComponent(s));
   const slug = segs[0] ?? "";
   const rest = segs.slice(1);
   if (rest[0] === "page" && rest[1]) return { slug, kind: "page", id: rest[1] };
   if (rest[0] === "collection" && rest[1]) {
-    return { slug, kind: "collection", id: rest[1], entity: new URLSearchParams(window.location.search).get("entity") ?? "" };
+    return { slug, kind: "collection", id: rest[1], entity: new URLSearchParams(search).get("entity") ?? "" };
   }
   if (rest[0] === "map") return { slug, kind: "map" };
   return { slug, kind: "home" };
@@ -74,10 +75,11 @@ const fmtValue = (v: any, yes: string, no: string): string => {
 };
 
 // ── Icons (stroke SVGs, same family as the app's UiIcon) ───────────────────────
-type IconName = "search" | "menu" | "close" | "doc" | "table" | "map" | "folder" | "chevron" | "home" | "arrowLeft" | "arrowRight" | "link";
+type IconName = "search" | "menu" | "list" | "close" | "doc" | "table" | "map" | "folder" | "chevron" | "home" | "arrowLeft" | "arrowRight" | "link";
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  list: <><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></>,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   doc: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
   table: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 10v10" /></>,
@@ -143,7 +145,7 @@ const flattenTree = (n: TreeNode): any[] => [...[...n.folders.values()].flatMap(
 // In-wiki link: a real <a href> (crawlable, opens in a new tab with a modifier),
 // navigating in place on a plain click.
 const NavCtx = React.createContext<(e: React.MouseEvent, href: string) => void>(() => {});
-const A: React.FC<{ href: string; className?: string; children: React.ReactNode; title?: string; "aria-current"?: "page" }> = ({ href, children, ...rest }) => {
+const A: React.FC<{ href: string; className?: string; children: React.ReactNode; title?: string; style?: React.CSSProperties; "aria-current"?: "page" }> = ({ href, children, ...rest }) => {
   const onNav = React.useContext(NavCtx);
   return (
     <a href={href} onClick={(e) => onNav(e, href)} {...rest}>
@@ -152,12 +154,20 @@ const A: React.FC<{ href: string; className?: string; children: React.ReactNode;
   );
 };
 
-const PublicWiki: React.FC = () => {
+// `preview` renders a wiki that isn't (or isn't yet) published, inside the app's
+// publish dialog: no fetch, no URL changes, no SEO tags, its own scroll box.
+type Props = { preview?: { row: Record<string, unknown> } };
+
+const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
   const { t, lang } = useLang();
-  const [route, setRoute] = useState<Route>(parseRoute);
-  const [loading, setLoading] = useState(true);
+  const isPreview = !!previewWiki;
+  const [route, setRoute] = useState<Route>(() => (previewWiki ? { slug: String(previewWiki.row?.slug ?? ""), kind: "home" } : parseRoute()));
+  const [loading, setLoading] = useState(!previewWiki);
   const [err, setErr] = useState<string | null>(null);
-  const [row, setRow] = useState<any>(null);
+  const [loadedRow, setRow] = useState<any>(null);
+  const row = previewWiki ? previewWiki.row : loadedRow;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [prefersDark, setPrefersDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [isNarrow, setIsNarrow] = useState(() => window.matchMedia("(max-width: 860px)").matches);
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -179,6 +189,15 @@ const PublicWiki: React.FC = () => {
       if (!mq.matches) setNavOpen(false);
     };
     mq.addEventListener("change", onChange);
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    const onDark = () => setPrefersDark(dark.matches);
+    dark.addEventListener("change", onDark);
+    if (isPreview) {
+      return () => {
+        mq.removeEventListener("change", onChange);
+        dark.removeEventListener("change", onDark);
+      };
+    }
     // The editor app has no viewport tag (desktop-only); the wiki needs one for phones.
     let meta = document.querySelector('meta[name="viewport"]') as HTMLMetaElement | null;
     const added = !meta;
@@ -188,11 +207,6 @@ const PublicWiki: React.FC = () => {
       document.head.appendChild(meta);
     }
     meta.content = "width=device-width, initial-scale=1";
-    // Follows the viewer's browser theme, not the author's.
-    const dark = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => document.documentElement.setAttribute("data-theme", dark.matches ? "dark" : "light");
-    apply();
-    dark.addEventListener("change", apply);
     const onPop = () => {
       setRoute(parseRoute());
       setNavOpen(false);
@@ -201,14 +215,15 @@ const PublicWiki: React.FC = () => {
     window.addEventListener("popstate", onPop);
     return () => {
       mq.removeEventListener("change", onChange);
-      dark.removeEventListener("change", apply);
+      dark.removeEventListener("change", onDark);
       window.removeEventListener("popstate", onPop);
       if (added) meta?.remove();
     };
-  }, []);
+  }, [isPreview]);
 
   // ── Load the published wiki ────────────────────────────────────────────────
   useEffect(() => {
+    if (isPreview) return;
     if (!route.slug) {
       setErr(t("wiki.notFound"));
       setLoading(false);
@@ -242,16 +257,22 @@ const PublicWiki: React.FC = () => {
   }, [route.slug]);
 
   const goto = useCallback((path: string) => {
-    window.history.pushState({}, "", path);
-    setRoute(parseRoute());
+    if (isPreview) {
+      const u = new URL(path, window.location.origin);
+      setRoute(parseRoute(u.pathname, u.search));
+    } else {
+      window.history.pushState({}, "", path);
+      setRoute(parseRoute());
+    }
     setNavOpen(false);
     setSearchOpen(false);
     setPreview(null);
     setTableFilter("");
     const hash = path.split("#")[1];
     if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView());
+    else if (isPreview) rootRef.current?.scrollTo(0, 0);
     else window.scrollTo(0, 0);
-  }, []);
+  }, [isPreview]);
 
   // ── Derived data ───────────────────────────────────────────────────────────
   const data = useMemo(() => {
@@ -318,6 +339,22 @@ const PublicWiki: React.FC = () => {
   const siteDesc = String(settings.seoDescription ?? "").trim();
   const shareImage = String(settings.seoImageUrl ?? "").trim();
   const indexable = settings.allowIndexing !== false;
+  const look = normalizeAppearance(settings.appearance);
+  const dark = look.mode === "dark" || (look.mode === "auto" && prefersDark);
+  const drawerNav = isNarrow || look.layout !== "classic";
+  const coverUrl = look.coverPath ? coverUrls[look.coverPath] ?? "" : "";
+  const rootStyle = useMemo(() => appearanceVars(look, dark), [settings.appearance, dark]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The page behind the wiki follows its theme (overscroll, scrollbars).
+  useEffect(() => {
+    if (isPreview) return;
+    const html = document.documentElement;
+    html.setAttribute("data-theme", dark ? "dark" : "light");
+    html.style.backgroundColor = String((rootStyle as Record<string, unknown>)["--bg"] ?? "");
+    return () => {
+      html.style.backgroundColor = "";
+    };
+  }, [dark, rootStyle, isPreview]);
   const base = `/${encodeURIComponent(slug)}`;
   const recordHref = (cid: string, eid: string) => `${base}/collection/${encodeURIComponent(cid)}?entity=${encodeURIComponent(eid)}`;
 
@@ -464,15 +501,23 @@ const PublicWiki: React.FC = () => {
     return () => io.disconnect();
   }, [headings.map((h) => h.id).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Covers for the visible table grid / record / infobox.
+  // Covers for the visible table grid / record / infobox, the wiki's cover image and
+  // (magazine home) the table tiles.
   useEffect(() => {
+    if (look.coverPath) ensureCover(look.coverPath);
+    if (look.layout === "magazine" && route.kind === "home") {
+      for (const c of cols) {
+        const r = (c.rows ?? []).find((x: { cover?: { path?: string } }) => x.cover?.path);
+        if (r) ensureCover(r.cover.path);
+      }
+    }
     if (activeRow?.cover?.path) ensureCover(activeRow.cover.path);
     if (activeCol && !activeRow) for (const r of (activeCol.rows ?? []).slice(0, 120)) if (r.cover?.path) ensureCover(r.cover.path);
-  }, [activeCol, activeRow, ensureCover]);
+  }, [activeCol, activeRow, ensureCover, look.coverPath, look.layout, route.kind, cols]);
 
   // ── SEO for the current page ───────────────────────────────────────────────
   useEffect(() => {
-    if (!row) return;
+    if (!row || isPreview) return;
     const origin = window.location.origin;
     const home = `${origin}${base}`;
     const crumbs: { name: string; url: string }[] = [{ name: siteTitle, url: home }];
@@ -608,7 +653,7 @@ const PublicWiki: React.FC = () => {
   );
 
   const nav = (
-    <nav id="pw-nav" className={"pw-nav" + (isNarrow ? " is-drawer" : "")} aria-label={t("wiki.pages")} hidden={isNarrow && !navOpen}>
+    <nav id="pw-nav" className={"pw-nav" + (drawerNav ? " is-drawer" : "")} aria-label={t("wiki.pages")} hidden={drawerNav && !navOpen}>
       <A href={base} className={"pw-nav-item pw-nav-home" + (route.kind === "home" ? " is-active" : "")} aria-current={route.kind === "home" ? "page" : undefined}>
         <Icon name="home" size={14} />
         <span className="pw-nav-label">{t("wiki.home")}</span>
@@ -768,6 +813,7 @@ const PublicWiki: React.FC = () => {
   // ── Main content by route ──────────────────────────────────────────────────
   let main: React.ReactNode = null;
   let toc: React.ReactNode = null;
+  let inlineToc: React.ReactNode = null;
 
   if (route.kind === "map" && snap.worldMap) {
     main = (
@@ -850,7 +896,7 @@ const PublicWiki: React.FC = () => {
             <input value={tableFilter} onChange={(e) => setTableFilter(e.target.value)} placeholder={t("pw.filter").replace("{table}", activeCol.name)} aria-label={t("pw.filter").replace("{table}", activeCol.name)} />
           </label>
         )}
-        {rows.length ? <div className="pw-grid">{rows.map((r) => recordCard(activeCol, r))}</div> : <p className="pw-muted">{n ? t("pw.noMatches") : t("wiki.noRecords")}</p>}
+        {rows.length ? <div className={`pw-grid is-${look.records}`}>{rows.map((r) => recordCard(activeCol, r))}</div> : <p className="pw-muted">{n ? t("pw.noMatches") : t("wiki.noRecords")}</p>}
       </article>
     );
   } else if (route.kind === "collection") {
@@ -863,14 +909,29 @@ const PublicWiki: React.FC = () => {
   } else {
     const isHome = route.kind === "home";
     const title = docRender?.leadingH1 || activeDoc?.title || wikiName;
-    if (headings.length >= 2 && !isHome) {
+    if (headings.length >= 2 && !isHome && look.layout === "book") {
+      inlineToc = (
+        <details className="pw-toc-inline" open={!isNarrow}>
+          <summary><Icon name="list" size={15} /> {t("pw.contents")}</summary>
+          <ol>
+            {headings.map((h) => (
+              <li key={h.id} className={`pw-toc-l${h.level}`}>
+                <a href={`#${h.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ behavior: "smooth" }); if (!isPreview) history.replaceState(null, "", `#${h.id}`); }}>
+                  {h.text}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </details>
+      );
+    } else if (headings.length >= 2 && !isHome) {
       toc = (
         <aside className="pw-toc" aria-label={t("pw.contents")}>
           <div className="pw-toc-title">{t("pw.contents")}</div>
           <ol>
             {headings.map((h) => (
               <li key={h.id} className={`pw-toc-l${h.level}` + (activeHeading === h.id ? " is-active" : "")}>
-                <a href={`#${h.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ behavior: "smooth" }); history.replaceState(null, "", `#${h.id}`); }}>
+                <a href={`#${h.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ behavior: "smooth" }); if (!isPreview) history.replaceState(null, "", `#${h.id}`); }}>
                   {h.text}
                 </a>
               </li>
@@ -882,12 +943,19 @@ const PublicWiki: React.FC = () => {
     main = (
       <article className="pw-article">
         {isHome ? (
-          <header className="pw-hero">
-            <h1 dir="auto">{wikiName}</h1>
-            {siteDesc && <p className="pw-lede" dir="auto">{siteDesc}</p>}
-            <p className="pw-meta">
-              {[docs.length ? t("pw.pagesCount").replace("{n}", String(docs.length)) : "", data.recordCount ? t("pw.records").replace("{n}", String(data.recordCount)) : ""].filter(Boolean).join(" · ")}
-            </p>
+          <header className={"pw-hero" + (look.coverPath ? " has-cover" : "")}>
+            {look.coverPath && (
+              <div className="pw-hero-cover">
+                {coverUrl && <img src={coverUrl} alt="" style={{ objectPosition: `50% ${look.coverFocus}%` }} />}
+              </div>
+            )}
+            <div className="pw-hero-text">
+              <h1 dir="auto">{wikiName}</h1>
+              {siteDesc && <p className="pw-lede" dir="auto">{siteDesc}</p>}
+              <p className="pw-meta">
+                {[docs.length ? t("pw.pagesCount").replace("{n}", String(docs.length)) : "", data.recordCount ? t("pw.records").replace("{n}", String(data.recordCount)) : ""].filter(Boolean).join(" · ")}
+              </p>
+            </div>
           </header>
         ) : (
           <header className="pw-head">
@@ -895,18 +963,24 @@ const PublicWiki: React.FC = () => {
             {activeDoc && <p className="pw-meta">{t("pw.readTime").replace("{n}", String(readMinutes(activeDoc)))}</p>}
           </header>
         )}
+        {inlineToc}
         {isHome && (cols.length > 0 || snap.worldMap?.imagePath) && (
           <section className="pw-section pw-section-first" aria-labelledby="pw-explore">
             <h2 id="pw-explore" className="pw-section-title">{t("pw.explore")}</h2>
             <div className="pw-explore">
-              {cols.map((c) => (
-                <A key={c.id} href={`${base}/collection/${encodeURIComponent(c.id)}`} className="pw-tile" title={c.name}>
+              {cols.map((c) => {
+                const tilePath = look.layout === "magazine" ? (c.rows ?? []).find((x: { cover?: { path?: string } }) => x.cover?.path)?.cover?.path : undefined;
+                const tileImg = tilePath ? coverUrls[tilePath] : "";
+                return (
+                <A key={c.id} href={`${base}/collection/${encodeURIComponent(c.id)}`} className={"pw-tile" + (tileImg ? " has-img" : "")} title={c.name} style={{ "--pw-c": c.color || DEFAULT_COLOR } as React.CSSProperties}>
+                  {tileImg && <img className="pw-tile-img" src={tileImg} alt="" loading="lazy" />}
                   <span className="pw-tile-bar" style={{ background: c.color || DEFAULT_COLOR }} />
                   <span className="pw-tile-title"><Icon name="table" size={15} /> {c.name}</span>
                   <span className="pw-tile-meta">{(c.rows?.length ?? 0) === 1 ? t("pw.record1") : t("pw.records").replace("{n}", String(c.rows?.length ?? 0))}</span>
                   <span className="pw-tile-text" dir="auto">{(c.rows ?? []).slice(0, 4).map(rowLabel).filter(Boolean).join(", ")}</span>
                 </A>
-              ))}
+                );
+              })}
               {snap.worldMap?.imagePath && (
                 <A href={`${base}/map`} className="pw-tile">
                   <span className="pw-tile-bar" />
@@ -928,7 +1002,7 @@ const PublicWiki: React.FC = () => {
         {isHome && docs.length > 1 && (
           <section className="pw-section" aria-labelledby="pw-allpages">
             <h2 id="pw-allpages" className="pw-section-title">{t("nav.documents")}</h2>
-              <ul className="pw-pagelist">
+              <ul className={"pw-pagelist" + (look.layout === "magazine" ? " is-cards" : "")}>
                 {data.docOrder.filter((d) => d.id !== data.homeId).slice(0, 30).map((d) => (
                   <li key={d.id}>
                     <A href={`${base}/page/${encodeURIComponent(d.id)}`}>
@@ -1068,12 +1142,33 @@ const PublicWiki: React.FC = () => {
 
   return (
     <NavCtx.Provider value={onNav}>
-    <div className={"pw" + (toc ? " has-toc" : "") + (route.kind === "map" ? " is-map" : "") + (activeCol && !activeRow ? " is-wide" : "") + (activeRow ? " is-record" : "")}>
+    <div
+      ref={rootRef}
+      className={
+        `pw layout-${look.layout} font-${look.font}` +
+        (drawerNav ? " nav-drawer" : "") +
+        (isPreview ? " is-preview" : "") +
+        (route.kind === "home" ? " is-home" : "") +
+        (toc ? " has-toc" : "") +
+        (route.kind === "map" ? " is-map" : "") +
+        (activeCol && !activeRow ? " is-wide" : "") +
+        (activeRow ? " is-record" : "")
+      }
+      style={rootStyle}
+    >
       <a href="#pw-main" className="pw-skip">{t("pw.skip")}</a>
       <header className="pw-top">
-        {isNarrow && (
-          <button type="button" className="pw-iconbtn" aria-label={navOpen ? t("wiki.closeMenu") : t("wiki.openMenu")} aria-expanded={navOpen} aria-controls="pw-nav" onClick={() => setNavOpen((o) => !o)}>
+        {drawerNav && (
+          <button
+            type="button"
+            className={"pw-iconbtn" + (!isNarrow ? " has-label" : "")}
+            aria-label={navOpen ? t("wiki.closeMenu") : t("wiki.openMenu")}
+            aria-expanded={navOpen}
+            aria-controls="pw-nav"
+            onClick={() => setNavOpen((o) => !o)}
+          >
             <Icon name={navOpen ? "close" : "menu"} size={20} />
+            {!isNarrow && <span>{t("pw.browse")}</span>}
           </button>
         )}
         <A href={base} className="pw-brand">
@@ -1082,7 +1177,26 @@ const PublicWiki: React.FC = () => {
         </A>
         {searchBox}
       </header>
-      {isNarrow && navOpen && <div className="pw-scrim" aria-hidden="true" onClick={() => setNavOpen(false)} />}
+      {look.layout === "magazine" && !isNarrow && (
+        <nav className="pw-tabs" aria-label={t("pw.sections")}>
+          <A href={base} className={"pw-tab" + (route.kind === "home" ? " is-active" : "")} aria-current={route.kind === "home" ? "page" : undefined}>
+            {t("wiki.home")}
+          </A>
+          {cols.slice(0, 8).map((c) => (
+            <A key={c.id} href={`${base}/collection/${encodeURIComponent(c.id)}`} className={"pw-tab" + (activeCol?.id === c.id ? " is-active" : "")} aria-current={activeCol?.id === c.id && !activeRow ? "page" : undefined}>
+              <span className="pw-dot" style={{ background: c.color || DEFAULT_COLOR }} />
+              {c.name}
+            </A>
+          ))}
+          {snap.worldMap?.imagePath && (
+            <A href={`${base}/map`} className={"pw-tab" + (route.kind === "map" ? " is-active" : "")} aria-current={route.kind === "map" ? "page" : undefined}>
+              <Icon name="map" size={14} />
+              {snap.worldMap.name || t("term.worldMap")}
+            </A>
+          )}
+        </nav>
+      )}
+      {drawerNav && navOpen && <div className="pw-scrim" aria-hidden="true" onClick={() => setNavOpen(false)} />}
       <div className="pw-body">
         {nav}
         <main id="pw-main" className="pw-main" tabIndex={-1}>
@@ -1092,6 +1206,7 @@ const PublicWiki: React.FC = () => {
             {toc}
           </div>
           <footer className="pw-foot">
+            {look.footerText && <span className="pw-foot-note" dir="auto">{look.footerText}</span>}
             {updated && !isNaN(updated.getTime()) && <span>{t("pw.updated").replace("{date}", updated.toLocaleDateString(lang, { year: "numeric", month: "long", day: "numeric" }))}</span>}
             <span>
               {t("pw.madeWith")} <a href="https://rpgstorytoolkit.com/?ref=wiki" target="_blank" rel="noopener">RPG Story Toolkit</a>
