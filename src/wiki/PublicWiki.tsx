@@ -12,6 +12,7 @@ import WorldMapWiki from "../WorldMapWiki";
 import type { EntityLink } from "../types";
 import { applyNoIndex, applyPageSeo } from "./seo";
 import { bodyText, renderRich, type Heading } from "./richRender";
+import { Spoiler } from "./Spoiler";
 import { appearanceVars, normalizeAppearance } from "./appearance";
 import "./wiki.css";
 
@@ -37,7 +38,7 @@ const DEFAULT_COLOR = "#7c5cff";
 
 const rowLabel = (row: any): string => {
   const v = row?.values ?? {};
-  for (const k of ["name", "title", "label", "Name"]) if (typeof v[k] === "string" && v[k].trim()) return v[k].trim();
+  for (const k of ["name", "title", "label", "Name"]) if (typeof v[k] === "string" && v[k].trim() && !/^\u2588+$/.test(v[k])) return v[k].trim();
   return "";
 };
 
@@ -68,10 +69,20 @@ const markMatch = (text: string, q: string): React.ReactNode => {
   );
 };
 
-const fmtValue = (v: any, yes: string, no: string): string => {
+// A property value. A redacted one (only bars) shows as the redaction bar.
+const fmtValue = (v: any, yes: string, no: string, redacted?: string): React.ReactNode => {
+  if (redacted && typeof v === "string" && /^\u2588+$/.test(v)) {
+    return <span className="pw-redacted" role="img" aria-label={redacted} title={redacted}>{v}</span>;
+  }
   if (v === true || v === "true") return yes;
   if (v === false || v === "false") return no;
   return String(v);
+};
+
+// A record's property for display: wrapped in a spoiler when the author set it so.
+const fmtCell = (row: { spoilerFields?: string[] } | null | undefined, fieldId: string, v: unknown, t: (k: string) => string): React.ReactNode => {
+  const shown = fmtValue(v, t("pw.yes"), t("pw.no"), t("pw.redacted"));
+  return row?.spoilerFields?.includes(fieldId) ? <Spoiler label={t("pw.spoiler")}>{shown}</Spoiler> : shown;
 };
 
 // ── Icons (stroke SVGs, same family as the app's UiIcon) ───────────────────────
@@ -293,7 +304,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
       if (le) {
         return {
           col: { id: cid, name: le.collectionName, color: le.color, schema: le.schema },
-          row: { id: eid, values: le.values, cover: le.cover },
+          row: { id: eid, values: le.values, cover: le.cover, spoilerFields: le.spoilerFields },
           published: !!le.published,
         };
       }
@@ -306,11 +317,13 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
       const k = `${l.collectionId}:${l.entityId}`;
       const list = back.get(k) ?? [];
       if (list.some((x) => x.href === item.href)) return;
+      // A link inside a spoiler would give the spoiler away: no backlink for it.
+      if (/^\u2591+$/.test(text.slice(l.start, l.end))) return;
       // The sentence around the link.
       const s = Math.max(text.lastIndexOf(".", l.start) + 1, text.lastIndexOf("\n", l.start) + 1, l.start - 90);
       const nl = text.indexOf("\n", l.end);
       const e = Math.min(nl < 0 ? text.length : nl, l.end + 110);
-      const raw = text.slice(s, e).replace(/\u2588+/g, "\u2588\u2588\u2588").trim();
+      const raw = text.slice(s, e).replace(/\u2588+/g, "\u2588\u2588\u2588").replace(/\u2591+/g, "\u2026").trim();
       const cut = e < text.length && e === l.end + 110;
       list.push({ ...item, snippet: (l.start - s >= 90 ? "\u2026" : "") + clip(raw, 170) + (cut ? "\u2026" : "") });
       back.set(k, list);
@@ -365,8 +378,8 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
     for (const c of cols) {
       out.push({ kind: "table", title: c.name, sub: "", text: "", href: `${base}/collection/${encodeURIComponent(c.id)}`, color: c.color });
       for (const r of c.rows ?? []) {
-        const vals = Object.entries(r.values ?? {}).filter(([k]) => k !== "description" && k !== "name").map(([, v]) => String(v ?? "")).join(" · ");
-        out.push({ kind: "record", title: rowLabel(r) || t("common.untitled"), sub: c.name, text: `${String(r.values?.description ?? "").replace(/█+/g, "")} ${vals}`, href: recordHref(c.id, r.id), color: c.color });
+        const vals = Object.entries(r.values ?? {}).filter(([k]) => k !== "description" && k !== "name" && !(r.spoilerFields ?? []).includes(k)).map(([, v]) => String(v ?? "")).filter((v) => !/^\u2588+$/.test(v)).join(" · ");
+        out.push({ kind: "record", title: rowLabel(r) || t("common.untitled"), sub: c.name, text: `${String(r.values?.description ?? "").replace(/█+/g, "").replace(/\u2591+/g, "\u2026")} ${vals}`, href: recordHref(c.id, r.id), color: c.color });
       }
     }
     return out;
@@ -471,7 +484,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
   };
 
   const rich = (body: any, opts?: { dropLeadingH1?: boolean; idPrefix?: string }) =>
-    renderRich(body, { renderLink, redactedLabel: t("pw.redacted"), ...opts });
+    renderRich(body, { renderLink, redactedLabel: t("pw.redacted"), spoilerLabel: t("pw.spoiler"), ...opts });
 
   // ── Current page ───────────────────────────────────────────────────────────
   const activeDoc =
@@ -542,7 +555,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
         const name = rowLabel(activeRow) || t("common.untitled");
         canonical = `${colUrl}?entity=${encodeURIComponent(activeRow.id)}`;
         title = `${name} · ${activeCol.name} · ${siteTitle}`;
-        desc = clip(String(activeRow.values?.description ?? "").replace(/█+/g, ""), 160) || siteDesc;
+        desc = clip(String(activeRow.values?.description ?? "").replace(/█+/g, "").replace(/\u2591+/g, "\u2026"), 160) || siteDesc;
         type = "article";
         crumbs.push({ name, url: canonical });
         ld.push({ "@context": "https://schema.org", "@type": "WebPage", name, description: desc, url: canonical, isPartOf: site, about: { "@type": "Thing", name, description: desc } });
@@ -734,7 +747,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
   const recordCard = (c: any, r: any) => {
     const cover = r.cover?.path ? coverUrls[r.cover.path] : "";
     const label = rowLabel(r) || t("common.untitled");
-    const desc = String(r.values?.description ?? "").replace(/█+/g, "███");
+    const desc = String(r.values?.description ?? "").replace(/█+/g, "███").replace(/\u2591+/g, "\u2026");
     const firstField = (c.schema ?? []).find((f: any) => f.id !== "name" && r.values?.[f.id] != null && String(r.values[f.id]).trim() !== "");
     return (
       <A key={r.id} href={recordHref(c.id, r.id)} className="pw-card">
@@ -747,7 +760,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
             <span className="pw-card-text" dir="auto">{clip(desc, 120)}</span>
           ) : firstField ? (
             <span className="pw-card-text" dir="auto">
-              {firstField.label}: {fmtValue(r.values[firstField.id], t("pw.yes"), t("pw.no"))}
+              {firstField.label}: {fmtCell(r, firstField.id, r.values[firstField.id], t)}
             </span>
           ) : null}
         </span>
@@ -782,7 +795,10 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
   const linkedRecords = (doc: any) => {
     const seen = new Set<string>();
     const items: { col: any; row: any }[] = [];
+    const text = String(doc.content ?? "");
     for (const l of doc.entityLinks ?? []) {
+      // Links inside a spoiler would give it away.
+      if (/^\u2591+$/.test(text.slice(l.start, l.end))) continue;
       const k = `${l.collectionId}:${l.entityId}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -827,7 +843,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
     const color = activeCol.color || DEFAULT_COLOR;
     const fields = (activeCol.schema ?? [])
       .filter((f: any) => f.id !== "name" && f.id !== "id" && f.id !== "description")
-      .map((f: any) => ({ label: String(f.label ?? f.id), value: activeRow.values?.[f.id] }))
+      .map((f: any) => ({ id: String(f.id), label: String(f.label ?? f.id), value: activeRow.values?.[f.id] }))
       .filter((f: any) => f.value != null && String(f.value).trim() !== "");
     const hasDesc = activeCol.descriptionEnabled !== false && (String(activeRow.descriptionRich ?? "").trim() || String(activeRow.values?.description ?? "").trim());
     const desc = hasDesc
@@ -852,7 +868,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
                 {fields.map((f: any) => (
                   <div key={f.label} className="pw-infobox-row">
                     <dt>{f.label}</dt>
-                    <dd dir="auto">{fmtValue(f.value, t("pw.yes"), t("pw.no"))}</dd>
+                    <dd dir="auto">{fmtCell(activeRow, f.id, f.value, t)}</dd>
                   </div>
                 ))}
               </dl>
@@ -1036,11 +1052,11 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
       const bottom = top === undefined ? window.innerHeight - preview.rect.top + 8 : undefined;
       const label = rowLabel(ent.row) || t("common.untitled");
       const cover = ent.row.cover?.path ? coverUrls[ent.row.cover.path] : "";
-      const desc = String(ent.row.values?.description ?? "").replace(/█+/g, "███");
+      const desc = String(ent.row.values?.description ?? "").replace(/█+/g, "███").replace(/\u2591+/g, "\u2026");
       const props = (ent.col.schema ?? [])
         .filter((f: any) => !["id", "name", "description"].includes(f.id))
-        .map((f: any) => [String(f.label ?? f.id), ent.row.values?.[f.id]] as const)
-        .filter(([, v]: readonly [string, any]) => v != null && String(v).trim() !== "")
+        .map((f: any) => [String(f.label ?? f.id), ent.row.values?.[f.id], String(f.id)] as const)
+        .filter(([, v]: readonly [string, any, string]) => v != null && String(v).trim() !== "")
         .slice(0, 4);
       previewCard = (
         <div
@@ -1058,8 +1074,8 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
             {desc && <p dir="auto">{clip(desc, 180)}</p>}
             {props.length > 0 && (
               <dl>
-                {props.map(([k, v]: readonly [string, any]) => (
-                  <div key={k}><dt>{k}</dt><dd dir="auto">{fmtValue(v, t("pw.yes"), t("pw.no"))}</dd></div>
+                {props.map(([k, v, fid]: readonly [string, any, string]) => (
+                  <div key={k}><dt>{k}</dt><dd dir="auto">{fmtCell(ent.row, fid, v, t)}</dd></div>
                 ))}
               </dl>
             )}

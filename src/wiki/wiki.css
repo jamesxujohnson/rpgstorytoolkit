@@ -769,3 +769,37 @@ a.pw-kicker:hover { color: var(--text); }
   .pw.layout-book .pw-prose { font-size: 17px; }
   .pw-grid.is-gallery { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
+
+/* Spoilers (richRender.tsx Spoiler): blurred until the reader clicks. The text is
+   there but drawn only as a soft shadow, on a grey pill. */
+.pw-spoiler:not(.is-revealed) {
+  color: transparent;
+  text-decoration-color: transparent;
+  text-shadow: 0 0 7px color-mix(in srgb, var(--text) 75%, transparent);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-radius: 4px;
+  padding: 0.05em 0.15em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: pointer;
+  user-select: none;
+  transition: background 120ms ease;
+}
+.pw-spoiler:not(.is-revealed) * {
+  color: transparent !important;
+  text-shadow: inherit;
+  background: none !important;
+  border-color: transparent !important;
+  text-decoration-color: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+.pw-spoiler:not(.is-revealed):hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.pw-spoiler:not(.is-revealed):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pw-spoiler.is-revealed {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-radius: 4px;
+  animation: pw-spoiler-in 220ms ease-out;
+}
+@keyframes pw-spoiler-in { from { text-shadow: 0 0 7px var(--text); color: transparent; } to { text-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .pw-spoiler.is-revealed { animation: none; } }

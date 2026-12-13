@@ -38,6 +38,7 @@ import type {
   WorldMapEntry,
   WorldNameCtx,
   TimelineLine,
+  WikiFieldVisibility,
 } from "./types";
 import StoryEditor from "./StoryEditor";
 import { AiConnectDialog } from "./AiConnectDialog";
@@ -123,6 +124,7 @@ import { buildWikiSnapshot } from "./wiki/wikiSnapshot";
 import { cleanAppearance, type WikiAppearance } from "./wiki/appearance";
 import { WikiAppearanceControls, WikiPreviewOverlay } from "./wiki/WikiAppearanceEditor";
 import { redactForWiki } from "./wiki/redact";
+import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
 import { LANGS, LanguageSelect, useLang } from "./i18n";
 import { PersonaPrompt } from "./PersonaPrompt";
 import { getPersona, experienceFor, type PersonaId } from "./persona";
@@ -8314,6 +8316,44 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
   };
 
+  // Public wiki visibility of a property: for a whole column, or one record's cell
+  // (undefined = follow the column). Defaults are dropped so the data stays small.
+  const setColumnWikiVisibility = (collectionId: Id, fieldId: Id, vis: WikiFieldVisibility | undefined) => {
+    setProject((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        collections: prev.collections.map((c) => {
+          if (c.id !== collectionId) return c;
+          const next = { ...(c.wikiFields ?? {}) };
+          if (!vis || vis === "shown") delete next[fieldId]; else next[fieldId] = vis;
+          const { wikiFields: _drop, ...rest } = c;
+          void _drop;
+          return Object.keys(next).length ? { ...rest, wikiFields: next } : rest;
+        }),
+      };
+    });
+  };
+  const setCellWikiVisibility = (collectionId: Id, rowId: Id, fieldId: Id, vis: WikiFieldVisibility | undefined) => {
+    setProject((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        collections: prev.collections.map((c) => c.id !== collectionId ? c : {
+          ...c,
+          rows: c.rows.map((r) => {
+            if (r.id !== rowId) return r;
+            const next = { ...(r.wikiCells ?? {}) };
+            if (!vis) delete next[fieldId]; else next[fieldId] = vis;
+            const { wikiCells: _drop, ...rest } = r;
+            void _drop;
+            return Object.keys(next).length ? { ...rest, wikiCells: next } : rest;
+          }),
+        }),
+      };
+    });
+  };
+
   const updateRecordDescriptionLinks = (collectionId: Id, rowId: Id, links: EntityLink[]) => {
     setProject((prev) => {
       if (!prev) return prev;
@@ -11880,16 +11920,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
             {(() => {
               // Redacted passages in what's being published (they're masked in the snapshot).
-              let n = 0;
-              for (const d of project.documents) if (wikiDraftDocIds.includes(d.id)) n += redactForWiki((d as any).richContent ?? "", "", []).redactedCount;
+              let n = 0, sp = 0;
+              const count = (rich: unknown) => { const m = redactForWiki(rich ?? "", "", []); n += m.redactedCount; sp += m.spoilerCount; };
+              for (const d of project.documents) if (wikiDraftDocIds.includes(d.id)) count((d as any).richContent);
               for (const c of project.collections) {
                 if (!wikiDraftColIds.includes(c.id) || c.descriptionEnabled === false) continue;
-                for (const r of c.rows) if (r.descriptionRich) n += redactForWiki(r.descriptionRich, "", []).redactedCount;
+                for (const r of c.rows) if (r.descriptionRich) count(r.descriptionRich);
               }
               return (
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 10, border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", background: "var(--bg-surface)", fontSize: 13, lineHeight: 1.45 }}>
                   <span aria-hidden="true" style={{ display: "inline-block", flexShrink: 0, width: 26, height: 10, marginTop: 4, borderRadius: 2, background: "var(--text)" }} />
-                  <span style={{ color: "var(--text-2)" }}>{n > 0 ? t("wiki.redactedNote").replace("{n}", String(n)) : t("wiki.redactHint")}</span>
+                  <span style={{ color: "var(--text-2)" }}>
+                    {n > 0 ? t("wiki.redactedNote").replace("{n}", String(n)) : t("wiki.redactHint")}{" "}
+                    {sp > 0 ? t("wiki.spoilerNote").replace("{n}", String(sp)) : t("wiki.spoilerHint")}
+                  </span>
                 </div>
               );
             })()}
@@ -12895,7 +12939,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                     const raw = recordPageRow!.values[f.id];
                                     return (
                                       <React.Fragment key={f.id}>
-                                        <label style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 600 }}>{f.label}</label>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+                                          <label style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</label>
+                                          {f.id !== "id" && f.id !== "name" && (
+                                            <WikiVisibilityButton
+                                              scope="record"
+                                              value={recordPageRow!.wikiCells?.[f.id]}
+                                              inherited={recordPageCollection?.wikiFields?.[f.id] ?? "shown"}
+                                              onChange={(v) => setCellWikiVisibility(cid, rid, f.id, v)}
+                                            />
+                                          )}
+                                        </div>
                                         {f.type === "bool" ? (
                                           <input type="checkbox" checked={raw === "true" || raw === 1}
                                             onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.checked ? "true" : "false")}
@@ -13172,7 +13226,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                   }}
                                 >
                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                                    <div style={{ fontWeight: 800, fontSize: 12 }}>{f.label}</div>
+                                    <div style={{ fontWeight: 800, fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</div>
+                                    {f.id !== "id" && f.id !== "name" && f.id !== "description" && (
+                                      <WikiVisibilityButton
+                                        scope="column"
+                                        value={activeCollection.wikiFields?.[f.id]}
+                                        onChange={(v) => setColumnWikiVisibility(activeCollection.id, f.id, v)}
+                                      />
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => deleteFieldFromCollection(activeCollection.id, f.id)}

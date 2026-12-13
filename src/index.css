@@ -1237,6 +1237,17 @@ mark[data-lexical-text="true"] {
   padding: 0 1px;
 }
 
+/* Spoiler (Lexical capitalize bit, see src/wiki/redact.ts): readable for the author,
+   dotted outline + soft tint so it reads as "hidden until clicked" on the wiki. */
+.se-text-spoiler {
+  text-transform: none;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.se-text-redacted.se-text-spoiler { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent); }
+
 /* ── Wiki look controls (src/wiki/WikiAppearanceEditor.tsx) ───────────────── */
 .wa { display: flex; flex-direction: column; gap: 16px; }
 .wa-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
@@ -1308,3 +1319,19 @@ mark[data-lexical-text="true"] {
   .wa-overlay-stage, .wa-overlay-panel { height: auto; }
   .wa-palettes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Wiki visibility of a table property (WikiVisibilityButton.tsx) */
+.wv-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--text-dim); cursor: pointer; flex-shrink: 0; opacity: 0.55; transition: opacity 120ms ease, background 120ms ease; }
+.wv-btn:hover, .wv-btn:focus-visible, .wv-btn[aria-expanded="true"] { opacity: 1; background: var(--bg-hover); }
+.wv-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wv-btn.is-spoiler, .wv-btn.is-redacted, .wv-btn.is-hidden { opacity: 1; color: var(--accent-text); }
+.wv-btn.is-own { box-shadow: inset 0 0 0 1px var(--accent); }
+th .wv-btn.is-shown { opacity: 0; }
+th:hover .wv-btn.is-shown, th .wv-btn.is-shown:focus-visible, th .wv-btn.is-shown[aria-expanded="true"] { opacity: 0.7; }
+.wv-menu .wv-note { font-size: 11.5px; line-height: 1.4; color: var(--text-dim); padding: 0 9px 6px; }
+.wv-menu .wv-item { align-items: flex-start; padding-top: 7px; padding-bottom: 7px; }
+.wv-menu .wv-ico { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; color: var(--text-2); flex-shrink: 0; }
+.wv-menu .wv-ico.is-spoiler, .wv-menu .wv-ico.is-redacted, .wv-menu .wv-ico.is-hidden { color: var(--accent-text); }
+.wv-menu .wv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wv-menu .wv-text small { font-size: 11.5px; font-weight: 400; color: var(--text-dim); line-height: 1.35; }
+.wv-menu .wv-check { margin-top: 3px; color: var(--accent-text); flex-shrink: 0; }

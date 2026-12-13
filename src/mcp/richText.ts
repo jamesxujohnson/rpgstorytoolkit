@@ -15,7 +15,7 @@
 import type { Collection, CollectionRow, EntityLink, Id } from "../types";
 
 // Lexical text format bits.
-const BOLD = 1, ITALIC = 2, STRIKE = 4, UNDERLINE = 8, CODE = 16, REDACT = 128; // REDACT = Lexical highlight bit, see src/wiki/redact.ts
+const BOLD = 1, ITALIC = 2, STRIKE = 4, UNDERLINE = 8, CODE = 16, REDACT = 128, SPOILER = 1024; // REDACT = Lexical highlight bit, SPOILER = capitalize bit, see src/wiki/redact.ts
 
 export interface RecordRef {
   collection: Collection;
@@ -172,7 +172,7 @@ function wrapRange(state: any, start: number, end: number, chipText: string, dat
 
 // ── Markdown out ─────────────────────────────────────────────────────────────
 
-const escapeMd = (s: string) => s.replace(/([\\*_~`[\]])/g, "\\$1").replace(/\|(?=\|)/g, "\\|");
+const escapeMd = (s: string) => s.replace(/([\\*_~`[\]])/g, "\\$1").replace(/\|(?=\|)/g, "\\|").replace(/>(?=!)/g, "\\>");
 
 function fmtWrap(text: string, format: number): string {
   if (!text) return text;
@@ -185,6 +185,7 @@ function fmtWrap(text: string, format: number): string {
   if (format & STRIKE) inner = `~~${inner}~~`;
   if (format & ITALIC) inner = `*${inner}*`;
   if (format & BOLD) inner = `**${inner}**`;
+  if (format & SPOILER) inner = `>!${inner}!<`;
   if (format & REDACT) inner = `||${inner}||`;
   return m[1] + inner + m[3];
 }
@@ -274,6 +275,7 @@ function parseInline(s: string, format: number, out: Seg[]): void {
     if (c === "~" && tryPair("~~", "~~", STRIKE)) continue;
     if (c === "<" && tryPair("<u>", "</u>", UNDERLINE)) continue;
     if (c === "|" && tryPair("||", "||", REDACT)) continue;
+    if (c === ">" && tryPair(">!", "!<", SPOILER)) continue;
     // _italic_ only at a word boundary, so snake_case and RECORD_IDS stay as they are.
     if (c === "_" && !/\w/.test(s[i - 1] ?? "")) {
       const j = s.indexOf("_", i + 1);

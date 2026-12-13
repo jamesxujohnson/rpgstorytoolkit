@@ -380,6 +380,8 @@ const theme = {
     italic: "se-text-italic",
     // Lexical's highlight bit is the app's "redacted" mark (see src/wiki/redact.ts).
     highlight: "se-text-redacted",
+    // Lexical's capitalize bit is the app's "spoiler" mark (click to reveal on the wiki).
+    capitalize: "se-text-spoiler",
   },
 };
 
@@ -398,16 +400,18 @@ const ToolbarPlugin: React.FC = () => {
   const onItalic = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "italic");
   // Redacted = hidden on the public wiki (only the author sees it).
   const onRedact = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "highlight");
-  const [active, setActive] = React.useState({ bold: false, italic: false, redact: false });
+  // Spoiler = blurred on the public wiki until a reader clicks it.
+  const onSpoiler = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "capitalize");
+  const [active, setActive] = React.useState({ bold: false, italic: false, redact: false, spoiler: false });
 
   React.useEffect(() => {
     const read = () => {
       editor.getEditorState().read(() => {
         const sel = $getSelection();
         const next = $isRangeSelection(sel)
-          ? { bold: sel.hasFormat("bold"), italic: sel.hasFormat("italic"), redact: sel.hasFormat("highlight") }
-          : { bold: false, italic: false, redact: false };
-        setActive((p) => (p.bold === next.bold && p.italic === next.italic && p.redact === next.redact ? p : next));
+          ? { bold: sel.hasFormat("bold"), italic: sel.hasFormat("italic"), redact: sel.hasFormat("highlight"), spoiler: sel.hasFormat("capitalize") }
+          : { bold: false, italic: false, redact: false, spoiler: false };
+        setActive((p) => (p.bold === next.bold && p.italic === next.italic && p.redact === next.redact && p.spoiler === next.spoiler ? p : next));
       });
     };
     const offUpdate = editor.registerUpdateListener(read);
@@ -485,6 +489,19 @@ const ToolbarPlugin: React.FC = () => {
           <path d="M3 5h8M3 19h12M15 5h6" />
         </svg>
         <span>{t("editor.redact")}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onSpoiler}
+        className={"toolBtn toolBtn-redact" + (active.spoiler ? " is-on" : "")}
+        aria-pressed={active.spoiler}
+        title={t("editor.spoilerTip")}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2.1 12.3a1 1 0 0 1 0-.6 10.7 10.7 0 0 1 19.8 0 1 1 0 0 1 0 .6 10.7 10.7 0 0 1-19.8 0" strokeDasharray="2.5 2.5" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <span>{t("editor.spoiler")}</span>
       </button>
 
       <div style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />

@@ -2,8 +2,8 @@
 // Pure, so it can be tested in Node. Redacted text is masked here (see redact.ts):
 // nothing marked redacted, no private pin note and no secret pin ever leaves the
 // author's project through this function.
-import type { Collection, CollectionRow, EntityLink, Id, Project } from "../types";
-import { redactForWiki } from "./redact";
+import type { Collection, CollectionRow, EntityLink, Id, Project, WikiFieldVisibility } from "../types";
+import { REDACT_CHAR, redactForWiki } from "./redact";
 
 // Copy of a world-map pin without its private note.
 const withoutPinNote = <T extends { note?: string }>(pin: T): T => {
@@ -38,14 +38,42 @@ function makeDescriber() {
   };
 }
 
-const publicValues = (r: CollectionRow, description: string) => {
+// A property's wiki visibility for one record: the record's own setting, else the
+// column's, else shown. The ID, Name and Description fields can't be hidden this way
+// (the Description has in-text redaction instead).
+export const fieldVisibility = (c: Collection, r: CollectionRow, fieldId: string): WikiFieldVisibility => {
+  if (fieldId === "id" || fieldId === "name" || fieldId === "description") return "shown";
+  return r.wikiCells?.[fieldId] ?? c.wikiFields?.[fieldId] ?? "shown";
+};
+
+// The bar that stands in for a redacted property. Fixed length, so it never
+// gives away how long the value is.
+export const REDACTED_VALUE = REDACT_CHAR.repeat(6);
+
+const publicValues = (c: Collection, r: CollectionRow, description: string) => {
   const values: Record<string, any> = {};
   for (const [k, v] of Object.entries(r.values ?? {})) {
     if (k === "id") continue; // do not expose the ID field
-    values[k] = k === "description" ? description : (v as any);
+    if (k === "description") { values[k] = description; continue; }
+    const vis = fieldVisibility(c, r, k);
+    if (vis === "hidden") continue; // left out entirely
+    // Redacted: the real value never leaves the project, only a bar (and only when
+    // there is a value, so an empty cell doesn't suddenly look secret).
+    values[k] = vis === "redacted" ? (v == null || String(v).trim() === "" ? v : REDACTED_VALUE) : (v as any);
   }
   return values;
 };
+
+// Fields of a record shown as spoilers (blurred until a reader clicks). Only when set.
+const spoilerFields = (c: Collection, r: CollectionRow) => {
+  const ids = Object.keys(r.values ?? {}).filter((k) => fieldVisibility(c, r, k) === "spoiler" && String(r.values[k] ?? "").trim() !== "");
+  return ids.length ? { spoilerFields: ids } : {};
+};
+
+// A column hidden for every record drops out of the published schema too, unless
+// some record shows it.
+const publicSchema = (c: Collection) =>
+  (c.schema ?? []).filter((f) => f.id !== "id" && (c.wikiFields?.[f.id] !== "hidden" || (c.rows ?? []).some((r) => fieldVisibility(c, r, f.id) !== "hidden")));
 
 export function buildWikiSnapshot(p: Project, docIds: Id[], colIds: Id[]) {
   const docSet = new Set(docIds);
@@ -62,14 +90,15 @@ export function buildWikiSnapshot(p: Project, docIds: Id[], colIds: Id[]) {
       color: c.color,
       folderPath: c.folderPath ?? [],
       // The Description renders as the page body, not in the field list.
-      schema: (c.schema ?? []).filter((f) => f.id !== "id" && f.id !== "description"),
+      schema: publicSchema(c).filter((f) => f.id !== "description"),
       descriptionEnabled: c.descriptionEnabled !== false,
       rows: (c.rows ?? []).map((r) => {
         const d = describe(c, r);
         return {
           id: r.id, // internal id (not rendered publicly)
-          values: publicValues(r, d.text),
+          values: publicValues(c, r, d.text),
           cover: coverOf(r), // only the cover image is published
+          ...spoilerFields(c, r),
           descriptionRich: d.rich,
           descriptionLinks: d.links,
         };
@@ -107,9 +136,10 @@ export function buildWikiSnapshot(p: Project, docIds: Id[], colIds: Id[]) {
       collectionName: col.name,
       color: col.color,
       published: colSet.has(col.id),
-      schema: (col.schema ?? []).filter((f) => f.id !== "id"),
-      values: publicValues(row, describe(col, row).text),
+      schema: publicSchema(col),
+      values: publicValues(col, row, describe(col, row).text),
       cover: coverOf(row),
+      ...spoilerFields(col, row),
     };
   };
   for (const d of documents) d.entityLinks.forEach(addLinked);

@@ -47,7 +47,15 @@ export interface CollectionRow {
   // Record links inside String cells, keyed by field id. `values[fieldId]` stays the
   // plain-text mirror; this holds the Lexical JSON + chips (only for cells with links).
   cellLinks?: Record<string, { richValue: string; links: EntityLink[] }>;
+
+  // Public wiki: per-record override of a property's visibility, keyed by field id
+  // ("shown" overrides a column that is redacted/hidden). Absent = follow the column.
+  wikiCells?: Record<string, WikiFieldVisibility>;
 }
+
+// How a property appears on the public wiki: shown, blurred until clicked (spoiler),
+// a black bar (redacted), or left out (hidden).
+export type WikiFieldVisibility = "shown" | "spoiler" | "redacted" | "hidden";
 
 export interface Collection {
   id: Id;
@@ -63,6 +71,9 @@ export interface Collection {
   descriptionEnabled?: boolean; // default true; when false, hide the Description column/body
   schema: CollectionField[];
   rows: CollectionRow[];
+  // Public wiki: columns that are redacted or hidden for every record (field id ->
+  // visibility). Absent = shown. Records can override per cell (row.wikiCells).
+  wikiFields?: Record<string, WikiFieldVisibility>; // never "shown" (dropped)
 }
 
 export interface EntityLink {

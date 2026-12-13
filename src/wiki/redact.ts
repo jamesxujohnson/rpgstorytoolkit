@@ -17,6 +17,15 @@ import type { EntityLink } from "../types";
 
 export const REDACT_FORMAT = 1 << 7;
 
+// Spoilers: text readers can reveal with a click (blurred until then). Stored as
+// Lexical's "capitalize" format bit (1 << 10), which the app uses for nothing else;
+// the editor's theme gives it a spoiler look instead of capitalising. Unlike redacted
+// text, spoiler text IS published, but `redactForWiki` hides it from the plain
+// `content` (used for search, snippets, descriptions and crawler HTML) by swapping
+// each character for SPOILER_CHAR, so offsets stay the same.
+export const SPOILER_FORMAT = 1 << 10;
+export const SPOILER_CHAR = "\u2591"; // ░
+
 // A serialized Lexical node, as far as this code needs to know.
 export type LexNode = { type?: string; text?: string; format?: number | string; children?: LexNode[]; [key: string]: unknown };
 export type LexState = { root: LexNode };
@@ -24,6 +33,9 @@ export const REDACT_CHAR = "█"; // █
 
 export const isRedacted = (node: LexNode): boolean =>
   typeof node?.format === "number" && (node.format & REDACT_FORMAT) !== 0;
+
+export const isSpoiler = (node: LexNode): boolean =>
+  typeof node?.format === "number" && (node.format & SPOILER_FORMAT) !== 0;
 
 // Length of the bar shown for a redacted run of `n` characters.
 export const maskLength = (n: number): number => Math.max(6, Math.ceil(n / 6) * 6);
@@ -89,10 +101,39 @@ export interface RedactedBody {
   content: string;
   entityLinks: EntityLink[];
   redactedCount: number;
+  spoilerCount: number;
 }
 
-// Mask every redacted run in a document body for publishing.
+// Hide spoiler text from a body's plain text (same length, so link offsets hold).
+function maskSpoilerContent(state: LexState, content: string): { content: string; count: number } {
+  const ranges: [number, number][] = [];
+  const full = lexicalPlainText(state, (n, start) => {
+    if (isSpoiler(n) && !isRedacted(n)) ranges.push([start, start + String(n.text ?? "").length]);
+  });
+  if (!ranges.length) return { content, count: 0 };
+  const base = full.length === content.length ? content : full;
+  const chars = base.split("");
+  let count = 0, lastEnd = -1;
+  for (const [a, b] of ranges) {
+    if (b <= a) continue;
+    if (a !== lastEnd) count++;
+    lastEnd = b;
+    for (let i = a; i < b; i++) if (chars[i] !== "\n") chars[i] = SPOILER_CHAR;
+  }
+  return { content: chars.join(""), count };
+}
+
+// Mask redacted runs and hide spoilers from the plain text, for publishing.
 export function redactForWiki(richContent: unknown, content: string, links: EntityLink[]): RedactedBody {
+  const r = redactOnly(richContent, content, links);
+  const state = parseRich(r.richContent);
+  if (!state) return { ...r, spoilerCount: 0 };
+  const m = maskSpoilerContent(state, r.content);
+  return { ...r, content: m.content, spoilerCount: m.count };
+}
+
+// Mask every redacted run in a document body.
+function redactOnly(richContent: unknown, content: string, links: EntityLink[]): Omit<RedactedBody, "spoilerCount"> {
   const state = parseRich(richContent);
   if (!state) {
     return { richContent: typeof richContent === "string" ? richContent : "", content, entityLinks: links, redactedCount: 0 };

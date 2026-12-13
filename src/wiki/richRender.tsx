@@ -4,7 +4,8 @@
 // after horizontal rules, lists and line breaks too.
 import React from "react";
 import type { EntityLink } from "../types";
-import { REDACT_FORMAT, type LexNode } from "./redact";
+import { REDACT_FORMAT, SPOILER_FORMAT, type LexNode } from "./redact";
+import { Spoiler } from "./Spoiler";
 
 export interface WikiBody {
   richContent?: string;
@@ -21,6 +22,8 @@ export interface Heading {
 export interface RenderOpts {
   renderLink: (link: EntityLink, text: string, key: string) => React.ReactNode;
   redactedLabel: string;
+  // Spoiler text is blurred until clicked; this labels it ("Spoiler, click to reveal").
+  spoilerLabel?: string;
   // Prefix for heading anchors (unique per page).
   idPrefix?: string;
   // Drop a leading H1 (the page shows its own title).
@@ -40,8 +43,14 @@ const ZW = /[\u200B\uFEFF]/g;
 export const slugifyHeading = (s: string) =>
   s.toLowerCase().replace(ZW, "").trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "section";
 
+// Visible text of a node (spoiler text left out, e.g. for heading labels and anchors).
+let spoilerSeq = 0;
+
 const textOf = (n: LexNode): string =>
-  typeof n?.text === "string" ? n.text : Array.isArray(n?.children) ? n.children.map(textOf).join("") : "";
+  typeof n?.text === "string"
+    ? (typeof n.format === "number" && n.format & SPOILER_FORMAT ? "\u2026" : n.text)
+    : Array.isArray(n?.children) ? n.children.map(textOf).join("") : "";
+
 
 const alignStyle = (n: LexNode): React.CSSProperties | undefined => {
   const f = n?.format;
@@ -81,6 +90,10 @@ export function renderRich(body: WikiBody | null | undefined, opts: RenderOpts):
   }
 
   let pos = 0;
+  // Spoiler grouping: consecutive spoiler text nodes in one block share a group.
+  const renderId = ++spoilerSeq;
+  let spoilerGroup = 0;
+  let inSpoiler = false;
 
   const renderText = (n: LexNode, key: string): React.ReactNode => {
     const text = String(n.text ?? "");
@@ -112,12 +125,19 @@ export function renderRich(body: WikiBody | null | undefined, opts: RenderOpts):
     if (f & STRIKE) out = <s>{out}</s>;
     if (f & ITALIC) out = <em>{out}</em>;
     if (f & BOLD) out = <strong>{out}</strong>;
+    if (f & SPOILER_FORMAT && text.length) {
+      if (!inSpoiler) spoilerGroup++;
+      inSpoiler = true;
+      return <Spoiler key={key} label={opts.spoilerLabel ?? "Spoiler"} group={`r${renderId}-${spoilerGroup}`}>{out}</Spoiler>;
+    }
+    inSpoiler = false;
     return <React.Fragment key={key}>{out}</React.Fragment>;
   };
 
   // Walk children, advancing `pos` the way Lexical's ElementNode.getTextContent does.
   const renderChildren = (el: LexNode, key: string, inline: boolean): React.ReactNode[] => {
     const kids: LexNode[] = Array.isArray(el?.children) ? el.children : [];
+    inSpoiler = false;
     return kids.map((c, i) => {
       const node = inline ? renderInline(c, `${key}-${i}`) : renderBlock(c, `${key}-${i}`, i);
       if (Array.isArray(c?.children) && i !== kids.length - 1) pos += 2;
@@ -206,5 +226,5 @@ export function renderRich(body: WikiBody | null | undefined, opts: RenderOpts):
 
 // Plain text of a body, for snippets and search (redaction bars dropped).
 export function bodyText(body: WikiBody | null | undefined): string {
-  return String(body?.content ?? "").replace(ZW, "").replace(/█+/g, "").replace(/[ \t]+/g, " ");
+  return String(body?.content ?? "").replace(ZW, "").replace(/█+/g, "").replace(/\u2591+/g, "\u2026").replace(/[ \t]+/g, " ");
 }

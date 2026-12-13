@@ -392,7 +392,7 @@ function buildEntry(p: Project, ds: Dataset, spec: any, base?: DatasetEntry): Da
 
 // ── Tools ────────────────────────────────────────────────────────────────────
 
-const LINK_HELP = "Record links are written [visible text](record:Table#RECORD_ID), e.g. [Aria](record:Characters#ARIA). A link whose text is the record's name follows the record when it's renamed. Text between ||double bars|| is redacted: the author sees it, the public wiki shows a black bar instead (for spoilers and hidden lore).";
+const LINK_HELP = "Record links are written [visible text](record:Table#RECORD_ID), e.g. [Aria](record:Characters#ARIA). A link whose text is the record's name follows the record when it's renamed. Text between ||double bars|| is redacted: the author sees it, the public wiki shows a black bar instead (hidden lore readers must never see). Text between >!these marks!< is a spoiler: published, but blurred on the wiki until a reader clicks it.";
 
 const projectArg = { project: { type: "string", description: "Project name or id. Only needed when there's more than one; see list_projects." } };
 const schema = (props: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties: { ...projectArg, ...props }, required, additionalProperties: false });

@@ -21,7 +21,7 @@ const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 // Redacted passages arrive as runs of "█" (the real words are never published).
-const unmask = (s: string) => s.replace(/\u2588+/g, "[redacted]");
+const unmask = (s: string) => s.replace(/\u2588+/g, "[redacted]").replace(/\u2591+/g, "[spoiler]");
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
@@ -35,7 +35,8 @@ function lexicalText(rich: unknown): string {
   const out: string[] = [];
   const walk = (n: any) => {
     if (!n || typeof n !== "object") return;
-    if (typeof n.text === "string") out.push(n.text);
+    // Spoiler text (Lexical capitalize bit, 1 << 10) stays out of crawler HTML.
+    if (typeof n.text === "string") out.push(typeof n.format === "number" && n.format & 1024 ? "\u2591" : n.text);
     if (Array.isArray(n.children)) {
       n.children.forEach(walk);
       if (n.type === "paragraph" || n.type === "heading" || n.type === "listitem") out.push("\n");
@@ -47,8 +48,9 @@ function lexicalText(rich: unknown): string {
 
 function rowLabel(row: any): string {
   const v = row?.values ?? {};
-  for (const k of ["name", "title", "label"]) if (typeof v[k] === "string" && v[k].trim()) return v[k].trim();
-  const first = Object.values(v).find((x) => typeof x === "string" && x.trim() && x.length < 80);
+  const ok = (x: unknown): x is string => typeof x === "string" && !!x.trim() && !/^\u2588+$/.test(x); // not a redacted bar
+  for (const k of ["name", "title", "label"]) if (ok(v[k])) return v[k].trim();
+  const first = Object.values(v).find((x) => ok(x) && x.length < 80);
   return (first as string | undefined)?.trim() || "Untitled";
 }
 
@@ -136,13 +138,13 @@ export default async function handler(req: Request): Promise<Response> {
       if (sel) {
         const descText = unmask(lexicalText(sel.descriptionRich) || String(sel.values?.description ?? ""));
         const fields = (Array.isArray(c.schema) ? c.schema : [])
-          .map((f: any): [string, any] => [String(f.name ?? f.id), sel.values?.[f.id]])
+          .map((f: any): [string, any] => [String(f.name ?? f.id), (sel.spoilerFields ?? []).includes(f.id) ? "[spoiler]" : sel.values?.[f.id]])
           .filter(([, v]: [string, any]) => v !== undefined && v !== null && String(v).trim() !== "");
         title = `${rowLabel(sel)} · ${c.name} · ${siteTitle}`;
         crumbs.push([c.name, `${wikiHome}/collection/${encodeURIComponent(c.id)}`], [rowLabel(sel), `${wikiHome}/collection/${encodeURIComponent(c.id)}?entity=${encodeURIComponent(sel.id)}`]);
         desc = clip(descText.replace(/\s+/g, " ").trim(), 200) || siteDesc;
         body = `<h1>${esc(rowLabel(sel))}</h1>\n<p>${esc(c.name)}</p>\n${paras(clip(descText, MAX_TEXT))}` +
-          (fields.length ? `\n<dl>${fields.map(([k, v]: [string, any]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "");
+          (fields.length ? `\n<dl>${fields.map(([k, v]: [string, any]) => `<dt>${esc(k)}</dt><dd>${esc(unmask(String(v)))}</dd>`).join("")}</dl>` : "");
       } else {
         title = `${c.name} · ${siteTitle}`;
         crumbs.push([c.name, `${wikiHome}/collection/${encodeURIComponent(c.id)}`]);
