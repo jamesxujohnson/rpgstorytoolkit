@@ -1980,7 +1980,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // property visibility) appear only there. null = no published wiki.
   const wikiReach = useMemo(() => {
     const w = project?.view?.wiki;
-    if (!project || !w?.published) return null;
+    // Before the first publish, the pages and tables ticked in the publish dialog
+    // count too (saved when the dialog closes), so secrets can be marked before
+    // anything goes live.
+    const planned = !w?.published && Array.isArray(w?.includedDocumentIds) && Array.isArray(w?.includedCollectionIds);
+    if (!project || !w || (!w.published && !planned)) return null;
     const docs = new Set<Id>(Array.isArray(w.includedDocumentIds) ? w.includedDocumentIds : project.documents.map((d) => d.id));
     const cols = new Set<Id>(Array.isArray(w.includedCollectionIds) ? w.includedCollectionIds : project.collections.map((c) => c.id));
     const recs = new Set<string>();
@@ -5472,6 +5476,22 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setWikiDraftAppearance(w?.appearance ?? {});
 
     setWikiModalOpen(true);
+  };
+
+  // Closing the publish dialog without publishing keeps the ticked pages and tables,
+  // so the wiki controls (Redact, Spoiler, property eyes) show on them before the
+  // first publish. A published wiki only changes its lists by publishing.
+  const closeWikiModal = () => {
+    setWikiModalOpen(false);
+    const w = project?.view?.wiki;
+    if (!project || w?.published) return;
+    const same = (a: Id[] | undefined, b: Id[]) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
+    if (same(w?.includedDocumentIds, wikiDraftDocIds) && same(w?.includedCollectionIds, wikiDraftColIds)) return;
+    setProject((prev) => prev ? {
+      ...prev,
+      view: { ...(prev.view ?? {}), wiki: { ...(prev.view?.wiki ?? {}), includedDocumentIds: [...wikiDraftDocIds], includedCollectionIds: [...wikiDraftColIds] } },
+    } : prev);
+    setIsDirty(true);
   };
 
   const publishOrUpdateWiki = async () => {
@@ -11843,7 +11863,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         <Modal
           title={project.view?.wiki?.published ? t("wiki.titlePublished") : t("wiki.titleUnpublished")}
           width={920}
-          onClose={() => setWikiModalOpen(false)}
+          onClose={closeWikiModal}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: 12 }}>
@@ -12217,7 +12237,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
               <button
                 type="button"
-                onClick={() => setWikiModalOpen(false)}
+                onClick={closeWikiModal}
                 disabled={wikiBusy}
                 style={{
                   borderRadius: 8,

@@ -36,3 +36,23 @@ test("switching the app to Arabic turns it right-to-left", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("button", { name: "File", exact: true })).toHaveCount(0); // labels translated
 });
+
+test("pages ticked for the wiki get Redact and Spoiler before the first publish", async ({ page, sb }) => {
+  sb.signInAsPro();
+  await openApp(page);
+
+  await page.getByTitle(/new document/i).first().click();
+  await editor(page).click();
+  await page.keyboard.type("A twist");
+  const redact = page.getByRole("button", { name: "Redact", exact: true });
+  await expect(redact, "no wiki planned yet, so no wiki buttons").toHaveCount(0);
+
+  // Open the publish dialog (every page is ticked by default) and close it without publishing.
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Publish as a wiki/ }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await expect(redact).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Spoiler", exact: true })).toHaveCount(1);
+  expect(sb.tables.public_wikis?.[0]?.published ?? false, "nothing went live").toBe(false);
+});
