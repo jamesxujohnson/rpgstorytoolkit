@@ -44,7 +44,9 @@ commercial service (see [License](#license)).
 - **Dialogue pipeline** — author dialogue once, tag it by speaker and scene, and
   export it as structured, engine-readable JSON.
 - **Publish a wiki** — turn your world into a clean, browsable public wiki in one
-  click.
+  click, with search, infoboxes, backlinks and search-engine friendly pages.
+  Redact spoilers or hidden lore in your text and readers only ever see a black
+  bar: the real words never leave your project.
 
 ## Local-first, engine-readable
 
