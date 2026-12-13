@@ -22,6 +22,7 @@ import {
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
+  KEY_BACKSPACE_COMMAND,
   KEY_ESCAPE_COMMAND,
   KEY_TAB_COMMAND,
   type EditorState,
@@ -56,6 +57,8 @@ type Props = {
   compact?: boolean;
   autoFocus?: boolean; // focus on mount, caret at the end
   onBlur?: () => void;
+  onEnter?: () => void; // Enter with no record menu open (e.g. start the next line)
+  onBackspaceEmpty?: () => void; // Backspace in an empty field (e.g. remove the line)
 };
 
 const MAX_ITEMS = 8;
@@ -127,13 +130,19 @@ const ControllerPlugin: React.FC<{
   onSlash: (query: string | null, tail?: number) => void;
   menuOpen: boolean;
   onMenuKey: (key: "up" | "down" | "enter" | "escape") => void;
-}> = ({ onEditor, onSlash, menuOpen, onMenuKey }) => {
+  onEnter?: () => void;
+  onBackspaceEmpty?: () => void;
+}> = ({ onEditor, onSlash, menuOpen, onMenuKey, onEnter, onBackspaceEmpty }) => {
   const [editor] = useLexicalComposerContext();
   const menuOpenRef = React.useRef(menuOpen);
   const onMenuKeyRef = React.useRef(onMenuKey);
+  const onEnterRef = React.useRef(onEnter);
+  const onBackspaceEmptyRef = React.useRef(onBackspaceEmpty);
   React.useEffect(() => {
     menuOpenRef.current = menuOpen;
     onMenuKeyRef.current = onMenuKey;
+    onEnterRef.current = onEnter;
+    onBackspaceEmptyRef.current = onBackspaceEmpty;
   });
 
   React.useEffect(() => onEditor(editor), [editor, onEditor]);
@@ -157,6 +166,15 @@ const ControllerPlugin: React.FC<{
       editor.registerCommand(KEY_ENTER_COMMAND, (e) => {
         e?.preventDefault();
         if (menuOpenRef.current) onMenuKeyRef.current("enter");
+        else onEnterRef.current?.();
+        return true;
+      }, COMMAND_PRIORITY_HIGH),
+      editor.registerCommand(KEY_BACKSPACE_COMMAND, (e) => {
+        if (menuOpenRef.current || !onBackspaceEmptyRef.current) return false;
+        const empty = editor.getEditorState().read(() => $getRoot().getTextContent() === "");
+        if (!empty) return false;
+        e?.preventDefault();
+        onBackspaceEmptyRef.current();
         return true;
       }, COMMAND_PRIORITY_HIGH),
       ...([
@@ -178,7 +196,7 @@ const ControllerPlugin: React.FC<{
   return null;
 };
 
-const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records, onChange, placeholder, style, compact, autoFocus, onBlur }) => {
+const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records, onChange, placeholder, style, compact, autoFocus, onBlur, onEnter, onBackspaceEmpty }) => {
   const { t } = useLang();
   const wrapRef = React.useRef<HTMLDivElement | null>(null);
   const editorRef = React.useRef<LexicalEditor | null>(null);
@@ -229,6 +247,10 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
     if (autoFocus) e.focus(undefined, { defaultSelection: "rootEnd" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // autoFocus turning on later (e.g. after the line below was removed) focuses it too.
+  React.useEffect(() => {
+    if (autoFocus) editorRef.current?.focus(undefined, { defaultSelection: "rootEnd" });
+  }, [autoFocus]);
 
   const insertChip = (rec: LinkableRecord) => {
     const editor = editorRef.current;
@@ -393,7 +415,10 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
                   outline: "none",
                   minHeight: 18,
                   lineHeight: "18px",
-                  padding: compact ? "4px 6px" : "4px 30px 4px 6px",
+                  padding: compact ? "4px 6px" : undefined,
+                  paddingBlock: compact ? undefined : 4,
+                  paddingInlineStart: compact ? undefined : 6,
+                  paddingInlineEnd: compact ? undefined : 30,
                   ...(compact
                     ? { whiteSpace: "pre", overflowX: "auto", scrollbarWidth: "none" }
                     : { whiteSpace: "pre-wrap", wordBreak: "break-word" }),
@@ -401,7 +426,7 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
               />
             }
             placeholder={
-              <div style={{ position: "absolute", left: 6, top: 4, lineHeight: "18px", opacity: 0.4, pointerEvents: "none" }}>
+              <div style={{ position: "absolute", insetInlineStart: 6, top: 4, lineHeight: "18px", opacity: 0.4, pointerEvents: "none" }}>
                 {placeholder}
               </div>
             }
@@ -411,14 +436,15 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         <HistoryPlugin />
         <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
         <SyncPlugin fieldKey={fieldKey} value={value} richValue={richValue} lastEmittedRef={lastEmittedRef} />
-        <ControllerPlugin onEditor={onEditor} onSlash={onSlash} menuOpen={!!menu && items.length > 0} onMenuKey={onMenuKey} />
+        <ControllerPlugin onEditor={onEditor} onSlash={onSlash} menuOpen={!!menu && items.length > 0} onMenuKey={onMenuKey} onEnter={onEnter} onBackspaceEmpty={onBackspaceEmpty} />
       </LexicalComposer>
       {!compact && <button
         type="button"
         onMouseDown={(e) => e.preventDefault()}
         onClick={openLinkMenu}
         title={t("link.fieldTip")}
-        style={{ position: "absolute", right: 3, top: "50%", transform: "translateY(-50%)", width: 22, height: 20, border: "none", borderRadius: 4, background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 12, padding: 0 }}
+        className="ltf-link"
+        style={{ position: "absolute", insetInlineEnd: 3, top: "50%", transform: "translateY(-50%)", width: 22, height: 20, border: "none", borderRadius: 4, background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 12, padding: 0 }}
       >
         🔗
       </button>}

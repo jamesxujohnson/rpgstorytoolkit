@@ -28,5 +28,5 @@ test("a record opens as a page and its description is saved", async ({ page, sb 
 test("the Dialogue condition opens", async ({ page }) => {
   await openApp(page);
   await page.getByText("Dialogue", { exact: true }).click();
-  await expect(page.getByText(/subject|Entry/i).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Script" })).toBeVisible();
 });

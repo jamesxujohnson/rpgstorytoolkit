@@ -7,7 +7,8 @@ export type UiIconName =
   | "upload" | "download" | "export" | "chevronRight" | "chevronDown" | "chevronsUpDown"
   | "trash" | "layout" | "sidebar" | "sun" | "moon" | "monitor" | "timeline" | "map"
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
-  | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check";
+  | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check"
+  | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid";
 
 const P: Record<UiIconName, React.ReactNode> = {
   save: (
@@ -128,6 +129,14 @@ const P: Record<UiIconName, React.ReactNode> = {
   language: <path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6" />,
   star: <path d="M11.5 2.3a.5.5 0 0 1 1 0l2.3 4.7a2 2 0 0 0 1.5 1.1l5.2.8a.5.5 0 0 1 .3.9l-3.8 3.7a2 2 0 0 0-.6 1.8l.9 5.2a.5.5 0 0 1-.8.6l-4.6-2.5a2 2 0 0 0-1.9 0l-4.6 2.5a.5.5 0 0 1-.8-.6l.9-5.2a2 2 0 0 0-.6-1.8L1.6 9.8a.5.5 0 0 1 .3-.9l5.2-.8a2 2 0 0 0 1.5-1.1z" />,
   check: <path d="M20 6 9 17l-5-5" />,
+  search: <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM21 21l-4.3-4.3" />,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
+  x: <path d="M18 6 6 18M6 6l12 12" />,
+  grip: <path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01" strokeWidth={3} />,
+  code: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
+  copy: <path d="M8 8h12v12H8zM16 8V4H4v12h4" />,
+  script: <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />,
+  grid: <path d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14" />,
   externalLink: <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />,
 };
 
