@@ -15,6 +15,11 @@ export const config = { runtime: "edge" };
 
 const APP = "https://app.rpgstorytoolkit.com";
 const RESOURCE_METADATA = `${APP}/.well-known/oauth-protected-resource/mcp`;
+// Scopes we ask clients to request. Not `openid`: Supabase only issues ID tokens when the
+// project signs JWTs with an asymmetric key, and this project still uses HS256, so a token
+// request with `openid` fails ("HS256 is not supported for ID token signing"). We don't
+// need an ID token: the access token is all the server uses.
+const SCOPES = "email profile";
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -28,7 +33,7 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
 
 const unauthorized = (why: string) =>
   json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: why } }, 401, {
-    "www-authenticate": `Bearer resource_metadata="${RESOURCE_METADATA}", error="invalid_token", error_description="${why.replace(/"/g, "'")}"`,
+    "www-authenticate": `Bearer resource_metadata="${RESOURCE_METADATA}", scope="${SCOPES}", error="invalid_token", error_description="${why.replace(/"/g, "'")}"`,
   });
 
 function makeStore(base: string, anonKey: string, token: string, userId: string): ProjectStore {

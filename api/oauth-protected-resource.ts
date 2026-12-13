@@ -8,6 +8,8 @@ export default async function handler(): Promise<Response> {
     resource: "https://app.rpgstorytoolkit.com/mcp",
     authorization_servers: [`${base}/auth/v1`],
     bearer_methods_supported: ["header"],
+    // No `openid`: see SCOPES in api/mcp.ts (ID tokens need asymmetric JWT keys).
+    scopes_supported: ["email", "profile"],
     resource_name: "RPG Story Toolkit",
     resource_documentation: "https://rpgstorytoolkit.com",
   };
