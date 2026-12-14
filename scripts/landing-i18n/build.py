@@ -344,6 +344,8 @@ def build_lang(code, src, elems, en):
         out = re.sub(r'  <link rel="preload" as="font"[^\n]*\n', '', out)
     out = out.replace('<!-- hreflang (scripts/landing-i18n/build.py) -->',
                       '<!-- GENERATED from landing/index.html by scripts/landing-i18n/build.py; do not edit -->', 1)
+    # Screenshots of the app in this language (landing/img/wiki/<code>-<layout>.webp).
+    out = out.replace('src="/img/wiki/en-', 'src="/img/wiki/%s-' % code)
     write(os.path.join(LANDING, code, 'index.html'), out)
     return len(out.encode('utf-8'))
 

@@ -969,7 +969,7 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
               <h1 dir="auto">{wikiName}</h1>
               {siteDesc && <p className="pw-lede" dir="auto">{siteDesc}</p>}
               <p className="pw-meta">
-                {[docs.length ? t("pw.pagesCount").replace("{n}", String(docs.length)) : "", data.recordCount ? t("pw.records").replace("{n}", String(data.recordCount)) : ""].filter(Boolean).join(" · ")}
+                {[docs.length ? (docs.length === 1 ? t("pw.onePage") : t("pw.pagesCount").replace("{n}", String(docs.length))) : "", data.recordCount ? (data.recordCount === 1 ? t("pw.record1") : t("pw.records").replace("{n}", String(data.recordCount))) : ""].filter(Boolean).join(" · ")}
               </p>
             </div>
           </header>
