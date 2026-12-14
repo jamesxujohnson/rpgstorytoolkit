@@ -12719,7 +12719,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               return (
                                 <div key={key} className={"treeRow" + (showAssetBrowser && assetBrowserCol === row.colId ? " is-current" : "")} role="button" tabIndex={0}
                                   data-testid="side-asset-table" title={t("ab.openTip")}
-                                  onClick={() => { openAssetBrowser(row.colId); setCollapsedAssetGroups((p) => ({ ...p, [key]: false })); }}
+                                  onClick={() => openAssetBrowser(row.colId)}
                                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAssetBrowser(row.colId); } }}
                                   style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 6, paddingInlineEnd: 6, height: 28, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
                                   <button type="button" className="sb-chev-btn sb-chev-sm" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}

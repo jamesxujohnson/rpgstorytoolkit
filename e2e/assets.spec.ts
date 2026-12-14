@@ -97,6 +97,22 @@ test("the asset browser filters by name", async ({ page, sb }) => {
   await expect(page.locator('input[value="ARIA"]')).toBeVisible();
 });
 
+test("clicking an Assets table row opens it without expanding; only the chevron expands", async ({ page, sb }) => {
+  sb.signInAsPro();
+  await openApp(page);
+  await seedAriaAssets(page, sb);
+  const tableRow = page.getByTestId("side-asset-table").first();
+  await tableRow.click();
+  await expect(page.getByTestId("asset-browser")).toBeVisible();
+  await expect(page.getByTestId("side-asset-record")).toHaveCount(0);
+  await tableRow.locator(".sb-chev-btn").click();
+  await expect(page.getByTestId("side-asset-record")).toHaveCount(1);
+  await tableRow.click();
+  await expect(page.getByTestId("side-asset-record")).toHaveCount(1);
+  await tableRow.locator(".sb-chev-btn").click();
+  await expect(page.getByTestId("side-asset-record")).toHaveCount(0);
+});
+
 test("sidebar: rename with F2, duplicate, quick open and the icon rail", async ({ page, sb }) => {
   await openApp(page);
   const row = page.locator(".treeRow").filter({ hasText: "Getting started" }).first();
