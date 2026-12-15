@@ -113,6 +113,8 @@ import {
   type LabelResolver,
 } from "./editor/linkEngine";
 import { chipModeFor } from "./editor/chipText";
+import RecordPicker, { LinkPickerContext, RecordAvatar, type LinkPickerServices, type PickerAnchor } from "./editor/RecordPicker";
+import { fromLinkItems, pushRecentLink, readRecentLinks, recKey, suggestForText, type PickerRecord } from "./editor/recordPickerLogic";
 import {
   DEFAULT_DIALOGUE_FIELD_DEFS,
   ensureFieldValues as ensureDialogueFieldValues,
@@ -2281,11 +2283,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [linkPopoverAnchorRect, setLinkPopoverAnchorRect] = useState<AnchorRect | null>(null);
   const [caretLinkId, setCaretLinkId] = useState<Id | null>(null);
 
-  const [linkingCollectionId, setLinkingCollectionId] = useState<Id | "">("");
-  const [linkingEntityId, setLinkingEntityId] = useState<Id | "">("");
+  const [, setLinkingCollectionId] = useState<Id | "">("");
+  const [, setLinkingEntityId] = useState<Id | "">("");
   const [editingLinkId, setEditingLinkId] = useState<Id | null>(null);
+  // The record picker opened for a selection (Link / Ctrl+L) or a chip's "Change…".
+  const [linkPicker, setLinkPicker] = useState<{
+    anchor: PickerAnchor;
+    start: number;
+    end: number;
+    text: string;
+    linkId?: Id;
+  } | null>(null);
 
-  const [linkingNotice, setLinkingNotice] = useState<string | null>(null);
+  const [, setLinkingNotice] = useState<string | null>(null);
 
   // Imperative handle into the live editor for creating/updating/removing link chips.
   const linkApiRef = useRef<LinkEditorApi | null>(null);
@@ -2322,10 +2332,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       ? activeEditorLinks.find((l) => l.id === editingLinkId) ?? null
       : null;
 
-  const selectedDisplayText =
-    editingLink
-      ? activeEditorContent.slice(editingLink.start, editingLink.end)
-      : linkingSelection?.text ?? "";
 
   // ✅ Disable "Create link" when the current selection overlaps any existing link.
   // (User should click the highlighted link to edit/unlink instead.)
@@ -2447,10 +2453,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       entityId: Id;
       displayId?: string;
       label: string;
+      summary?: string;
     }> = [];
 
     for (const col of project.collections) {
+      // A short line under the name in the record picker: the first other text field
+      // ("Warrior"), else the description's start.
+      const extra = col.schema.filter((f) => f.id !== "id" && f.id !== "name" && f.id !== "description" && f.type !== "number");
       for (const row of col.rows) {
+        const first = extra.map((f) => String(row.values[f.id] ?? "").trim()).find((v) => v && !v.startsWith("["));
+        const desc = String(row.values["description"] ?? "").replace(/\s+/g, " ").trim();
+        const summary = (first || desc).slice(0, 70);
         out.push({
           collectionId: col.id,
           collectionName: col.name,
@@ -2458,6 +2471,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           entityId: row.id,
           displayId: String(row.values["id"] ?? row.id),
           label: getRowLabel(row),
+          summary: summary || undefined,
         });
       }
     }
@@ -2633,6 +2647,47 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     },
     [project, finalizeEntityDisplayId]
   );
+
+  // "Create “Mira” in Characters" from the record picker: a normal new row (ID from the
+  // name, unique in its table), returned at once so the text can link to it.
+  const createRecordFromLink = useCallback((collectionId: Id, name: string): PickerRecord | null => {
+    const prev = projectRef.current;
+    const col = prev?.collections.find((c) => c.id === collectionId);
+    const clean = name.trim();
+    if (!prev || !col || !clean) return null;
+    const used = new Set(col.rows.map((r) => finalizeEntityDisplayId(String(r.values["id"] ?? ""))).filter(Boolean));
+    let base = finalizeEntityDisplayId(clean) || `${col.id.toUpperCase()}_${col.rows.length + 1}`;
+    if (/^[0-9]/.test(base)) base = `${col.id.toUpperCase()}_${base}`;
+    let displayId = base;
+    for (let n = 1; used.has(displayId); n++) displayId = `${base}_${n}`;
+    const rowId = `${col.id.toUpperCase()}_${Date.now()}_${col.rows.length + 1}`;
+    const values: Record<string, string | number> = {};
+    col.schema.forEach((f) => { values[f.id] = f.id === "id" ? displayId : f.id === "name" ? clean : f.type === "number" ? 0 : ""; });
+    const hasName = col.schema.some((f) => f.id === "name");
+    const row: CollectionRow = { id: rowId, values };
+    const next = { ...prev, collections: prev.collections.map((c) => (c.id === col.id ? { ...c, rows: [...c.rows, row] } : c)) };
+    projectRef.current = next; // so the chip's label resolves before React re-renders
+    setProject((p) => (p ? { ...p, collections: p.collections.map((c) => (c.id === col.id && !c.rows.some((r) => r.id === rowId) ? { ...c, rows: [...c.rows, row] } : c)) } : p));
+    trackFeature("record");
+    trackFeature("link_picker", { action: "create" });
+    return { collectionId: col.id, collectionName: col.name, color: col.color, entityId: rowId, displayId, label: hasName ? clean : displayId };
+  }, [finalizeEntityDisplayId]);
+
+  const linkPickerTables = useMemo(
+    () => (project?.collections ?? []).map((c) => ({ id: c.id, name: c.name, color: c.color })),
+    [project?.collections]
+  );
+  // Record icons in the picker (profile image, when it's already loaded).
+  const pickerIconUrl = useCallback((rec: PickerRecord) => {
+    const row = projectRef.current?.collections.find((c) => c.id === rec.collectionId)?.rows.find((r) => r.id === rec.entityId);
+    const a = row?.profileAssetId ? row.assets?.find((x) => x.id === row.profileAssetId) : undefined;
+    return a && (a.mime || "").startsWith("image/") ? assetUrlCache[a.path] ?? null : null;
+  }, [assetUrlCache]);
+  const linkPickerServices = useMemo<LinkPickerServices>(
+    () => ({ createRecord: createRecordFromLink, iconUrl: pickerIconUrl, tables: linkPickerTables }),
+    [createRecordFromLink, pickerIconUrl, linkPickerTables]
+  );
+  const pickerData = useMemo(() => fromLinkItems(slashItems), [slashItems]);
 
   const toggleCollectionAssetsEnabled = useCallback((collectionId: Id) => {
     setProject((prev) => {
@@ -3164,23 +3219,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       // Text nodes (entity-link chips are TextNode subclasses: same text payload)
       if (t === "text" || t === "entity-link") return String(n?.text ?? "");
 
-      // Line breaks (Lexical sometimes uses "linebreak")
-      if (t === "linebreak") return "\n";
+      // Line breaks and the horizontal rule are one "\n"; a tab is "\t".
+      if (t === "linebreak" || t === "horizontalrule") return "\n";
+      if (t === "tab") return "\t";
 
+      // Elements: "\n\n" after every block child that isn't the last one, at any depth
+      // (top-level blocks, list items), exactly like Lexical. Inline links add nothing.
       const children: any[] = Array.isArray(n?.children) ? n.children : [];
-
-      // list node: "\n" between list items
-      if (t === "list") {
-        return children.map((c) => textOf(c)).join("\n");
-      }
-
-      // root: "\n\n" between top-level blocks
-      if (t === "root") {
-        return children.map((c) => textOf(c)).join("\n\n");
-      }
-
-      // Everything else: concatenate children (paragraph, heading, listitem, etc.)
-      return children.map((c) => textOf(c)).join("");
+      let out = "";
+      children.forEach((c, i) => {
+        out += textOf(c);
+        const isBlock = Array.isArray(c?.children) && nodeType(c) !== "link" && nodeType(c) !== "autolink";
+        if (isBlock && i !== children.length - 1) out += "\n\n";
+      });
+      return out;
     };
 
     return normalizeNewlines(textOf(root));
@@ -8863,6 +8915,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         }, 50);
       }
 
+      dismissedLinkIdRef.current = null;
       const text = activeEditorContent.slice(link.start, link.end);
 
       setLinkingSelection({ start: link.start, end: link.end, text });
@@ -8886,6 +8939,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // Keeps the link popover from disappearing when you click its controls (which can collapse editor selection).
   const linkUiInteractionBatonRef = useRef<number>(0);
+  const dismissedLinkIdRef = useRef<Id | null>(null);
 
   const closeLinkEditor = useCallback(() => {
     setLinkingSelection(null);
@@ -8910,6 +8964,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       if (e.key === "Escape") {
         e.preventDefault();
+        // Keep a dismissed link card shut while the caret stays in that link.
+        dismissedLinkIdRef.current = editingLinkId;
         closeLinkEditor();
         return;
       }
@@ -8924,8 +8980,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      // Click inside the popover should NOT close it
-      if (target.closest(".linkPopover")) return;
+      // Click inside the popover (or the record picker) should NOT close it
+      if (target.closest(".linkPopover") || target.closest("[data-slash-menu='1']")) return;
 
       // If the user clicks INSIDE the currently highlighted selection, keep it open
       const sel = window.getSelection();
@@ -8956,7 +9012,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onMouseDown);
     };
-  }, [linkingSelection, editingLink, linkPopoverAnchorRect, closeLinkEditor]);
+  }, [linkingSelection, editingLink, editingLinkId, linkPopoverAnchorRect, closeLinkEditor]);
 
   const handleEditorSelectionChange = (range: { start: number; end: number; text: string; anchorRect: AnchorRect | null } | null) => {
     if (!project || !hasActiveEditor) {
@@ -9002,6 +9058,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       // An Alt+click on a chip opens its record beside; don't open the link editor too.
       if (payload.linkId && Date.now() - besideAltAtRef.current < 600) return;
+      if (payload.linkId !== dismissedLinkIdRef.current) dismissedLinkIdRef.current = null;
+      else if (payload.linkId) return;
       setCaretLinkId(payload.linkId);
       setLinkPopoverAnchorRect(payload.anchorRect);
 
@@ -9425,62 +9483,61 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
   };
 
-  const linkingRowDisplayId = (collectionId: Id, entityId: Id): string | undefined => {
-    const row = project?.collections.find((c) => c.id === collectionId)?.rows.find((r) => r.id === entityId);
-    const v = row?.values["id"];
-    return v == null || v === "" ? undefined : String(v);
+
+
+  // Link / Ctrl+L on a selection, or "Change…" on a chip: open the record picker there.
+  const openLinkPicker = (mode: "selection" | "change") => {
+    if (!hasActiveEditor || !linkPopoverAnchorRect) return;
+    const a = linkPopoverAnchorRect;
+    if (mode === "change") {
+      if (!editingLink) return;
+      setLinkPicker({ anchor: { left: a.left, top: a.top, bottom: a.bottom }, start: editingLink.start, end: editingLink.end, text: activeEditorContent.slice(editingLink.start, editingLink.end), linkId: editingLink.id });
+    } else {
+      if (!linkingSelection || selectionOverlapsExistingLink) return;
+      setLinkPicker({ anchor: { left: a.left, top: a.top, bottom: a.bottom }, ...linkingSelection });
+    }
+    trackFeature("link_picker", { action: mode });
   };
+  const openLinkPickerRef = useRef(openLinkPicker);
+  openLinkPickerRef.current = openLinkPicker;
+  const requestLinkFromEditor = useCallback(() => openLinkPickerRef.current("selection"), []);
+  const openRecordFromEditor = useCallback((collectionId: Id, rowId: Id) => {
+    openBesideRef.current({ kind: "record", collectionId, rowId });
+  }, []);
 
-  const saveLink = () => {
-    if (!project || !hasActiveEditor || !linkingCollectionId || !linkingEntityId) return;
-    const label = labelResolver(linkingCollectionId, linkingEntityId) ?? "";
-    const color = colorResolver(linkingCollectionId);
-
-    if (editingLinkId) {
-      // Re-point an existing chip at the chosen record. Relabel only if it was a
-      // single-word (label-tracking) span.
-      // Relabel only a chip that was showing its old record's name; a chip with the
-      // author's own words keeps them.
-      const existing = activeEditorLinks.find((l) => l.id === editingLinkId);
-      const curText = existing ? activeEditorContent.slice(existing.start, existing.end) : "";
+  // A record picked for the picker's selection / chip.
+  const linkPickedRecord = (rec: PickerRecord, open: boolean) => {
+    const lp = linkPicker;
+    setLinkPicker(null);
+    if (!lp) return;
+    pushRecentLink(recKey(rec));
+    const label = labelResolver(rec.collectionId, rec.entityId) ?? rec.label;
+    const color = colorResolver(rec.collectionId) ?? rec.color;
+    if (lp.linkId) {
+      // Re-point a chip; it keeps the author's words unless it showed the old name.
+      const existing = activeEditorLinks.find((l) => l.id === lp.linkId);
       const oldLabel = existing ? labelResolver(existing.collectionId, existing.entityId) : null;
-      linkApiRef.current?.updateLink(editingLinkId, {
-        collectionId: linkingCollectionId,
-        entityId: linkingEntityId,
+      linkApiRef.current?.updateLink(lp.linkId, {
+        collectionId: rec.collectionId,
+        entityId: rec.entityId,
         label,
         color,
-        relabel: !!label && oldLabel != null && curText === oldLabel,
+        relabel: !!label && oldLabel != null && lp.text === oldLabel,
       });
     } else {
-      if (!linkingSelection) return;
-      const overlapsNow = activeEditorLinks.some(
-        (l) => !(linkingSelection.end <= l.start || linkingSelection.start >= l.end)
-      );
-      if (overlapsNow) {
-        setLinkingNotice(t("link.overlap"));
-        return;
-      }
-      // The selected words stay as written; only a selection that already is the
-      // record's name (or ID) becomes a chip that follows renames.
-      const selText = activeEditorContent.slice(linkingSelection.start, linkingSelection.end);
-      const displayId = linkingRowDisplayId(linkingCollectionId, linkingEntityId);
-      const mode = label ? chipModeFor(selText, label, displayId) : "text";
+      if (activeEditorLinks.some((l) => !(lp.end <= l.start || lp.start >= l.end))) return;
+      const mode = label ? chipModeFor(lp.text, label, rec.displayId) : "text";
       trackFirstLink();
-      linkApiRef.current?.wrapRange(linkingSelection.start, linkingSelection.end, mode === "label" ? label : selText, {
+      linkApiRef.current?.wrapRange(lp.start, lp.end, mode === "label" ? label : lp.text, {
         linkId: newLinkId(),
-        collectionId: linkingCollectionId,
-        entityId: linkingEntityId,
+        collectionId: rec.collectionId,
+        entityId: rec.entityId,
         linkMode: mode,
         color,
       });
     }
-
-    setActiveCollectionId(linkingCollectionId);
-    setLinkingSelection(null);
-    setLinkingCollectionId("");
-    setLinkingEntityId("");
-    setEditingLinkId(null);
-    setLinkingNotice(null);
+    closeLinkEditor();
+    if (open) openBesideRef.current({ kind: "record", collectionId: rec.collectionId, rowId: rec.entityId });
   };
 
   const unlinkCurrentLink = () => {
@@ -10293,126 +10350,83 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     gap: 10,
                   }}
                 >
-                  {/* Floating link popover (passive; anchored like the slash menu) */}
-                  {active && (linkingSelection || editingLink) &&
-                    linkPopoverAnchorRect &&
-                    createPortal(
+                  {/* Linking UI for the active editor: the record picker, a link's preview
+                      card, or the small "Link" bar over a selection. */}
+                  {active && linkPicker && (
+                    <RecordPicker
+                      anchor={linkPicker.anchor}
+                      records={pickerData.records}
+                      tables={pickerData.tables}
+                      recent={readRecentLinks()}
+                      context={activeEditorLinks.map((l) => recKey(l))}
+                      suggest={linkPicker.linkId ? undefined : suggestForText(pickerData.records, linkPicker.text)}
+                      initialQuery=""
+                      title={
+                        linkPicker.linkId
+                          ? <span>{t("pick.change")}</span>
+                          : <span>{t("pick.linkTo").split("{text}")[0]}<b>{linkPicker.text.length > 40 ? linkPicker.text.slice(0, 40) + "…" : linkPicker.text}</b>{t("pick.linkTo").split("{text}")[1] ?? ""}</span>
+                      }
+                      onPick={(rec, { open }) => linkPickedRecord(rec, open)}
+                      onClose={() => setLinkPicker(null)}
+                    />
+                  )}
+                  {active && !linkPicker && editingLink && linkPopoverAnchorRect && (() => {
+                    const col = project.collections.find((c) => c.id === editingLink.collectionId);
+                    const row = col?.rows.find((r) => r.id === editingLink.entityId);
+                    const rec = slashItems.find((i) => i.collectionId === editingLink.collectionId && i.entityId === editingLink.entityId);
+                    const a = linkPopoverAnchorRect;
+                    const W = 380;
+                    const left = Math.max(8, Math.min(a.left, window.innerWidth - W - 8));
+                    const below = a.bottom + 8;
+                    const up = below + 200 > window.innerHeight && a.top > 220;
+                    const desc = String(row?.values["description"] ?? "").replace(/\s+/g, " ").trim();
+                    const pickerRec = rec ? pickerData.records.find((r) => r.entityId === rec.entityId && r.collectionId === rec.collectionId) : undefined;
+                    return createPortal(
                       <div
-                        className="linkPopover"
-                        style={(() => {
-                          const W = 400;
-                          const H = 300;
-                          const pad = 12;
-
-                          const left = Math.min(
-                            Math.max(pad, linkPopoverAnchorRect.left),
-                            window.innerWidth - W - pad
-                          );
-
-                          const above = linkPopoverAnchorRect.top - H - 10;
-                          const below = linkPopoverAnchorRect.bottom + 10;
-
-                          // Prefer BELOW (like the slash menu), fall back to above if no room.
-                          const top =
-                            below + H + pad <= window.innerHeight
-                              ? below
-                              : above >= pad
-                                ? above
-                                : Math.min(below, window.innerHeight - H - pad);
-
-                          return { left, top, width: W } as React.CSSProperties;
-                        })()}
-                        onMouseDown={(e) => {
-                          // keep it "passive": don’t collapse selection / trigger close while interacting
-                          e.stopPropagation();
-                          linkUiInteractionBatonRef.current = Date.now();
-                        }}
+                        className="linkPopover lk-card"
+                        role="dialog"
+                        aria-label={rec?.label ?? t("link.link")}
+                        data-testid="link-card"
+                        style={{ left, top: up ? a.top - 8 : below, transform: up ? "translateY(-100%)" : undefined }}
+                        onMouseDown={(e) => { e.stopPropagation(); linkUiInteractionBatonRef.current = Date.now(); }}
                       >
-                        <div className="linkPopoverHeader">
-                          <div className="linkPopoverTitle">{editingLinkId ? t("link.link") : t("link.create")}</div>
-
-                          <button type="button" className="linkPopoverClose" onClick={closeLinkEditor}>
-                            ✕
-                          </button>
+                        <div className="lk-card-top">
+                          <RecordAvatar rec={{ label: rec?.label ?? "?", color: col?.color }} url={pickerRec ? pickerIconUrl(pickerRec) : null} size={40} />
+                          <div style={{ minWidth: 0 }}>
+                            <div className="lk-card-name" dir="auto">{rec?.label ?? t("link.missing")}</div>
+                            <div className="lk-card-meta">{col?.name ?? ""}{rec?.displayId ? <> · <code dir="ltr">{rec.displayId}</code></> : null}</div>
+                          </div>
                         </div>
-
-                        <div className="linkPanelFixedTopLine">{t("link.selected").replace("{text}", selectedDisplayText)}</div>
-
-                        {linkingNotice && <div style={{ fontSize: 12, color: "var(--danger-text)", marginTop: -2 }}>{linkingNotice}</div>}
-
-                        <div className="linkDivider" />
-
-                        <div className="linkForm">
-                          {/* Table + record selection (both create and edit) */}
-                          <div className="linkFieldRow">
-                            <span className="linkFieldLabel">{t("link.table")}</span>
-                            <select
-                              className="themed-select linkInput"
-                              value={linkingCollectionId}
-                              onChange={(e) => {
-                                setLinkingCollectionId(e.target.value as any);
-                                setLinkingEntityId("");
-                              }}
-                            >
-                              <option value="">{t("link.chooseTable")}</option>
-                              {project.collections.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="linkFieldRow">
-                            <span className="linkFieldLabel">{t("conflict.record")}</span>
-                            <select
-                              className="themed-select linkInput"
-                              value={linkingEntityId}
-                              onChange={(e) => setLinkingEntityId(e.target.value as any)}
-                              disabled={!linkingCollectionId}
-                            >
-                              <option value="">{t("link.chooseRecord")}</option>
-                              {(project.collections.find((c) => c.id === linkingCollectionId)?.rows ?? []).map((r) => (
-                                <option key={r.id} value={r.id}>
-                                  {getRowLabel(r)}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="linkDivider" />
-
-                          <div className="linkActions">
-                            <button
-                              type="button"
-                              className="linkBtn linkBtnPrimary"
-                              onClick={saveLink}
-                              disabled={
-                                !linkingCollectionId ||
-                                !linkingEntityId ||
-                                (!editingLinkId && (!linkingSelection || selectionOverlapsExistingLink))
-                              }
-                            >
-                              {editingLinkId ? t("common.save") : t("link.create")}
-                            </button>
-
-                            {editingLinkId && (
-                              <button
-                                type="button"
-                                className="linkBtn linkBtnDanger linkBtnGhost"
-                                onClick={() => {
-                                  unlinkCurrentLink();
-                                  closeLinkEditor();
-                                }}
-                              >
-                                {t("link.unlink")}
-                              </button>
-                            )}
-                          </div>
+                        <p dir="auto" style={desc ? undefined : { fontStyle: "italic", opacity: 0.7 }}>{desc || rec?.summary || t("lk.noDesc")}</p>
+                        <div className="lk-card-acts">
+                          {row && <button type="button" className="lk-btn is-pri" data-testid="link-card-open" onClick={() => { const c = editingLink.collectionId, r = editingLink.entityId; closeLinkEditor(); openRecordPage(c, r); }}>{t("lk.open")}</button>}
+                          {row && <button type="button" className="lk-btn" onClick={() => { const c = editingLink.collectionId, r = editingLink.entityId; closeLinkEditor(); openBesideRef.current({ kind: "record", collectionId: c, rowId: r }); }}>{t("lk.beside")}</button>}
+                          <button type="button" className="lk-btn" data-testid="link-card-change" onClick={() => openLinkPicker("change")}>{t("lk.change")}</button>
+                          <span style={{ flex: 1 }} />
+                          <button type="button" className="lk-btn is-danger" data-testid="link-card-unlink" onClick={() => { unlinkCurrentLink(); closeLinkEditor(); }}>{t("link.unlink")}</button>
                         </div>
                       </div>,
                       document.body
-                    )}
+                    );
+                  })()}
+                  {active && !linkPicker && !editingLink && linkingSelection && linkPopoverAnchorRect && !selectionOverlapsExistingLink && slashItems.length + project.collections.length > 0 && (() => {
+                    const a = linkPopoverAnchorRect;
+                    const top = a.top - 42 > 8 ? a.top - 42 : a.bottom + 8;
+                    return createPortal(
+                      <div
+                        className="linkPopover lk-bar"
+                        style={{ left: Math.max(8, Math.min(a.left, window.innerWidth - 160)), top }}
+                        onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); linkUiInteractionBatonRef.current = Date.now(); }}
+                      >
+                        <button type="button" data-testid="link-bar" onClick={() => openLinkPicker("selection")}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
+                          {t("lk.link")}
+                          <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘L" : "Ctrl+L"}</kbd>
+                        </button>
+                      </div>,
+                      document.body
+                    );
+                  })()}
 
                   {/* Editor (now sits UNDER the link panel) — fills the panel height */}
                   {isRec ? (
@@ -10531,6 +10545,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           onSlashLinkCreate={active ? handleSlashLinkCreate : undefined}
                           enableSlashLinking={active}
                           enableDialogueQuoteLinking={false}
+                          onRequestLink={active ? requestLinkFromEditor : undefined}
+                          onOpenRecord={openRecordFromEditor}
                           showWikiMarks={recordOnWiki(rpRef!.collectionId, rpRef!.rowId)}
                         />
                       </div>
@@ -10561,7 +10577,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       onSlashLinkCreate={active ? handleSlashLinkCreate : undefined}
                       enableSlashLinking={active}
                       enableDialogueQuoteLinking={false}
-                      showWikiMarks={!!pdoc && !!wikiReach?.docs.has(pdoc.id)}
+                      onRequestLink={active ? requestLinkFromEditor : undefined}
+                          onOpenRecord={openRecordFromEditor}
+                          showWikiMarks={!!pdoc && !!wikiReach?.docs.has(pdoc.id)}
                     />
                   </div>
                   )}
@@ -11742,6 +11760,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   );
 
   return (
+    <LinkPickerContext.Provider value={linkPickerServices}>
     <div style={{ height: "100vh", width: "100vw", fontFamily: "system-ui", backgroundColor: "var(--bg)", color: "var(--text)" }}>
       {personaPromptOpen && <PersonaPrompt onDone={handlePersonaDone} />}
       {welcomeMode && (
@@ -15028,6 +15047,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         )}
       </div>
     </div>
+    </LinkPickerContext.Provider>
   );
 };
 

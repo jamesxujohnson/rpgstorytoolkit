@@ -1,5 +1,6 @@
 import { createEditor, $getRoot, $isTextNode, $isElementNode, $createTextNode, $createParagraphNode, type LexicalNode, type TextNode } from "lexical";
 import { HeadingNode } from "@lexical/rich-text";
+import { ListNode, ListItemNode } from "@lexical/list";
 import { HorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
 import { EntityLinkNode, $createEntityLinkNode, $isEntityLinkNode } from "./EntityLinkNode";
 import { chipModeFor } from "./chipText";
@@ -15,35 +16,42 @@ function getHeadlessEditor() {
   if (!headless) {
     headless = createEditor({
       namespace: "linkEngine",
-      nodes: [HeadingNode, EntityLinkNode, HorizontalRuleNode],
+      nodes: [HeadingNode, EntityLinkNode, HorizontalRuleNode, ListNode, ListItemNode],
       onError: () => {},
     });
   }
   return headless;
 }
 
-// Flat, in-reading-order list of text nodes with their global start offset. Mirrors
-// Lexical's root.getTextContent(), which joins top-level blocks with "\n\n".
-function buildIndex(): { nodes: TextNode[]; starts: number[] } {
-  const root = $getRoot();
+// Flat, in-reading-order list of text nodes with their global start offset, exactly
+// like Lexical's root.getTextContent(): text verbatim, a line break or decorator (the
+// horizontal rule is "\n") by its own text, and "\n\n" after every block element
+// (paragraph, heading, list, list item) that isn't the last child of its parent.
+export function $buildTextIndex(root: LexicalNode = $getRoot()): { nodes: TextNode[]; starts: number[]; totalLength: number } {
   const nodes: TextNode[] = [];
   const starts: number[] = [];
   let offset = 0;
-  const blocks = root.getChildren();
-  blocks.forEach((block, bi) => {
-    if (bi > 0) offset += 2; // "\n\n" between top-level blocks
-    const visit = (node: LexicalNode) => {
-      if ($isTextNode(node)) {
-        nodes.push(node as TextNode);
-        starts.push(offset);
-        offset += (node as TextNode).getTextContentSize();
-      } else if ($isElementNode(node)) {
-        node.getChildren().forEach(visit);
-      }
-    };
-    visit(block);
-  });
-  return { nodes, starts };
+  const visit = (node: LexicalNode) => {
+    if ($isTextNode(node)) {
+      nodes.push(node);
+      starts.push(offset);
+      offset += node.getTextContentSize();
+    } else if ($isElementNode(node)) {
+      const kids = node.getChildren();
+      kids.forEach((c, i) => {
+        visit(c);
+        if ($isElementNode(c) && !c.isInline() && i !== kids.length - 1) offset += 2;
+      });
+    } else {
+      offset += node.getTextContentSize(); // line break, horizontal rule, other decorators
+    }
+  };
+  visit(root);
+  return { nodes, starts, totalLength: offset };
+}
+
+function buildIndex(): { nodes: TextNode[]; starts: number[] } {
+  return $buildTextIndex();
 }
 
 // Derive the EntityLink offset index + plain text from the current editor state.

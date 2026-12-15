@@ -45,6 +45,19 @@ const chipNode = (text: string, format: number, data: { linkId: string; collecti
   color: data.color ?? "#4f8cff",
 });
 
+// A Lexical list block (ListNode JSON) of one-line items.
+const listNode = (listType: "bullet" | "number", items: any[][]) => ({
+  type: "list",
+  listType,
+  start: 1,
+  tag: listType === "number" ? "ol" : "ul",
+  children: items.map((children, i) => ({ type: "listitem", value: i + 1, children, format: "", indent: 0, version: 1, direction: "ltr" })),
+  format: "",
+  indent: 0,
+  version: 1,
+  direction: "ltr",
+});
+
 const blockNode = (type: "paragraph" | "heading", children: any[], tag?: string) => ({
   type,
   ...(tag ? { tag } : {}),
@@ -79,44 +92,40 @@ export function parseRich(richContent: string | undefined, content: string): any
 
 const isTextLike = (n: any) => n && (n.type === "text" || n.type === "entity-link");
 
-// Text-like nodes in reading order, each with its global start offset (linkEngine buildIndex).
+// Text-like nodes in reading order, each with its global start offset, and the plain
+// text, both exactly like Lexical's root.getTextContent(): text verbatim, line break and
+// horizontal rule = "\n", tab = "\t", and "\n\n" after every block element (paragraph,
+// heading, list, list item, ...) except the last child of its parent.
+function walkText(state: any): { text: string; nodes: { node: any; parent: any; start: number }[] } {
+  const nodes: { node: any; parent: any; start: number }[] = [];
+  let text = "";
+  const visit = (node: any, parent: any) => {
+    if (isTextLike(node)) {
+      nodes.push({ node, parent, start: text.length });
+      text += String(node.text ?? "");
+    } else if (node?.type === "linebreak" || node?.type === "horizontalrule") {
+      text += "\n";
+    } else if (node?.type === "tab") {
+      text += "\t";
+    } else if (Array.isArray(node?.children)) {
+      const kids: any[] = node.children;
+      kids.forEach((c, i) => {
+        visit(c, node);
+        if (Array.isArray(c?.children) && c.type !== "link" && i !== kids.length - 1) text += "\n\n";
+      });
+    }
+  };
+  visit(state.root, null);
+  return { text, nodes: nodes.map((n) => ({ ...n, parent: n.parent === state.root ? null : n.parent })) };
+}
+
 function indexTextNodes(state: any): { node: any; parent: any; start: number }[] {
-  const out: { node: any; parent: any; start: number }[] = [];
-  let offset = 0;
-  const blocks: any[] = state.root.children ?? [];
-  blocks.forEach((block, bi) => {
-    if (bi > 0) offset += 2;
-    const visit = (node: any, parent: any) => {
-      if (isTextLike(node)) {
-        out.push({ node, parent, start: offset });
-        offset += String(node.text ?? "").length;
-      } else if (Array.isArray(node?.children)) {
-        node.children.forEach((c: any) => visit(c, node));
-      }
-    };
-    visit(block, null);
-  });
-  return out;
+  return walkText(state).nodes;
 }
 
 // Plain text like Lexical's root.getTextContent().
 function plainText(state: any): string {
-  const inline = (n: any): string => {
-    if (isTextLike(n)) return String(n.text ?? "");
-    if (n?.type === "linebreak") return "\n";
-    if (n?.type === "horizontalrule") return "\n";
-    if (Array.isArray(n?.children)) {
-      // Nested blocks (list items) are joined with "\n".
-      const kids: any[] = n.children;
-      const nested = kids.some((k) => k?.type === "listitem");
-      return kids.map(inline).join(nested ? "\n" : "");
-    }
-    return "";
-  };
-  // Like Lexical: "\n\n" follows each element block except the last; a decorator block
-  // (horizontal rule) contributes its own "\n" and no separator.
-  const blocks: any[] = state.root.children ?? [];
-  return blocks.map((b, i) => inline(b) + (Array.isArray(b?.children) && i < blocks.length - 1 ? "\n\n" : "")).join("");
+  return walkText(state).text;
 }
 
 // Derive `content` + `entityLinks` from a rich state (linkEngine collectLinksAndText).
@@ -295,8 +304,8 @@ export interface MarkdownResult {
 
 // Markdown → rich state. Supports # / ## / ### headings, --- rules, paragraphs (one per
 // line; blank lines are separators), **bold**, *italic*, ~~strike~~, <u>underline</u>,
-// `code` and [text](record:Table#ID) record links. List markers are kept as plain text
-// (the editor has no list blocks).
+// `code` and [text](record:Table#ID) record links. "- item" / "1. item" lines become
+// bullet / numbered lists (one level).
 export function markdownToRich(md: string, resolve: RefResolver, colorOf: (cid: Id) => string | undefined, opts?: { singleLine?: boolean }): MarkdownResult {
   const errors: string[] = [];
   const blocks: any[] = [];
@@ -319,9 +328,20 @@ export function markdownToRich(md: string, resolve: RefResolver, colorOf: (cid: 
   if (opts?.singleLine) {
     blocks.push(blockNode("paragraph", toChildren(lines.join(" ").trim())));
   } else {
+    let list: { type: "bullet" | "number"; items: any[][] } | null = null;
+    const endList = () => { if (list) blocks.push(listNode(list.type, list.items)); list = null; };
     for (const raw of lines) {
       const line = raw.replace(/\s+$/, "");
-      if (!line.trim()) continue;
+      if (!line.trim()) { endList(); continue; }
+      const li = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line) ? null : line.match(/^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/);
+      if (li) {
+        const type = li[1] ? "bullet" : "number";
+        if (list && (list as { type: string }).type !== type) endList();
+        if (!list) list = { type, items: [] };
+        (list as { items: any[][] }).items.push(toChildren(li[3]));
+        continue;
+      }
+      endList();
       const h = line.match(/^(#{1,6})\s+(.*)$/);
       if (h) {
         const lvl = Math.min(h[1].length, 3);
@@ -332,6 +352,7 @@ export function markdownToRich(md: string, resolve: RefResolver, colorOf: (cid: 
         blocks.push(blockNode("paragraph", toChildren(line)));
       }
     }
+    endList();
   }
   return { state: wrapRoot(blocks), errors };
 }

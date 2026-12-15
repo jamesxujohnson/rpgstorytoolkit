@@ -3,7 +3,6 @@
 // picking one, or by selecting text and pressing the link button. Chips are stored in
 // `richValue` (Lexical JSON), so record renames update them via reconcileDocChips.
 import React from "react";
-import { createPortal } from "react-dom";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -34,6 +33,8 @@ import { collectLinksAndText, wrapRangeAsChip } from "./linkEngine";
 import { chipModeFor, growOverLabelOverlap } from "./chipText";
 import type { EntityLink, Id } from "../types";
 import { useLang } from "../i18n";
+import RecordPicker, { type PickerAnchor, type PickerHandle } from "./RecordPicker";
+import { pushRecentLink, readRecentLinks, recKey, suggestForText, type PickerRecord, type PickerTable } from "./recordPickerLogic";
 
 export type LinkableRecord = {
   collectionId: Id;
@@ -62,7 +63,6 @@ type Props = {
   onBackspaceEmpty?: () => void; // Backspace in an empty field (e.g. remove the line)
 };
 
-const MAX_ITEMS = 8;
 const newLinkId = () => `link_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 
 // Character offset of a selection point within the single paragraph.
@@ -83,20 +83,20 @@ function pointOffset(point: PointType): number {
   return offset;
 }
 
-function filterRecords(records: LinkableRecord[], query: string): LinkableRecord[] {
-  const q = query.trim().toLowerCase();
-  const hits = q
-    ? records.filter((r) =>
-        r.label.toLowerCase().includes(q) ||
-        (r.displayId ?? "").toLowerCase().includes(q) ||
-        r.collectionName.toLowerCase().includes(q))
-    : records;
-  return hits.slice(0, MAX_ITEMS);
-}
-
 type Menu =
-  | { mode: "slash"; query: string; tail: number; rect: DOMRect }
-  | { mode: "link"; query: string; rect: DOMRect; start: number; end: number; chipLinkId?: string };
+  | { mode: "slash"; query: string; tail: number; anchor: PickerAnchor }
+  | { mode: "link"; anchor: PickerAnchor; start: number; end: number; chipLinkId?: string; text: string };
+
+type MenuKey = { key: string; shiftKey?: boolean; preventDefault?: () => void };
+
+// Where the caret is on screen (the field's box when the caret has no rect).
+function caretAnchor(fallback: HTMLElement | null): PickerAnchor | null {
+  const sel = window.getSelection();
+  const r = sel && sel.rangeCount ? sel.getRangeAt(0).getClientRects()[0] : undefined;
+  if (r && (r.width || r.height)) return { left: r.left, top: r.top, bottom: r.bottom };
+  const b = fallback?.getBoundingClientRect();
+  return b ? { left: b.left, top: b.top, bottom: b.bottom } : null;
+}
 
 // Keeps the editor in sync with external changes (e.g. a record rename rewriting chips)
 // without reloading on the editor's own edits.
@@ -130,7 +130,7 @@ const ControllerPlugin: React.FC<{
   onEditor: (e: LexicalEditor) => void;
   onSlash: (query: string | null, tail?: number) => void;
   menuOpen: boolean;
-  onMenuKey: (key: "up" | "down" | "enter" | "escape") => void;
+  onMenuKey: (e: MenuKey) => boolean;
   onEnter?: () => void;
   onBackspaceEmpty?: () => void;
 }> = ({ onEditor, onSlash, menuOpen, onMenuKey, onEnter, onBackspaceEmpty }) => {
@@ -166,7 +166,7 @@ const ControllerPlugin: React.FC<{
       // Single line: Enter never inserts a paragraph (it picks from the menu instead).
       editor.registerCommand(KEY_ENTER_COMMAND, (e) => {
         e?.preventDefault();
-        if (menuOpenRef.current) onMenuKeyRef.current("enter");
+        if (menuOpenRef.current) onMenuKeyRef.current({ key: "Enter", shiftKey: e?.shiftKey });
         else onEnterRef.current?.();
         return true;
       }, COMMAND_PRIORITY_HIGH),
@@ -179,15 +179,15 @@ const ControllerPlugin: React.FC<{
         return true;
       }, COMMAND_PRIORITY_HIGH),
       ...([
-        [KEY_ARROW_DOWN_COMMAND, "down"],
-        [KEY_ARROW_UP_COMMAND, "up"],
-        [KEY_ESCAPE_COMMAND, "escape"],
-        [KEY_TAB_COMMAND, "enter"],
+        [KEY_ARROW_DOWN_COMMAND, "ArrowDown"],
+        [KEY_ARROW_UP_COMMAND, "ArrowUp"],
+        [KEY_ESCAPE_COMMAND, "Escape"],
+        [KEY_TAB_COMMAND, "Tab"],
       ] as const).map(([cmd, key]) =>
         editor.registerCommand(cmd, (e: KeyboardEvent | null) => {
           if (!menuOpenRef.current) return false;
           e?.preventDefault();
-          onMenuKeyRef.current(key);
+          onMenuKeyRef.current({ key, shiftKey: e?.shiftKey });
           return true;
         }, COMMAND_PRIORITY_HIGH)
       ),
@@ -203,9 +203,15 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
   const editorRef = React.useRef<LexicalEditor | null>(null);
   const lastEmittedRef = React.useRef<string>(richValue ?? "");
   const [menu, setMenu] = React.useState<Menu | null>(null);
-  const [active, setActive] = React.useState(0);
-
-  const items = React.useMemo(() => (menu ? filterRecords(records, menu.query) : []), [menu, records]);
+  const pickerRef = React.useRef<PickerHandle | null>(null);
+  // Esc keeps the typed "/text" and the menu stays shut until that "/" is gone.
+  const dismissedRef = React.useRef(false);
+  const tables = React.useMemo(() => {
+    const seen = new Map<string, PickerTable>();
+    for (const r of records) if (!seen.has(r.collectionId)) seen.set(r.collectionId, { id: r.collectionId, name: r.collectionName, color: r.color });
+    return [...seen.values()];
+  }, [records]);
+  const [recent, setRecent] = React.useState<string[]>(() => readRecentLinks());
 
   const [initialConfig] = React.useState(() => ({
     namespace: `linked-text-${fieldKey}`,
@@ -234,14 +240,15 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
   };
 
   const onSlash = React.useCallback((query: string | null, tail = 0) => {
+    if (query == null) dismissedRef.current = false;
+    else if (dismissedRef.current) return;
     setMenu((m) => {
       if (query == null) return m?.mode === "slash" ? null : m;
-      const rect = wrapRef.current?.getBoundingClientRect();
-      if (!rect) return m;
       if (m?.mode === "slash" && m.query === query && m.tail === tail) return m;
-      return { mode: "slash", query, tail, rect };
+      const anchor = m?.mode === "slash" ? m.anchor : caretAnchor(wrapRef.current);
+      if (!anchor) return m;
+      return { mode: "slash", query, tail, anchor };
     });
-    setActive(0);
   }, []);
   const onEditor = React.useCallback((e: LexicalEditor) => {
     editorRef.current = e;
@@ -253,9 +260,10 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
     if (autoFocus) editorRef.current?.focus(undefined, { defaultSelection: "rootEnd" });
   }, [autoFocus]);
 
-  const insertChip = (rec: LinkableRecord) => {
+  const insertChip = (rec: PickerRecord) => {
     const editor = editorRef.current;
     if (!editor || !menu) return;
+    setRecent(pushRecentLink(recKey(rec)));
     const data = { linkId: newLinkId(), collectionId: rec.collectionId, entityId: rec.entityId, color: rec.color };
     if (menu.mode === "slash") {
       const typed = `/${menu.query}`;
@@ -288,8 +296,20 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         }
       });
     } else {
-      const { start, end } = menu;
+      const { start, end, chipLinkId } = menu;
       editor.update(() => {
+        if (chipLinkId) {
+          // "Change…" on a chip: re-point it; it keeps the author's words unless it showed the old name.
+          for (const n of $getRoot().getAllTextNodes()) {
+            if (!$isEntityLinkNode(n) || n.getLinkId() !== chipLinkId) continue;
+            const words = n.getTextContent();
+            const old = records.find((r) => r.collectionId === n.getCollectionId() && r.entityId === n.getEntityId());
+            const keep = !old || words !== old.label;
+            const chip = $createEntityLinkNode(keep ? words : rec.label, { ...data, linkId: chipLinkId, linkMode: keep ? chipModeFor(words, rec.label, rec.displayId) : "label" });
+            n.replace(chip);
+          }
+          return;
+        }
         const text = $getRoot().getTextContent().slice(start, end);
         const mode = chipModeFor(text, rec.label, rec.displayId);
         wrapRangeAsChip(start, end, mode === "label" ? rec.label : text, { ...data, linkMode: mode });
@@ -310,9 +330,9 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
 
   const openLinkMenu = () => {
     const editor = editorRef.current;
-    const rect = wrapRef.current?.getBoundingClientRect();
-    if (!editor || !rect) return;
-    let range: { start: number; end: number; chipLinkId?: string } | null = null;
+    const anchor = caretAnchor(wrapRef.current);
+    if (!editor || !anchor) return;
+    let range: { start: number; end: number; chipLinkId?: string; text: string } | null = null;
     editor.getEditorState().read(() => {
       const sel = $getSelection();
       if (!$isRangeSelection(sel)) return;
@@ -320,9 +340,9 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
       const chipLinkId = $isEntityLinkNode(node) ? node.getLinkId() : undefined;
       const a = pointOffset(sel.anchor);
       const f = pointOffset(sel.focus);
-      range = { start: Math.min(a, f), end: Math.max(a, f), chipLinkId };
+      range = { start: Math.min(a, f), end: Math.max(a, f), chipLinkId, text: chipLinkId ? node.getTextContent() : sel.getTextContent() };
     });
-    const r = range as { start: number; end: number; chipLinkId?: string } | null;
+    const r = range as { start: number; end: number; chipLinkId?: string; text: string } | null;
     if (!r || (r.start === r.end && !r.chipLinkId)) {
       // Nothing selected: start a "/" search at the caret instead.
       editor.update(() => {
@@ -333,76 +353,40 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
       editor.focus();
       return;
     }
-    setMenu({ mode: "link", query: "", rect, start: r.start, end: r.end, chipLinkId: r.chipLinkId });
-    setActive(0);
+    setMenu({ mode: "link", anchor, start: r.start, end: r.end, chipLinkId: r.chipLinkId, text: r.text });
   };
 
-  const onMenuKey = (key: "up" | "down" | "enter" | "escape") => {
-    if (key === "escape") return setMenu(null);
-    if (key === "down") return setActive((i) => Math.min(i + 1, Math.max(0, items.length - 1)));
-    if (key === "up") return setActive((i) => Math.max(0, i - 1));
-    if (items[active]) insertChip(items[active]);
+  const closeMenu = () => {
+    if (menu?.mode === "slash") dismissedRef.current = true;
+    setMenu(null);
   };
 
-  const menuNode = menu && createPortal(
-    <div
-      onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== "INPUT") e.preventDefault(); }}
-      style={{
-        position: "fixed",
-        left: menu.rect.left,
-        top: menu.rect.bottom + 4,
-        width: Math.max(240, Math.min(menu.rect.width, 360)),
-        zIndex: 1000,
-        background: "var(--bg-elevated)",
-        border: "1px solid var(--border-3)",
-        borderRadius: 8,
-        boxShadow: "0 8px 24px var(--overlay-3, rgba(0,0,0,0.3))",
-        padding: 4,
-        fontSize: 12,
-      }}
-    >
-      {menu.mode === "link" && menu.chipLinkId && (
-        <button
-          type="button"
-          onClick={() => unlinkChip(menu.chipLinkId!)}
-          style={{ width: "100%", textAlign: "start", padding: "6px 8px", border: "none", borderRadius: 6, background: "transparent", color: "var(--danger-text)", cursor: "pointer", fontSize: 12 }}
-        >
-          {t("link.unlink")}
-        </button>
-      )}
-      {menu.mode === "link" && (
-        <input
-          autoFocus
-          value={menu.query}
-          placeholder={t("link.searchRecords")}
-          onChange={(e) => { const query = e.target.value; setMenu((m) => (m ? { ...m, query } : m)); setActive(0); }}
-          onKeyDown={(e) => {
-            const map: Record<string, "up" | "down" | "enter" | "escape"> = { ArrowDown: "down", ArrowUp: "up", Enter: "enter", Escape: "escape" };
-            const k = map[e.key];
-            if (k) { e.preventDefault(); onMenuKey(k); }
-          }}
-          onBlur={() => setTimeout(() => setMenu((m) => (m?.mode === "link" ? null : m)), 150)}
-          style={{ width: "100%", boxSizing: "border-box", marginBottom: 4, padding: "5px 7px", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-surface)", color: "var(--text)", fontSize: 12 }}
-        />
-      )}
-      {items.length === 0 ? (
-        <div style={{ padding: "6px 8px", opacity: 0.6 }}>{t("link.noRecords")}</div>
-      ) : (
-        items.map((r, i) => (
-          <div
-            key={`${r.collectionId}:${r.entityId}`}
-            onMouseEnter={() => setActive(i)}
-            onClick={() => insertChip(r)}
-            style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 8px", borderRadius: 6, cursor: "pointer", background: i === active ? "var(--bg-hover)" : "transparent" }}
-          >
-            <span style={{ width: 8, height: 8, borderRadius: 999, background: r.color ?? "var(--accent)", flexShrink: 0 }} />
-            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text)" }}>{r.label}</span>
-            <span style={{ opacity: 0.55, whiteSpace: "nowrap" }}>{r.collectionName}</span>
-          </div>
-        ))
-      )}
-    </div>,
-    document.body
+  const onMenuKey = (e: MenuKey): boolean => {
+    if (e.key === "Escape") { closeMenu(); return true; }
+    return pickerRef.current?.key(e) ?? false;
+  };
+
+  const menuNode = menu && (
+    <RecordPicker
+      anchor={menu.anchor}
+      records={records}
+      tables={tables}
+      query={menu.mode === "slash" ? menu.query : undefined}
+      slash={menu.mode === "slash"}
+      recent={recent}
+      suggest={menu.mode === "link" && !menu.chipLinkId ? suggestForText(records, menu.text) : undefined}
+      title={menu.mode === "link" ? (
+        <>
+          <span>{(menu.chipLinkId ? t("pick.change") : t("pick.linkTo")).replace("{text}", menu.text)}</span>
+          {menu.chipLinkId && (
+            <button type="button" className="lk-btn is-danger" onClick={() => unlinkChip(menu.chipLinkId!)}>{t("link.unlink")}</button>
+          )}
+        </>
+      ) : undefined}
+      handleRef={pickerRef}
+      onPick={(rec) => insertChip(rec)}
+      onClose={closeMenu}
+    />
   );
 
   return (
@@ -442,7 +426,7 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         <HistoryPlugin />
         <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
         <SyncPlugin fieldKey={fieldKey} value={value} richValue={richValue} lastEmittedRef={lastEmittedRef} />
-        <ControllerPlugin onEditor={onEditor} onSlash={onSlash} menuOpen={!!menu && items.length > 0} onMenuKey={onMenuKey} onEnter={onEnter} onBackspaceEmpty={onBackspaceEmpty} />
+        <ControllerPlugin onEditor={onEditor} onSlash={onSlash} menuOpen={menu?.mode === "slash"} onMenuKey={onMenuKey} onEnter={onEnter} onBackspaceEmpty={onBackspaceEmpty} />
       </LexicalComposer>
       {!compact && <button
         type="button"

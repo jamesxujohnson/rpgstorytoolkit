@@ -2,9 +2,10 @@
 // italic, lists) while injecting entity links at their plain-text offsets.
 //
 // The plain-text offset bookkeeping below must mirror how the app derives a
-// document's `content` from its rich content (text nodes verbatim, linebreak =
-// "\n", list items joined by "\n", top-level blocks joined by "\n\n"). Entity
-// link ranges are offsets into that derived plain text.
+// document's `content` from its rich content, which is Lexical's getTextContent():
+// text nodes verbatim, a linebreak or horizontal rule = "\n", and "\n\n" after
+// every block element (paragraph, heading, list, list item) that isn't the last
+// child of its parent. Entity link ranges are offsets into that derived plain text.
 import type { EntityLink } from '../types';
 
 export interface ResolvedLink {
@@ -93,6 +94,7 @@ export function richContentToMarkdown(
     const t = String(node?.type ?? '');
     const children: any[] = Array.isArray(node?.children) ? node.children : [];
     if (t === 'horizontalrule') {
+      offset += 1; // the rule's own "\n"
       return '---';
     }
     if (t === 'heading') {
@@ -103,7 +105,7 @@ export function richContentToMarkdown(
     if (t === 'list') {
       const out: string[] = [];
       children.forEach((child: any, i: number) => {
-        if (i > 0) offset += 1; // "\n" between list items in derived content
+        if (i > 0) offset += 2; // "\n\n" between list items (Lexical's getTextContent)
         const prefix = node?.listType === 'number' ? `${i + 1}. ` : '- ';
         out.push(`${prefix}${block(child)}`);
       });
@@ -116,7 +118,8 @@ export function richContentToMarkdown(
   const blocks: any[] = Array.isArray(root.children) ? root.children : [];
   const parts: string[] = [];
   blocks.forEach((b: any, i: number) => {
-    if (i > 0) offset += 2; // "\n\n" between top-level blocks in derived content
+    // "\n\n" after each top-level element block (not after a horizontal rule, a decorator).
+    if (i > 0 && String(blocks[i - 1]?.type ?? '') !== 'horizontalrule') offset += 2;
     parts.push(block(b));
   });
   return parts.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();

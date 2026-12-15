@@ -27,6 +27,7 @@ import {
   $setSelection,
   SELECTION_CHANGE_COMMAND,
   KEY_DOWN_COMMAND,
+  KEY_ESCAPE_COMMAND,
   COMMAND_PRIORITY_LOW,
   COMMAND_PRIORITY_HIGH,
   FORMAT_TEXT_COMMAND,
@@ -36,9 +37,15 @@ import { HeadingNode, $createHeadingNode, $isHeadingNode } from "@lexical/rich-t
 import { $setBlocksType } from "@lexical/selection";
 import { HorizontalRuleNode, INSERT_HORIZONTAL_RULE_COMMAND } from "@lexical/react/LexicalHorizontalRuleNode";
 import { HorizontalRulePlugin } from "@lexical/react/LexicalHorizontalRulePlugin";
+import { ListNode, ListItemNode, $isListNode, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND, REMOVE_LIST_COMMAND } from "@lexical/list";
+import { ListPlugin } from "@lexical/react/LexicalListPlugin";
+import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
+import { UNORDERED_LIST, ORDERED_LIST } from "@lexical/markdown";
 import { growOverLabelOverlap } from "./editor/chipText";
+import RecordPicker, { type PickerAnchor, type PickerHandle } from "./editor/RecordPicker";
+import { fromLinkItems, pushRecentLink, readRecentLinks, recKey } from "./editor/recordPickerLogic";
 import { EntityLinkNode, $isEntityLinkNode } from "./editor/EntityLinkNode";
-import { wrapRangeAsChip, collectLinksAndText } from "./editor/linkEngine";
+import { wrapRangeAsChip, collectLinksAndText, $buildTextIndex } from "./editor/linkEngine";
 
 import type { Id, EntityLink } from "./types";
 
@@ -172,6 +179,7 @@ export type SlashEntityItem = {
   entityId: Id; // internal stable row.id
   displayId?: string; // user-facing ID, usually row.values["id"]
   label: string; // display label (usually row.values.name)
+  summary?: string; // short line shown under the name in the picker
 };
 
 type SlashLinkCreatePayload = {
@@ -191,44 +199,9 @@ type DialogueQuoteLinkCreatePayload = {
 
 // Lexical's root.getTextContent() inserts "\n\n" between top-level blocks (paragraphs).
 // Any global-index math we do (links, selections, slash menus) must match that behavior.
-function buildTextNodeIndex(root: any): {
-  nodes: TextNode[];
-  starts: number[];
-  totalLength: number;
-} {
-  const nodes: TextNode[] = [];
-  const starts: number[] = [];
-  let offset = 0;
-
-  const visit = (node: any) => {
-    if ($isTextNode(node)) {
-      const tn = node as TextNode;
-      nodes.push(tn);
-      starts.push(offset);
-      offset += tn.getTextContentSize();
-      return;
-    }
-
-    const children = node.getChildren?.() ?? [];
-    const type = node.getType?.() ?? "";
-
-    // IMPORTANT: separators must mirror Lexical's getTextContent().
-    // - root: "\n\n" between top-level blocks
-    // - list: "\n" between list items
-    // - otherwise: no implicit separator
-    const separatorLen = type === "root" ? 2 : type === "list" ? 1 : 0;
-
-    for (let i = 0; i < children.length; i++) {
-      visit(children[i]);
-      if (separatorLen > 0 && i < children.length - 1) {
-        offset += separatorLen;
-      }
-    }
-  };
-
-  visit(root);
-
-  return { nodes, starts, totalLength: offset };
+function buildTextNodeIndex(root: any): { nodes: TextNode[]; starts: number[]; totalLength: number } {
+  // Must mirror Lexical's getTextContent() (lists, rules and line breaks included).
+  return $buildTextIndex(root);
 }
 
 function computeCollapsedCursorIndexFromDOM(editor: any): number | null {
@@ -368,12 +341,22 @@ interface StoryEditorProps {
   enableDialogueQuoteLinking?: boolean;
   // Show the Redact / Spoiler buttons (only where the text can reach the public wiki).
   showWikiMarks?: boolean;
+  // Link button / Ctrl+L with text selected: the host opens the record picker for it.
+  onRequestLink?: () => void;
+  // Shift+Enter in the "/" picker: link and open the record.
+  onOpenRecord?: (collectionId: string, entityId: string) => void;
 }
 
 // Minimal theme
 const theme = {
   paragraph: "se-paragraph",
   hr: "se-hr",
+  list: {
+    ul: "se-ul",
+    ol: "se-ol",
+    listitem: "se-li",
+    nested: { listitem: "se-nested-li" },
+  },
   heading: {
     h1: "se-h1",
     h2: "se-h2",
@@ -396,8 +379,9 @@ function onError(error: Error) {
 
 const MOD_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318" : "Ctrl+";
 const REDACT_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318\u21e7X" : "Ctrl+Shift+X";
+const LINK_KEYS = `${MOD_KEY}L`;
 
-const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) => {
+const ToolbarPlugin: React.FC<{ showWikiMarks: boolean; canLink: boolean; onRequestLink?: () => void }> = ({ showWikiMarks, canLink, onRequestLink }) => {
   const { t } = useLang();
   const [editor] = useLexicalComposerContext();
 
@@ -417,7 +401,7 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
         let block = "";
         if ($isRangeSelection(sel)) {
           const top = sel.anchor.getNode().getTopLevelElement?.();
-          block = $isHeadingNode(top) ? top.getTag() : top?.getType() === "paragraph" ? "p" : "";
+          block = $isHeadingNode(top) ? top.getTag() : $isListNode(top) ? top.getListType() : top?.getType() === "paragraph" ? "p" : "";
         }
         const next = $isRangeSelection(sel)
           ? { bold: sel.hasFormat("bold"), italic: sel.hasFormat("italic"), redact: sel.hasFormat("highlight"), spoiler: sel.hasFormat("capitalize"), block }
@@ -439,6 +423,45 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
     );
     return () => { offUpdate(); offKey(); };
   }, [editor]);
+
+  // Link: with text selected, the host's picker links it; otherwise type "/" at the
+  // caret (with a space first when it follows a word), which opens the same picker.
+  const onLinkRef = React.useRef<() => void>(() => {});
+  onLinkRef.current = () => {
+    if (!canLink) return;
+    let selected = false;
+    editor.getEditorState().read(() => {
+      const sel = $getSelection();
+      selected = $isRangeSelection(sel) && !sel.isCollapsed() && sel.getTextContent().trim().length > 0;
+    });
+    if (selected) { onRequestLink?.(); return; }
+    editor.focus();
+    editor.update(() => {
+      const sel = $getSelection();
+      if (!$isRangeSelection(sel)) return;
+      const node = sel.anchor.getNode();
+      const before = $isTextNode(node) ? node.getTextContent().slice(0, sel.anchor.offset) : "";
+      sel.insertText(before && !/[\s([{]$/.test(before) ? " /" : "/");
+    });
+  };
+  // Esc closes menus and cards but keeps the caret in the text. Lexical's default blurs
+  // the editor, and a click right after could then type at the old caret (e.g. inside a chip).
+  React.useEffect(() => editor.registerCommand(KEY_ESCAPE_COMMAND, () => true, COMMAND_PRIORITY_LOW), [editor]);
+  React.useEffect(() => editor.registerCommand(
+    KEY_DOWN_COMMAND,
+    (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "l") return false;
+      e.preventDefault();
+      onLinkRef.current();
+      return true;
+    },
+    COMMAND_PRIORITY_LOW
+  ), [editor]);
+
+  const toggleList = (kind: "bullet" | "number") => {
+    if (active.block === kind) editor.dispatchCommand(REMOVE_LIST_COMMAND, undefined);
+    else editor.dispatchCommand(kind === "bullet" ? INSERT_UNORDERED_LIST_COMMAND : INSERT_ORDERED_LIST_COMMAND, undefined);
+  };
 
   const setParagraph = () => {
     editor.update(() => {
@@ -530,6 +553,19 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
         </button>
       ))}
 
+      <button type="button" onClick={() => toggleList("bullet")} className={btn(active.block === "bullet")} aria-pressed={active.block === "bullet"} aria-label={t("editor.bullets")} title={`${t("editor.bullets")} (- )`} data-testid="editor-bullets">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 6h11M9 12h11M9 18h11" />
+          <circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none" /><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none" />
+        </svg>
+      </button>
+      <button type="button" onClick={() => toggleList("number")} className={btn(active.block === "number")} aria-pressed={active.block === "number"} aria-label={t("editor.numbers")} title={`${t("editor.numbers")} (1. )`} data-testid="editor-numbers">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10 6h10M10 12h10M10 18h10" />
+          <path d="M4 4.5 5 4v4M4 8h2M3.8 10.8a1.1 1.1 0 0 1 2 .6c0 .9-2 1.6-2 2.6h2.2M3.8 16.3h1.4a.9.9 0 0 1 0 1.7H4.6h.6a.9.9 0 0 1 0 1.8H3.8" strokeWidth="1.4" />
+        </svg>
+      </button>
+
       {sep}
 
       <button type="button" onClick={() => editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined)} className={btn(false)} aria-label={t("editor.divider")} title={t("editor.divider")}>
@@ -538,6 +574,24 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
           <path d="M8 6h8M8 18h8" opacity="0.45" />
         </svg>
       </button>
+      {canLink && (<>
+        {sep}
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onLinkRef.current()}
+          className={btn(false, " se-tool-link")}
+          aria-label={t("editor.link")}
+          title={t("editor.linkTip").replace("{keys}", LINK_KEYS)}
+          data-testid="editor-link"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+            <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+          </svg>
+          <span>{t("editor.link")}</span>
+        </button>
+      </>)}
     </div>
   );
 };
@@ -982,14 +1036,17 @@ const SlashLinkTypeaheadPlugin: React.FC<{
   items: SlashEntityItem[];
   existingLinks: EntityLink[];
   onCreate: (payload: SlashLinkCreatePayload) => void;
-}> = ({ enabled, items, existingLinks, onCreate }) => {
-  const { t } = useLang();
+  onOpenRecord?: (collectionId: string, entityId: string) => void;
+}> = ({ enabled, items, existingLinks, onCreate, onOpenRecord }) => {
   const [editor] = useLexicalComposerContext();
 
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  const [activeIndex, setActiveIndex] = React.useState(0);
-  const [anchorRect, setAnchorRect] = React.useState<{ left: number; top: number } | null>(null);
+  const [anchorRect, setAnchorRect] = React.useState<PickerAnchor | null>(null);
+  const pickerRef = React.useRef<PickerHandle | null>(null);
+  const picker = React.useMemo(() => fromLinkItems(items), [items]);
+  const context = React.useMemo(() => existingLinks.map((l) => recKey({ collectionId: l.collectionId, entityId: l.entityId })), [existingLinks]);
+  const [recent, setRecent] = React.useState<string[]>(() => readRecentLinks());
 
   const triggerStartRef = React.useRef<number | null>(null); // global index of "/"
   // End of the text the chosen record replaces: the caret, extended over a word that
@@ -1001,7 +1058,6 @@ const SlashLinkTypeaheadPlugin: React.FC<{
   const closeMenu = React.useCallback(() => {
     setOpen(false);
     setQuery("");
-    setActiveIndex(0);
     setAnchorRect(null);
     triggerStartRef.current = null;
     triggerEndRef.current = null;
@@ -1062,55 +1118,22 @@ const SlashLinkTypeaheadPlugin: React.FC<{
     return Math.max(0, Math.min(global, totalLength));
   }, [editor]);
 
-  const computeCaretRect = React.useCallback((): { left: number; top: number } | null => {
+  const computeCaretRect = React.useCallback((): PickerAnchor | null => {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return null;
     const range = sel.getRangeAt(0);
 
     const rects = range.getClientRects();
-    const r = rects.length > 0 ? rects[0] : range.getBoundingClientRect();
+    let r: DOMRect | null = rects.length > 0 ? rects[0] : range.getBoundingClientRect();
+    // A caret on an empty line has no rect: use the line's element.
+    if (!r || (r.width === 0 && r.height === 0 && r.left === 0 && r.top === 0)) {
+      const el = (sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement) as Element | null;
+      r = el?.getBoundingClientRect() ?? null;
+    }
     if (!r) return null;
-
-    // menu under caret
-    return { left: r.left, top: r.bottom + 6 };
+    // The picker opens under the caret, or above it when there's no room.
+    return { left: r.left, top: r.top, bottom: r.bottom };
   }, []);
-
-  const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items.slice(0, 12);
-
-    const scored = items
-      .map((it) => {
-        const id = it.entityId.toLowerCase();
-        const displayId = String(it.displayId ?? it.entityId).toLowerCase();
-        const label = it.label.toLowerCase();
-        const col = it.collectionName.toLowerCase();
-        const hay = `${id} ${displayId} ${label} ${col}`;
-
-        if (!hay.includes(q)) return null;
-
-        const starts =
-          id.startsWith(q) ||
-            displayId.startsWith(q) ||
-            label.startsWith(q) ||
-            col.startsWith(q)
-            ? 2
-            : 0;
-
-        const exact = displayId === q || id === q ? 5 : 0;
-
-        return { it, score: exact + starts };
-      })
-      .filter(Boolean) as Array<{ it: SlashEntityItem; score: number }>;
-
-    scored.sort((a, b) => b.score - a.score);
-    return scored.map((s) => s.it).slice(0, 12);
-  }, [items, query]);
-
-  // Keep activeIndex in bounds
-  React.useEffect(() => {
-    if (activeIndex >= filtered.length) setActiveIndex(0);
-  }, [filtered.length, activeIndex]);
 
   const replaceGlobalRange = React.useCallback(
     (start: number, end: number, replacement: string): string | null => {
@@ -1254,7 +1277,7 @@ const SlashLinkTypeaheadPlugin: React.FC<{
   );
 
   const choose = React.useCallback(
-    (it: SlashEntityItem) => {
+    (it: { collectionId: string; entityId: string; label: string }) => {
       const triggerStart = triggerStartRef.current;
       const cursor = lastCursorRef.current;
 
@@ -1285,6 +1308,7 @@ const SlashLinkTypeaheadPlugin: React.FC<{
       });
 
       dismissedSlashPosRef.current = null;
+      setRecent(pushRecentLink(recKey(it)));
       closeMenu();
     },
     [editor, closeMenu, onCreate, replaceGlobalRange, existingLinks]
@@ -1311,12 +1335,6 @@ const SlashLinkTypeaheadPlugin: React.FC<{
             return true;
           }
         }
-        if (e.key === "Escape") {
-          e.preventDefault();
-          closeMenu();
-          return true;
-        }
-
         if (open && (e.key === "Backspace" || e.key === "Delete")) {
           // Dismiss the menu, but let the editor perform the deletion normally.
           dismissedSlashPosRef.current = triggerStartRef.current;
@@ -1324,31 +1342,23 @@ const SlashLinkTypeaheadPlugin: React.FC<{
           return false;
         }
 
-        if (open && e.key === "ArrowDown") {
+        if (open && e.key === "Escape") {
           e.preventDefault();
-          setActiveIndex((i) => (filtered.length ? (i + 1) % filtered.length : 0));
+          // Keep the typed "/text" as plain text and don't reopen for this "/".
+          dismissedSlashPosRef.current = triggerStartRef.current;
+          closeMenu();
           return true;
         }
 
-        if (open && e.key === "ArrowUp") {
-          e.preventDefault();
-          setActiveIndex((i) => (filtered.length ? (i - 1 + filtered.length) % filtered.length : 0));
-          return true;
-        }
-
-        if (open && (e.key === "Enter" || e.key === "Tab")) {
-          if (filtered.length === 0) return false;
-          e.preventDefault();
-          const it = filtered[Math.max(0, Math.min(activeIndex, filtered.length - 1))];
-          if (it) choose(it);
-          return true;
+        if (open && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(e.key)) {
+          return pickerRef.current?.key(e) ?? false;
         }
 
         return false;
       },
       COMMAND_PRIORITY_HIGH
     );
-  }, [editor, enabled, open, filtered, activeIndex, choose, closeMenu]);
+  }, [editor, enabled, open, closeMenu, computeCursorIndex, computeCaretRect, isInsideExistingLink]);
 
   // Detect "/" trigger + keep query updated
   React.useEffect(() => {
@@ -1451,10 +1461,7 @@ const SlashLinkTypeaheadPlugin: React.FC<{
         const rect = computeCaretRect();
         if (rect) setAnchorRect(rect);
 
-        if (!open) {
-          setOpen(true);
-          setActiveIndex(0);
-        }
+        if (!open) setOpen(true);
       });
     });
   }, [editor, enabled, open, closeMenu, computeCursorIndex, computeCaretRect, isInsideExistingLink, existingLinks]);
@@ -1479,83 +1486,25 @@ const SlashLinkTypeaheadPlugin: React.FC<{
 
   if (!enabled || !open || !anchorRect) return null;
 
-  return createPortal(
-    <div
-      data-slash-menu="1"
-      style={{
-        position: "fixed",
-        left: anchorRect.left,
-        top: anchorRect.top,
-        zIndex: 9999,
-        width: 360,
-        maxHeight: 280,
-        overflow: "auto",
-        borderRadius: 10,
-        border: "1px solid var(--border-2)",
-        background: "var(--bg-deep)",
-        boxShadow: "0 10px 30px rgba(0,0,0,0.5)",
-        padding: 6,
+  return (
+    <RecordPicker
+      anchor={anchorRect}
+      records={picker.records}
+      tables={picker.tables}
+      query={query}
+      slash
+      recent={recent}
+      context={context}
+      handleRef={pickerRef}
+      onPick={(rec, { open: openIt }) => {
+        choose(rec);
+        if (openIt) onOpenRecord?.(rec.collectionId, rec.entityId);
       }}
-    >
-      <div style={{ fontSize: 12, opacity: 0.8, padding: "6px 8px" }}>
-        {t("editor.linkRecord")} <span style={{ opacity: 0.9 }}>/</span>
-        <span style={{ opacity: 0.9 }}>{query}</span>
-      </div>
-
-      {filtered.length === 0 ? (
-        <div style={{ padding: "10px 8px", fontSize: 12, opacity: 0.7 }}>
-          {t("editor.noMatches")}
-        </div>
-      ) : (
-        filtered.map((it, idx) => {
-          const active = idx === activeIndex;
-          return (
-            <div
-              key={`${it.collectionId}:${it.entityId}`}
-              onMouseDown={(e) => {
-                e.preventDefault(); // keep editor focus
-                choose(it);
-              }}
-              style={{
-                display: "flex",
-                gap: 10,
-                padding: "8px 10px",
-                borderRadius: 8,
-                cursor: "pointer",
-                background: active ? "var(--accent-deep)" : "transparent",
-                border: active ? "1px solid var(--accent-bg)" : "1px solid transparent",
-                alignItems: "center",
-              }}
-            >
-              <div
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 999,
-                  background: it.collectionColor ?? "var(--text-dim)",
-                  flex: "0 0 auto",
-                }}
-              />
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {it.label}
-                </div>
-                <div style={{ fontSize: 11, opacity: 0.75, display: "flex", gap: 8 }}>
-                  <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {it.collectionName}
-                  </span>
-                  <span style={{ opacity: 0.9 }}>/</span>
-                  <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" }}>
-                    {it.displayId ?? it.entityId}
-                  </span>
-                </div>
-              </div>
-            </div>
-          );
-        })
-      )}
-    </div>,
-    document.body
+      onClose={() => {
+        dismissedSlashPosRef.current = triggerStartRef.current;
+        closeMenu();
+      }}
+    />
   );
 };
 
@@ -1921,6 +1870,8 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
   onDialogueQuoteLinkCreate,
   enableDialogueQuoteLinking = true,
   showWikiMarks = false,
+  onRequestLink,
+  onOpenRecord,
 }) => {
   const { t } = useLang();
   const initialConfig = useMemo(
@@ -1928,7 +1879,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
       namespace: "StoryEditor",
       theme,
       onError,
-      nodes: [HeadingNode, EntityLinkNode, HorizontalRuleNode],
+      nodes: [HeadingNode, EntityLinkNode, HorizontalRuleNode, ListNode, ListItemNode],
     }),
     []
   );
@@ -1970,7 +1921,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
 
   const effectiveLinks = entityLinks ?? [];
 
-  const slashEnabled = !!enableSlashLinking && !!slashItems && slashItems.length > 0 && !!onSlashLinkCreate;
+  const slashEnabled = !!enableSlashLinking && !!slashItems && !!onSlashLinkCreate;
 
   const dialogueQuoteEnabled =
     !!enableDialogueQuoteLinking &&
@@ -1991,7 +1942,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
           minHeight: 120,
         }}
       >
-        <ToolbarPlugin showWikiMarks={showWikiMarks} />
+        <ToolbarPlugin showWikiMarks={showWikiMarks} canLink={slashEnabled} onRequestLink={onRequestLink} />
         <RichTextPlugin
           contentEditable={
             <ContentEditable
@@ -2033,6 +1984,8 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
 
       <HistoryPlugin />
       <HorizontalRulePlugin />
+      <ListPlugin />
+      <MarkdownShortcutPlugin transformers={[UNORDERED_LIST, ORDERED_LIST]} />
       <SyncExternalValuePlugin docKey={docKey} value={value} richValue={richValue} lastEmittedRichRef={lastRichRef} />
       <PreventConsecutiveEmptyParagraphsPlugin />
       <OnChangePlugin onChange={handleChange} />
@@ -2045,6 +1998,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
           items={slashItems!}
           existingLinks={effectiveLinks}
           onCreate={onSlashLinkCreate!}
+          onOpenRecord={onOpenRecord}
         />
       )}
 
