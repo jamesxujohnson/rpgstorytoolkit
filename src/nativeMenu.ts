@@ -34,6 +34,8 @@ export type NativeMenuState = {
   themeLabel: string;
   busy: boolean;
   canDelete: boolean;
+  /** The project's public wiki is published (File shows Wiki settings / Unpublish / Open). */
+  wikiPublished?: boolean;
 };
 
 const item = (id: string, text: string, enabled = true): NativeMenuNode => ({ kind: "item", id, text, enabled });
@@ -95,6 +97,12 @@ export function buildNativeMenuSpec(s: NativeMenuState, t: (key: string) => stri
     );
   } else {
     file.push(item("syncToWeb", t("file.syncToWeb")));
+  }
+  file.push(sep);
+  if (s.wikiPublished) {
+    file.push(item("openWiki", t("wikiPub.openBtn")), item("wikiSettings", t("file.wikiSettings")), item("unpublishWiki", t("file.unpublishWiki"), b));
+  } else {
+    file.push(item("publishWiki", t("file.publishWiki")));
   }
   file.push(
     sep,

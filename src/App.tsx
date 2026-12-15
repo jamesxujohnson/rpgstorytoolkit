@@ -1039,6 +1039,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [wikiErr, setWikiErr] = useState<string | null>(null);
   const [wikiInfo, setWikiInfo] = useState<string | null>(null);
   const [wikiRowId, setWikiRowId] = useState<string | null>(null);
+  // Read by the snapshot refresh after a desktop push, which can run from a timer.
+  const wikiRowIdRef = useRef<string | null>(null);
+  wikiRowIdRef.current = wikiRowId;
 
   const [wikiDraftSlug, setWikiDraftSlug] = useState("");
   const [wikiDraftSlugOverride, setWikiDraftSlugOverride] = useState(false);
@@ -1053,6 +1056,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [wikiDraftAllowIndexing, setWikiDraftAllowIndexing] = useState(true);
   const [wikiDraftAppearance, setWikiDraftAppearance] = useState<WikiAppearance>({});
   const [wikiPreviewSnap, setWikiPreviewSnap] = useState<ReturnType<typeof buildWikiSnapshot> | null>(null); // visitor preview (snapshot built on open)
+  // Desktop: the web copy the preview was built from (to show the cover by its web path).
+  const [wikiPreviewWeb, setWikiPreviewWeb] = useState<Project | null>(null);
 
   /** ---------- Project persistence ---------- */
   const [project, setProject] = useState<Project | null>(null);
@@ -2366,9 +2371,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   }, [project?.documents, project?.collections, project?.view?.wiki]); // eslint-disable-line react-hooks/exhaustive-deps
   const recordOnWiki = (cid: Id, rid: Id) => !!wikiReach?.recs.has(`${cid}:${rid}`);
   const tableOnWiki = (c: Collection) => !!wikiReach && (wikiReach.cols.has(c.id) || c.rows.some((r) => wikiReach.recs.has(`${c.id}:${r.id}`)));
-  // The public wiki is web-only; on desktop, treat it as not-published so no
-  // wiki UI (Public badges, etc.) shows even for imported projects that had one.
-  const wikiIsPublished = !isDesktop && !!wikiSettings?.published;
+  // Desktop publishes through the linked web copy, so an unlinked vault (e.g. an
+  // imported project that once had a wiki) never shows wiki badges.
+  const wikiIsPublished = !!wikiSettings?.published && (!isDesktop || !!syncMeta);
 
   // Free plan caps document count; Pro is unlimited. (Desktop has no Pro gate.)
   const atFreeDocLimit =
@@ -4364,6 +4369,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         }
       }
     }
+    // The wiki cover is one of the record images above: point it at the web copy.
+    const look = proj.view?.wiki?.appearance;
+    if (look?.coverPath && pathMap.has(look.coverPath)) look.coverPath = pathMap.get(look.coverPath);
     const covers = proj.view?.timelineCovers;
     if (covers) {
       for (const k of Object.keys(covers)) {
@@ -4523,6 +4531,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         }
       }
     }
+    // And the wiki cover back to this device's copy of that record image.
+    const look = proj.view?.wiki?.appearance;
+    if (look?.coverPath && done.has(look.coverPath)) look.coverPath = done.get(look.coverPath);
     const covers = proj.view?.timelineCovers;
     if (covers) {
       for (const k of Object.keys(covers)) {
@@ -4634,6 +4645,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     const res = await syncPushToWeb(webProjectId, accountId, { incremental: true, project: merged, expectedUpdatedAt: webUpdatedAt });
     await stampSynced(webProjectId, accountId, merged, undefined, res.assetPaths, res.updatedAt, res.webProject);
+    void syncPublishedWikiSnapshot(res.webProject);
     return conflicts;
   };
 
@@ -4738,6 +4750,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         if (current) await writeVaultBackup(normalizeLoadedProject(current.project, { keepAssetPaths: true }), "web-before-push");
         const res = await syncPushToWeb(webProjectId, accountId, { force: true });
         await stampSynced(webProjectId, accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
+        void syncPublishedWikiSnapshot(res.webProject);
         await appModal.alert(t("syncdlg.pushed"), { title: t("launcher.synced") });
       } else {
         const { project: pulled, webProject } = await syncPullFromWeb(webProjectId, accountId);
@@ -4755,9 +4768,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   // Link an existing local-only project to a NEW web project (first-time sync).
-  const syncExistingToWeb = async (opts?: { skipConfirm?: boolean }) => {
+  const syncExistingToWeb = async (opts?: { skipConfirm?: boolean; quiet?: boolean }): Promise<boolean> => {
     setFileMenuOpen(false);
-    if (!requireSyncPro()) return;
+    if (!requireSyncPro()) return false;
     const uid = syncSession!.user.id;
     if (!opts?.skipConfirm) {
       const ok = await appModal.confirm({
@@ -4766,7 +4779,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         confirmText: t("dlg.syncToWeb"),
         cancelText: t("common.cancel"),
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
     setLoadingInit(true);
     try {
@@ -4787,9 +4800,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       }
       await webPlatform.saveProject(created.rowId, clone);
       await stampSynced(created.rowId, uid, live, undefined, allWebPaths, null, clone);
-      await appModal.alert(t("syncdlg.nowSynced"), { title: t("launcher.synced") });
+      if (!opts?.quiet) await appModal.alert(t("syncdlg.nowSynced"), { title: t("launcher.synced") });
+      return true;
     } catch (e: any) {
       appModal.alert(e?.message ?? t("syncdlg.syncProjectFailed"), { title: t("dlg.sync") });
+      return false;
     } finally {
       setLoadingInit(false);
     }
@@ -4833,6 +4848,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       const res = await syncPushToWeb(s.meta.webProjectId, s.meta.accountId, { incremental: true });
       await stampSynced(s.meta.webProjectId, s.meta.accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
+      void syncPublishedWikiSnapshot(res.webProject);
     } catch (e: any) {
       // WEB_CONFLICT: the web changed since our baseline — leave it for the user to
       // resolve (the chip already flips to "newer on web" / "both changed"). Any other
@@ -5416,8 +5432,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   /** =========================
    *  Wiki status (public publishing)
    *  ========================= */
+  // Desktop: the wiki belongs to the linked web copy, so look it up by the web
+  // project id with the sync account (needs a connection; offline keeps what the
+  // project already knows).
+  const wikiOwnerId = isDesktop ? (syncMeta && syncSession?.user.id === syncMeta.accountId ? syncMeta.accountId : null) : userId;
+  const wikiProjectRowId = isDesktop ? syncMeta?.webProjectId ?? null : projectRowId;
   useEffect(() => {
-    if (!userId || !projectRowId) return;
+    if (!wikiOwnerId || !wikiProjectRowId) {
+      if (isDesktop) setWikiRowId(null);
+      return;
+    }
+    if (isDesktop && isOffline) return;
     let cancelled = false;
 
     const load = async () => {
@@ -5425,8 +5450,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         const { data, error } = await supabase
           .from("public_wikis")
           .select("id, slug, published, settings")
-          .eq("owner_id", userId)
-          .eq("project_row_id", projectRowId)
+          .eq("owner_id", wikiOwnerId)
+          .eq("project_row_id", wikiProjectRowId)
           .limit(1)
           .maybeSingle();
 
@@ -5439,6 +5464,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         }
 
         setWikiRowId((data as any).id);
+
+        if (isDesktop) {
+          // The rest of the wiki settings travel with the project itself (sync), in
+          // this device's file paths; only take the live state from the server.
+          const published = !!(data as any).published;
+          const slug = String((data as any).slug ?? "");
+          setProject((prev) => {
+            const w = prev?.view?.wiki;
+            if (!prev || (!!w?.published === published && (w?.slug ?? "") === slug)) return prev;
+            return { ...prev, view: { ...(prev.view ?? {}), wiki: { ...(w ?? {}), published, slug } } };
+          });
+          return;
+        }
 
         setProject((prev) => {
           if (!prev) return prev;
@@ -5473,7 +5511,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     return () => {
       cancelled = true;
     };
-  }, [userId, projectRowId]);
+  }, [wikiOwnerId, wikiProjectRowId, isDesktop && isOffline]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** =========================
    *  Save project
@@ -5487,7 +5525,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const queueWikiSnapshotSync = (p: Project) => {
     const w = p.view?.wiki;
-    if (!wikiRowId || !w?.published) return;
+    // Desktop refreshes the public wiki after each push to the web copy instead
+    // (the snapshot needs the web file paths, and the files must be uploaded).
+    if (isDesktop || !wikiRowId || !w?.published) return;
 
     pendingWikiSnapshotRef.current = p;
     if (wikiSnapshotSyncTimerRef.current != null) return;
@@ -5728,18 +5768,25 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Ask IndexNow engines (Bing, Yandex, Naver, Seznam...) to recrawl a public wiki.
   // Always after an explicit publish; after ordinary saves at most every 6 hours.
   const pingWikiIndexNow = (slug: string, force: boolean) => {
-    if (isDesktop || !slug) return;
+    if (!slug) return;
     const k = `rpgst_indexnow_${slug}`;
     try {
       const last = Number(localStorage.getItem(k) || 0);
       if (!force && Date.now() - last < 6 * 3600 * 1000) return;
       localStorage.setItem(k, String(Date.now()));
     } catch { /* storage blocked: still ping */ }
+    if (isDesktop) {
+      // A plain-text body keeps it a simple request (no CORS preflight); the endpoint
+      // reads the JSON regardless, and the response isn't needed.
+      fetch("https://app.rpgstorytoolkit.com/api/indexnow", { method: "POST", mode: "no-cors", headers: { "content-type": "text/plain" }, body: JSON.stringify({ slug }) }).catch(() => {});
+      return;
+    }
     fetch("/api/indexnow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug }) }).catch(() => {});
   };
 
   const syncPublishedWikiSnapshot = async (p: Project) => {
     const w = p.view?.wiki;
+    const wikiRowId = wikiRowIdRef.current;
     if (!wikiRowId || !w?.published) return;
 
     try {
@@ -5810,9 +5857,95 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     return `${base}-${Date.now()}`;
   };
 
-  const openWikiModal = () => {
+  // Desktop: the project as its web copy has it (web file paths), pushing first when
+  // this device has changes the web doesn't have yet, so the wiki never points at
+  // files that aren't uploaded. Throws WEB_CONFLICT when the web copy is ahead.
+  const desktopWebForm = async (local: Project): Promise<{ web: Project; webProjectId: string; accountId: string }> => {
+    const meta = await getVaultSyncMeta(getVaultPath() ?? undefined);
+    if (!meta) throw new Error(t("wikiDesk.needSync"));
+    const { webProjectId, accountId } = meta;
+    if (meta.syncedHash && hashString(syncContentString(local)) === meta.syncedHash) {
+      const base = await getVaultSyncBase().catch(() => null);
+      if (base?.web) return { web: base.web, webProjectId, accountId };
+    }
+    autoSyncingRef.current = true;
+    try {
+      const res = await syncPushToWeb(webProjectId, accountId, { incremental: true, project: local });
+      await stampSynced(webProjectId, accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
+      return { web: res.webProject, webProjectId, accountId };
+    } finally {
+      autoSyncingRef.current = false;
+    }
+  };
+
+  // The wiki cover is a record image: find the same file (by asset id) in the web copy.
+  const webCoverPath = (local: Project, web: Project, path?: string): string | undefined => {
+    if (!path) return path;
+    for (const c of local.collections) for (const r of c.rows) {
+      const a = (r.assets ?? []).find((x) => x.path === path);
+      if (!a) continue;
+      const wr = web.collections.find((x) => x.id === c.id)?.rows.find((x) => x.id === r.id);
+      return wr?.assets?.find((x) => x.id === a.id)?.path ?? path;
+    }
+    return path;
+  };
+
+  // Desktop wiki actions need the web copy: online, signed in with Pro, and linked.
+  // Offline, Redact / Spoiler / property visibility still work in the project and
+  // reach the wiki with the next sync.
+  const desktopWikiReady = async (): Promise<boolean> => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      await appModal.alert(t("wikiDesk.offline"), { title: t("sync.offline") });
+      return false;
+    }
+    if (!requireSyncPro()) return false;
+    const meta = await getVaultSyncMeta(getVaultPath() ?? undefined);
+    if (!meta) {
+      const ok = await appModal.confirm({
+        title: t("file.publishWiki"),
+        message: t("wikiDesk.needSync"),
+        confirmText: t("dlg.syncToWeb"),
+        cancelText: t("common.cancel"),
+      });
+      if (!ok) return false;
+      return syncExistingToWeb({ skipConfirm: true, quiet: true });
+    }
+    if (syncSession?.user.id !== meta.accountId) {
+      await appModal.alert(t("wikiDesk.otherAccount"), { title: t("file.publishWiki") });
+      return false;
+    }
+    return true;
+  };
+
+  const openWikiSite = () => {
+    const slug = project?.view?.wiki?.slug;
+    if (!slug) return;
+    if (isDesktop) { platform.openExternal(`https://app.rpgstorytoolkit.com/${slug}`); return; }
+    window.open(`${window.location.origin}/${slug}`, "_blank", "noopener,noreferrer");
+  };
+
+  const confirmUnpublishWiki = async () => {
+    setFileMenuOpen(false);
+    if (isDesktop && typeof navigator !== "undefined" && !navigator.onLine) {
+      await appModal.alert(t("wikiDesk.offline"), { title: t("sync.offline") });
+      return;
+    }
+    const ok = await appModal.confirm({
+      title: t("wiki.unpublishTitle"),
+      message: t("wiki.unpublishMsg"),
+      confirmText: t("wiki.unpublish"),
+      cancelText: t("common.cancel"),
+      danger: true,
+    });
+    if (!ok) return;
+    await unpublishWiki();
+  };
+
+  const openWikiModal = async () => {
+    setFileMenuOpen(false);
     if (!project) return;
     if (!requireAccount("publish a wiki")) return;
+    if (isDesktop && !(await desktopWikiReady())) return;
 
     setWikiErr(null);
     setWikiInfo(null);
@@ -5869,7 +6002,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   const publishOrUpdateWiki = async () => {
-    if (!project || !projectRowId || !userId) return;
+    if (!project || (!isDesktop && (!projectRowId || !userId))) return;
     trackFeature("wiki_publish", { layout: wikiDraftAppearance.layout ?? "classic", palette: wikiDraftAppearance.palette ?? "default" });
 
     setWikiBusy(true);
@@ -5884,6 +6017,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       let homeDocId = wikiDraftHomeDocId;
       if (!homeDocId || !docIds.includes(homeDocId)) homeDocId = docIds[0];
+
+      // Desktop publishes the web copy (pushed first if needed), under the sync account.
+      let source: Project = project;
+      let ownerId = userId;
+      let rowKey = projectRowId;
+      if (isDesktop) {
+        if (!navigator.onLine) throw new Error(t("wikiDesk.offline"));
+        const f = await desktopWebForm(projectRef.current ?? project).catch((e) => {
+          throw new Error(e?.message === WEB_CONFLICT ? t("wikiDesk.webNewer") : e?.message ?? t("wikiPub.publishFailed"));
+        });
+        source = f.web;
+        ownerId = f.accountId;
+        rowKey = f.webProjectId;
+      }
 
       const desired = normalizeWikiSlug(wikiDraftSlug || slugFromProjectName(project.name));
       const finalSlug = await ensureUniqueWikiSlug(desired, wikiRowId);
@@ -5901,17 +6048,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         seoDescription: (wikiDraftSeoDescription || "").trim(),
         seoImageUrl: (wikiDraftSeoImageUrl || "").trim(),
         allowIndexing: !!wikiDraftAllowIndexing,
-        appearance: cleanAppearance(wikiDraftAppearance),
+        appearance: cleanAppearance(isDesktop
+          ? { ...wikiDraftAppearance, coverPath: webCoverPath(project, source, wikiDraftAppearance.coverPath) }
+          : wikiDraftAppearance),
       };
 
-      const snapshot = buildWikiSnapshot(project, docIds, colIds);
+      const snapshot = buildWikiSnapshot(source, docIds, colIds);
 
       if (!wikiRowId) {
         const { data, error } = await supabase
           .from("public_wikis")
           .insert({
-            owner_id: userId,
-            project_row_id: projectRowId,
+            owner_id: ownerId,
+            project_row_id: rowKey,
             slug: finalSlug,
             published: true,
             settings,
@@ -5970,6 +6119,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const unpublishWiki = async () => {
     if (!wikiRowId || !project) return;
+    if (isDesktop && !navigator.onLine) {
+      await appModal.alert(t("wikiDesk.offline"), { title: t("sync.offline") });
+      return;
+    }
 
     setWikiBusy(true);
     setWikiErr(null);
@@ -5998,7 +6151,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const syncWikiSlugToProjectNameIfAuto = async (p: Project) => {
     const w = p.view?.wiki;
-    if (!wikiRowId || !w?.published) return;
+    if (isDesktop || !wikiRowId || !w?.published) return;
     if (w.slugOverride) return;
 
     const desired = slugFromProjectName(p.name);
@@ -8420,6 +8573,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         worldNameCollectionId: project?.view?.worldMapNameCollectionId,
         worldNameEntityId: project?.view?.worldMapNameEntityId,
         includeInWiki: project?.view?.worldMapIncludeInWiki ?? false,
+        wikiOption: !!wikiReach || !!project?.view?.worldMapIncludeInWiki,
         docPins: (project?.worldMapDocPins ?? []) as WorldMapDocPin[],
         labelPins: (project?.worldMapLabelPins ?? []) as WorldMapLabelPin[],
         documents: project?.documents ?? [],
@@ -9565,6 +9719,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     },
     replaceText: () => openReplaceModal(),
     aiConnect: () => setAiConnectOpen(true),
+    publishWiki: () => openWikiModal(),
+    wikiSettings: () => openWikiModal(),
+    unpublishWiki: () => void confirmUnpublishWiki(),
+    openWiki: () => openWikiSite(),
     deleteProject: () => {
       setDeleteProjectConfirmText("");
       setDeleteProjectModalOpen(true);
@@ -9598,10 +9756,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           themeLabel,
           busy: transferBusy || vaultPickerBusy,
           canDelete: !isGuest,
+          wikiPublished: wikiIsPublished && !!project?.view?.wiki?.slug,
         }, t)
       : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [needsVaultPicker, !!project, !!importProgress, lang, !!syncMeta, autoSyncOnSave, !!split, isRail, showAssetsTree, showDialogueTree, themeLabel, transferBusy, vaultPickerBusy, isGuest],
+    [needsVaultPicker, !!project, !!importProgress, lang, !!syncMeta, autoSyncOnSave, !!split, isRail, showAssetsTree, showDialogueTree, themeLabel, transferBusy, vaultPickerBusy, isGuest, wikiIsPublished],
   );
   const nativeMenuKeyStr = nativeMenuSpec ? nativeMenuKey(nativeMenuSpec) : "";
   useEffect(() => {
@@ -10022,7 +10181,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             onOpenDoc={(id) => { setActiveDocId(id); }}
             onOpenRecord={(cid, eid) => openRecordPage(cid, eid)}
             onSave={() => saveProjectToSupabase()}
-            showWikiOption={!isDesktop}
+            showWikiOption={!isDesktop || !!wikiReach || !!project.view?.worldMapIncludeInWiki}
             savedMaps={(archiveActiveWorldMap(project).worldMaps).map((m) => ({ id: m.id, name: m.name, hasImage: !!m.imagePath, collectionId: m.collectionId, entityId: m.entityId }))}
             onSetPinStyle={setWorldMapPinStyle}
             scale={project.view?.worldMapScale ?? null}
@@ -11958,57 +12117,26 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   </>
                 )}
 
-                {/* Wiki publish / settings — web only */}
-                {!isDesktop && (project.view?.wiki?.published ? (
+                {/* Wiki publish / settings (desktop goes through the synced web copy) */}
+                {wikiIsPublished ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        openWikiModal();
-                        setFileMenuOpen(false);
-                      }}
-                      role="menuitem" className="app-menu-item"
-                    >
+                    <button type="button" onClick={() => void openWikiModal()} role="menuitem" className="app-menu-item">
                       <UiIcon name="settings" />{t("file.wikiSettings")}
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await appModal.confirm({
-                          title: t("wiki.unpublishTitle"),
-                          message: t("wiki.unpublishMsg"),
-                          confirmText: t("wiki.unpublish"),
-                          cancelText: t("common.cancel"),
-                          danger: true,
-                        });
-                        if (!ok) return;
-                        await unpublishWiki();
-                        setFileMenuOpen(false);
-                      }}
-                      role="menuitem" className="app-menu-item is-danger"
-                    >
+                    <button type="button" onClick={() => void confirmUnpublishWiki()} role="menuitem" className="app-menu-item is-danger">
                       <UiIcon name="eyeOff" />{t("file.unpublishWiki")}
                     </button>
-
                     <div className="app-menu-sep" role="separator" />
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        openWikiModal();
-                        setFileMenuOpen(false);
-                      }}
-                      role="menuitem" className="app-menu-item"
-                    >
+                    <button type="button" onClick={() => void openWikiModal()} role="menuitem" className="app-menu-item">
                       <UiIcon name="globe" />{t("file.publishWiki")}
+                      {isDesktop && !syncIsPro && <span className="app-menu-badge">Pro</span>}
                     </button>
-
                     <div className="app-menu-sep" role="separator" />
                   </>
-                ))}
+                )}
 
                 {!isDesktop && (
                   <button
@@ -12469,14 +12597,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             )}
           </div>
 
-          {/* Wiki button (only when published) — wiki is web-only, never shown on desktop */}
-          {!isDesktop && project.view?.wiki?.published && project.view?.wiki?.slug && (
+          {/* Wiki button (only when published) */}
+          {wikiIsPublished && project.view?.wiki?.slug && (
             <button
               type="button"
-              onClick={() => {
-                const url = `${window.location.origin}/${project.view!.wiki!.slug}`;
-                window.open(url, "_blank", "noopener,noreferrer");
-              }}
+              onClick={openWikiSite}
               className="topbar-btn"
               title={t("wikiPub.openTip")}
             >
@@ -14150,7 +14275,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   }
                 }
               }
-              const openPreview = () => {
+              const openPreview = async () => {
+                // Desktop previews the web copy, so record images load like on the real wiki.
+                if (isDesktop && navigator.onLine) {
+                  try {
+                    const f = await desktopWebForm(projectRef.current ?? project);
+                    setWikiPreviewWeb(f.web);
+                    setWikiPreviewSnap(buildWikiSnapshot(f.web, wikiDraftDocIds, wikiDraftColIds));
+                    return;
+                  } catch { /* fall back to the local copy below */ }
+                }
+                setWikiPreviewWeb(null);
                 setWikiPreviewSnap(buildWikiSnapshot(project, wikiDraftDocIds, wikiDraftColIds));
               };
               return (
@@ -14180,7 +14315,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           seoTitle: wikiDraftSeoTitle,
                           seoDescription: wikiDraftSeoDescription,
                           seoImageUrl: wikiDraftSeoImageUrl,
-                          appearance: wikiDraftAppearance,
+                          appearance: wikiPreviewWeb
+                            ? { ...wikiDraftAppearance, coverPath: webCoverPath(project, wikiPreviewWeb, wikiDraftAppearance.coverPath) }
+                            : wikiDraftAppearance,
                         },
                       }}
                     >
@@ -14774,7 +14911,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             onOpenDoc={(id) => { setActiveDocId(id); setWorldMapOpen(false); }}
             onOpenRecord={(cid, eid) => { openRecordPage(cid, eid); setWorldMapOpen(false); }}
             onSave={() => saveProjectToSupabase()}
-            showWikiOption={!isDesktop}
+            showWikiOption={!isDesktop || !!wikiReach || !!project.view?.worldMapIncludeInWiki}
             savedMaps={(archiveActiveWorldMap(project).worldMaps).map((m) => ({ id: m.id, name: m.name, hasImage: !!m.imagePath, collectionId: m.collectionId, entityId: m.entityId }))}
               onSetPinStyle={setWorldMapPinStyle}
               scale={project.view?.worldMapScale ?? null}

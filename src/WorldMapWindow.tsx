@@ -134,7 +134,7 @@ export const WorldMapWindow: React.FC = () => {
         emitWorldMapMutation({ kind: "removeText", id });
       }}
       onSave={() => emitWorldMapMutation({ kind: "save" })}
-      showWikiOption={false}
+      showWikiOption={!!state.wikiOption}
     />
   );
 };

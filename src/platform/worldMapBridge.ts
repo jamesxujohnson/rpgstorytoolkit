@@ -9,6 +9,8 @@ export interface WorldMapState {
   worldNameCollectionId?: string;
   worldNameEntityId?: string;
   includeInWiki: boolean;
+  /** Show the "Include in wiki" toggle (a wiki is published or planned). */
+  wikiOption?: boolean;
   docPins: WorldMapDocPin[];
   labelPins: WorldMapLabelPin[];
   documents: Document[];

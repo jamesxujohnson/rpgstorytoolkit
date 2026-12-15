@@ -33,7 +33,7 @@ describe("native macOS menu", () => {
       ["RPG Story Toolkit", "menu.file", "menu.edit", "menu.view", "menu.tools", "menu.window"],
     );
     const file = ids(menu(spec, "menu.file"));
-    for (const id of ["save", "createProject", "switchProject", "moveProject", "syncToWeb", "exportProject", "importProject",
+    for (const id of ["save", "createProject", "switchProject", "moveProject", "syncToWeb", "publishWiki", "exportProject", "importProject",
       "exportConditions", "exportTables", "exportDocuments", "exportAssets", "conditions", "aiConnect", "lang:en", "lang:ja", "deleteProject"]) {
       expect(file).toContain(id);
     }
@@ -48,9 +48,16 @@ describe("native macOS menu", () => {
     const file = menu(spec, "menu.file");
     expect(ids(file)).toEqual(expect.arrayContaining(["syncNow", "autoSync", "restoreBackup"]));
     expect(ids(file)).not.toContain("syncToWeb");
+    expect(ids(file)).not.toContain("wikiSettings");
     expect(ids(menu(spec, "menu.view"))).toEqual(["closeBeside", "swapPanes", "sidebarRail", "cycleTheme"]);
     const langs = (file.find((n) => n.kind === "sub" && n.text === "lang.label") as { items: NativeMenuNode[] }).items;
     expect(langs.filter((n) => n.kind === "check" && n.checked).map((n) => (n as { id: string }).id)).toEqual(["lang:ja"]);
+  });
+
+  it("offers the wiki items once the wiki is published", () => {
+    const file = ids(menu(buildNativeMenuSpec({ ...base, wikiPublished: true }, t), "menu.file"));
+    expect(file).toEqual(expect.arrayContaining(["openWiki", "wikiSettings", "unpublishWiki"]));
+    expect(file).not.toContain("publishWiki");
   });
 
   it("keeps project items out of the launcher", () => {
