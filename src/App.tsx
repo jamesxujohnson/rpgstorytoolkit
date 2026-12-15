@@ -82,6 +82,7 @@ import { webPlatform, getWebRowVersion, setWebRowVersion, fetchWebProjectRow, fe
 import { createSeedProject } from "./platform/seedProject";
 import type { ProjectSummary } from "./platform/types";
 import { openTimelineWindow } from "./platform/timelineWindow";
+import { applyNativeMenu, buildNativeMenuSpec, nativeMenuKey } from "./nativeMenu";
 import {
   emitTimelineState,
   onTimelineMutation,
@@ -9253,6 +9254,118 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       </div>
     </div>
   ) : null;
+
+  /** =========================
+   *  macOS menu bar (desktop): mirrors the File / View / Tools menus
+   *  ========================= */
+  const nativeMenuActions: Record<string, () => void> = {
+    checkUpdates: () => window.dispatchEvent(new Event("rpgst:check-updates")),
+    save: () => {
+      if (autoSaveTimerRef.current != null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      pendingAutoSaveRef.current = false;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) flushSync(() => active.blur());
+      void saveProjectToSupabase();
+    },
+    createProject: () => void pickAndSwitchVault(),
+    switchProject: () => void returnToLauncher(),
+    moveProject: () => void moveVaultFolderHandler(),
+    syncNow: () => void syncNow(),
+    autoSync: () => {
+      if (!syncIsPro) { requireSyncPro(); return; }
+      setAutoSyncOnSave((v) => {
+        const nv = !v;
+        try { localStorage.setItem("evenstory_autosync", nv ? "1" : "0"); } catch { /* ignore */ }
+        return nv;
+      });
+    },
+    restoreBackup: () => void restoreBackup(),
+    syncToWeb: () => void syncExistingToWeb(),
+    exportProject: () => void exportProjectArchive(),
+    importProject: () => void triggerImportProject(),
+    exportConditions: () => {
+      if (!project) return;
+      setExportDatasetIds(getDatasets(project).map((d) => d.id));
+      setExportDialogueModalOpen(true);
+    },
+    exportTables: () => {
+      setExportCollectionsFormat("csv");
+      setExportCollectionsSelection(project?.collections.map((c) => c.id) ?? []);
+      setExportCollectionsModalOpen(true);
+    },
+    exportDocuments: () => {
+      setExportDocumentsFormat("txt");
+      setExportDocumentsSelection(project?.documents.map((d) => d.id) ?? []);
+      setExportDocumentsModalOpen(true);
+    },
+    exportAssets: () => {
+      setExportAssetsSelection(project?.collections.map((c) => c.id) ?? []);
+      setExportAssetsModalOpen(true);
+    },
+    conditions: () => {
+      if (!project) return;
+      const ds = getDatasets(project);
+      const target = ds.find((d) => d.id === activeDatasetId) ?? ds[0];
+      setShowDialogueTree(true);
+      if (target) openDataset(target.id);
+    },
+    replaceText: () => openReplaceModal(),
+    aiConnect: () => setAiConnectOpen(true),
+    deleteProject: () => {
+      setDeleteProjectConfirmText("");
+      setDeleteProjectModalOpen(true);
+    },
+    openBeside: () => setQuickOpen("beside"),
+    closeBeside: () => { if (split) closePane((1 - split.focus) as 0 | 1); },
+    swapPanes: () => swapPanes(),
+    sidebarRail: () => setSidebarStyle(isRail ? "tree" : "rail"),
+    toggleAssets: () => setShowAssetsTree((v) => !v),
+    toggleConditions: () => setShowDialogueTree((v) => !v),
+    cycleTheme: () => cycleTheme(),
+    openTimeline: () => { trackFeature("timeline"); openTimelineWindow(); },
+    openWorldMap: () => { trackFeature("world_map"); openWorldMapWindow(); },
+  };
+  const nativeMenuActionsRef = useRef(nativeMenuActions);
+  nativeMenuActionsRef.current = nativeMenuActions;
+
+  const nativeMenuSpec = useMemo(
+    () => (isDesktop && IS_MAC
+      ? buildNativeMenuSpec({
+          appName: "RPG Story Toolkit",
+          inProject: !needsVaultPicker && !!project && !importProgress,
+          lang,
+          langs: LANGS.map((l) => ({ code: l.code, native: l.native })),
+          syncLinked: !!syncMeta,
+          autoSync: autoSyncOnSave,
+          split: !!split,
+          isRail,
+          showAssets: showAssetsTree,
+          showConditions: showDialogueTree,
+          themeLabel,
+          busy: transferBusy || vaultPickerBusy,
+          canDelete: !isGuest,
+        }, t)
+      : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [needsVaultPicker, !!project, !!importProgress, lang, !!syncMeta, autoSyncOnSave, !!split, isRail, showAssetsTree, showDialogueTree, themeLabel, transferBusy, vaultPickerBusy, isGuest],
+  );
+  const nativeMenuKeyStr = nativeMenuSpec ? nativeMenuKey(nativeMenuSpec) : "";
+  useEffect(() => {
+    if (!nativeMenuSpec) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      applyNativeMenu(nativeMenuSpec, (id) => {
+        if (id.startsWith("lang:")) { setLang(id.slice(5)); return; }
+        nativeMenuActionsRef.current[id]?.();
+      }).catch((err) => console.warn("[native menu]", err));
+    }, 120);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativeMenuKeyStr]);
 
   if (importProgress) {
     const { title, step, done, total } = importProgress;
