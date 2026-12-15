@@ -56,6 +56,11 @@ export class FakeSupabase {
     Object.assign(this.user, { email: "tester@example.com", is_anonymous: false, app_metadata: { provider: "email", providers: ["email"] } });
     this.tables.profiles.push({ id: this.user.id, username: "tester", avatar_path: null, is_pro: true });
   }
+  // A signed-in free (non-Pro) account.
+  signInAsFree() {
+    Object.assign(this.user, { email: "free@example.com", is_anonymous: false, app_metadata: { provider: "email", providers: ["email"] } });
+    this.tables.profiles.push({ id: this.user.id, username: "free", avatar_path: null, is_pro: false });
+  }
   private clock = Date.parse("2026-12-13T00:00:00Z");
 
   // Strictly increasing timestamps so conditional saves (eq updated_at) behave.

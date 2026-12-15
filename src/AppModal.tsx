@@ -200,6 +200,9 @@ export const AppModalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={typeof modal.title === "string" ? modal.title : undefined}
             style={{
               width: 560,
               maxWidth: "100%",
