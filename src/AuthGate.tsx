@@ -9,6 +9,7 @@ import { PersonaPicker } from "./PersonaPrompt";
 import { getPersona, setPersona, type PersonaId } from "./persona";
 import { OAuthConsent } from "./OAuthConsent";
 import { track } from "./analytics";
+import { isAutomatedVisitor } from "./automatedVisitor";
 
 type View = "app" | "auth" | "reset";
 
@@ -807,7 +808,9 @@ export const AuthGate: React.FC = () => {
 
       // No session and not on a public route → silently sign in as a guest.
       // (Desktop already returned above.)
-      if (!s && !isWikiRoute && getAuthModeFromUrl() === "app") {
+      // Crawlers / headless browsers get the auth screen instead (see automatedVisitor.ts).
+      const automated = isAutomatedVisitor(navigator.userAgent, window.location.hostname);
+      if (!s && !isWikiRoute && getAuthModeFromUrl() === "app" && !automated) {
         try {
           const { data: anon, error } = await supabase.auth.signInAnonymously();
           if (error) throw error;
