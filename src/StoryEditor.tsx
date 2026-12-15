@@ -342,7 +342,7 @@ interface StoryEditorProps {
   // For highlighting / clicking existing links
   entityLinks?: EntityLink[];
   getCollectionColor?: (collectionId: Id) => string | undefined;
-  onHighlightClick?: (linkId: Id, anchorRect: DOMRect) => void;
+  onHighlightClick?: (linkId: Id, anchorRect: DOMRect, ev?: MouseEvent) => void;
 
   // Links are now chips inside the document; the editor derives the offset index and
   // reports it up so downstream consumers (wiki/export/timeline) stay in sync.
@@ -888,7 +888,7 @@ const CaretLinkListenerPlugin: React.FC<{
 
 const LinkApiPlugin: React.FC<{
   linkApiRef?: React.MutableRefObject<LinkEditorApi | null>;
-  onHighlightClick?: (linkId: Id, anchorRect: DOMRect) => void;
+  onHighlightClick?: (linkId: Id, anchorRect: DOMRect, ev?: MouseEvent) => void;
 }> = ({ linkApiRef, onHighlightClick }) => {
   const [editor] = useLexicalComposerContext();
 
@@ -952,7 +952,7 @@ const LinkApiPlugin: React.FC<{
       const linkId = el.getAttribute("data-entity-link");
       if (!linkId) return;
       recentLinkClickBaton.t = Date.now();
-      onHighlightClick(linkId, el.getBoundingClientRect());
+      onHighlightClick(linkId, el.getBoundingClientRect(), e as MouseEvent);
     };
     return editor.registerRootListener((rootEl, prevRootEl) => {
       if (prevRootEl) prevRootEl.removeEventListener("click", handler);

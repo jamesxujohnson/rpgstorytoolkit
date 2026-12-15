@@ -122,7 +122,7 @@ import { buildProjectArchive, readProjectArchive, collectAssetPaths, PROJECT_FIL
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 import { useAppModal } from "./AppModal";
-import { UiIcon, Submenu } from "./appMenu";
+import { UiIcon, Submenu, type UiIconName } from "./appMenu";
 import { menuKeyNav } from "./menuKeys";
 import { buildWikiSnapshot } from "./wiki/wikiSnapshot";
 import { cleanAppearance, type WikiAppearance } from "./wiki/appearance";
@@ -135,6 +135,10 @@ import { getPersona, experienceFor, type PersonaId } from "./persona";
 import { track, trackFeature, trackFirstLink } from "./analytics";
 
 // Shown next to "Save now" in the File menu (the shortcut itself accepts Cmd or Ctrl).
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const BESIDE_KEYS = IS_MAC ? "⌘\\" : "Ctrl+\\";
+// Alt is "Option" on a Mac keyboard.
+const ALT_CLICK = IS_MAC ? "⌥+Click" : "Alt+Click";
 const SAVE_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘S" : "Ctrl+S";
 
 /** =========================
@@ -428,6 +432,20 @@ const scrubDatasetRefs = (datasets: Dataset[], del: { collectionId?: Id; rowId?:
 /** =========================
  *  Profile types
  *  ========================= */
+// Open beside: what a pane shows (see `split` in App).
+type PageRef = { docId: Id } | { collectionId: Id; rowId: Id };
+type PaneKind = "page" | "page2" | "data" | "tool";
+type SplitState = { a: PaneKind; b: PaneKind; focus: 0 | 1 };
+type BesideTarget =
+  | { kind: "doc"; id: Id }
+  | { kind: "record"; collectionId: Id; rowId: Id }
+  | { kind: "table"; id: Id; assets?: boolean }
+  | { kind: "condition"; id: Id }
+  | { kind: "tool"; tool: "timeline" | "worldmap" };
+const noopSelection = () => {};
+const samePageRef = (a: PageRef | null, b: PageRef | null) =>
+  !!a && !!b && ("docId" in a ? "docId" in b && a.docId === b.docId : "rowId" in b && a.collectionId === b.collectionId && a.rowId === b.rowId);
+
 type ProfileRow = {
   id: string;
   username: string | null;
@@ -1160,7 +1178,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
   const isRail = sidebarStyle === "rail";
   const sectionOpen = (key: string) => (isRail ? railSection === key : !sideCollapsed[key]);
-  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState<boolean | "beside">(false);
   const [treeSelection, setTreeSelection] = useState<Set<string>>(new Set());
   const treeAnchorRef = useRef<string | null>(null);
 
@@ -1211,7 +1229,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
     // Always land a new user on the starter document in focus view — never on the
     // Condition/Dialogue editor (which a stale dual/dataset layout could surface).
-    setLayoutMode("focus");
+    commitSplit(null);
+    commitOtherPage(null);
+    setDualTool(null);
     setFocusView("doc");
     setActiveDatasetId(null);
     setRecordPage(null);
@@ -1588,14 +1608,84 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const activeResizeRef = useRef<{ fieldKey: string; startX: number; startWidth: number } | null>(null);
 
 
-  // Layout: "focus" shows the sidebar + one editor (story OR collection); "dual"
-  // shows both side by side. The sidebar is always present.
-  const [layoutMode, setLayoutMode] = useState<"focus" | "dual">("focus");
-  const [focusView, setFocusView] = useState<"doc" | "collection" | "dataset">("doc");
-  // Dual-view tool side (web only): one Dual side can host the Timeline or World Map.
+  // Open beside (replaced the Dual view layout, 15 Dec 2026): one pane by default; a
+  // document, record, table, condition or (web) the Timeline / World map can open in a
+  // second pane (Alt+click, right-click → Open beside, Quick open, Tools menu).
+  // Pane kinds: "page" = the active document / record page (owns the link tools),
+  // "page2" = a second document / record page, "data" = table, asset browser or
+  // condition, "tool" = Timeline or World map (web only; desktop keeps its windows).
+  // Clicking into a pane focuses it; a "page2" pane then becomes the active page.
+  const [split, setSplit] = useState<SplitState | null>(null);
+  const [otherPage, setOtherPage] = useState<PageRef | null>(null);
+  // focusView = what the single pane shows when nothing is open beside.
+  const [focusView, setFocusViewRaw] = useState<"doc" | "collection" | "dataset">("doc");
+  // What the data slot shows (table vs condition), kept apart from focusView so opening
+  // a document doesn't flip a condition shown beside it back to its table.
+  const [dataView, setDataView] = useState<"collection" | "dataset">("collection");
   const [dualTool, setDualTool] = useState<"timeline" | "worldmap" | null>(null);
-  const [dualToolSide, setDualToolSide] = useState<"left" | "right">("right");
-  const [layoutModalOpen, setLayoutModalOpen] = useState(false);
+  const splitRef = useRef<SplitState | null>(split);
+  splitRef.current = split;
+  const otherPageRef = useRef<PageRef | null>(otherPage);
+  otherPageRef.current = otherPage;
+  const focusViewRef = useRef(focusView);
+  focusViewRef.current = focusView;
+  const dataViewRef = useRef(dataView);
+  dataViewRef.current = dataView;
+  const activePageRef = useRef<PageRef | null>(null);
+  const closeLinkEditorRef = useRef<() => void>(() => {});
+  const openBesideRef = useRef<(t: BesideTarget) => void>(() => {});
+  const besideAltAtRef = useRef(0);
+  const commitSplit = useCallback((s: SplitState | null) => {
+    splitRef.current = s;
+    setSplit(s);
+  }, []);
+  const commitOtherPage = useCallback((r: PageRef | null) => {
+    otherPageRef.current = r;
+    setOtherPage(r);
+  }, []);
+  // Show a page (document or record) in the active page slot.
+  const setActivePage = useCallback((ref: PageRef | null) => {
+    if (!ref) { setRecordPage(null); return; }
+    if ("docId" in ref) {
+      setActiveDocId(ref.docId);
+      setRecordPage(null);
+    } else {
+      setRecordPage({ collectionId: ref.collectionId, rowId: ref.rowId });
+      setActiveCollectionId(ref.collectionId);
+    }
+    activePageRef.current = ref;
+  }, []);
+  // The second page becomes the active one (its pane is the only page left).
+  const promoteOtherPage = useCallback(() => {
+    const o = otherPageRef.current;
+    if (o) setActivePage(o);
+    commitOtherPage(null);
+    closeLinkEditorRef.current();
+  }, [setActivePage, commitOtherPage]);
+  // Every "open" path calls this: with one pane it switches what the pane shows (as
+  // before); with two it shows the item in the pane of its kind, or replaces the
+  // focused pane.
+  const setFocusView = useCallback((arg: "doc" | "collection" | "dataset" | ((p: "doc" | "collection" | "dataset") => "doc" | "collection" | "dataset")) => {
+    const v = typeof arg === "function" ? arg(focusViewRef.current) : arg;
+    focusViewRef.current = v;
+    setFocusViewRaw(v);
+    if (v !== "doc") { dataViewRef.current = v; setDataView(v); }
+    const s = splitRef.current;
+    if (!s) return;
+    const want: PaneKind = v === "doc" ? "page" : "data";
+    const kinds: PaneKind[] = [s.a, s.b];
+    const has = kinds.indexOf(want);
+    if (has >= 0) {
+      if (s.focus !== has) commitSplit({ ...s, focus: has as 0 | 1 });
+      return;
+    }
+    const f = s.focus;
+    const o = (1 - f) as 0 | 1;
+    if (kinds[f] === "page" && kinds[o] === "page2") { promoteOtherPage(); kinds[o] = "page"; }
+    if (kinds[f] === "tool") setDualTool(null);
+    kinds[f] = want;
+    commitSplit({ a: kinds[0], b: kinds[1], focus: f });
+  }, [commitSplit, promoteOtherPage]);
   const [activeDatasetId, setActiveDatasetId] = useState<Id | null>(null);
   // When set, the primary editor slot shows a record "as a page" instead of a document.
   const [recordPage, setRecordPage] = useState<{ collectionId: Id; rowId: Id } | null>(null);
@@ -1610,13 +1700,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordPage, project]);
   const showLeftPanel = true;
-  // When a dual-view tool (timeline/worldmap) occupies one side, the other side behaves
-  // like focus mode (only one editor visible, switchable via the sidebar). Web only.
-  const dualToolActive = layoutMode === "dual" && !!dualTool && !isDesktop;
-  const showMiddlePanel = (layoutMode === "dual" && !dualToolActive) || focusView === "doc";
-  // The right panel hosts either the table/database editor or the Dataset view.
-  const rightShowsDataset = focusView === "dataset";
-  const showRightPanel = (layoutMode === "dual" && !dualToolActive) || focusView === "collection" || focusView === "dataset";
+  // The panes on screen, in order (one, or two with Open beside).
+  const splitKinds: PaneKind[] = split ? [split.a, split.b] : [focusView === "doc" ? "page" : "data"];
+  const dualToolActive = !!split && !!dualTool && !isDesktop && splitKinds.includes("tool");
+  const showMiddlePanel = splitKinds.includes("page");
+  // The data slot hosts either the table/database editor or the Dataset view.
+  const rightShowsDataset = dataView === "dataset";
+  const showRightPanel = splitKinds.includes("data");
 
   // ✅ Timeline overlay height (draggable)
   const defaultTimelineHeight = useMemo(() => {
@@ -1641,11 +1731,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     panelPrefsLoadedForProject.current = project.id;
 
     const v = project.view ?? {};
-    const mode = v.uiLayoutMode === "dual" ? "dual" : "focus";
-    setLayoutMode(mode);
+    // Open beside panes are per session: every project opens with one pane.
+    commitSplit(null);
+    commitOtherPage(null);
+    setDualTool(null);
     setFocusView(v.uiFocusView === "collection" ? "collection" : v.uiFocusView === "dataset" ? "dataset" : "doc");
-    setDualTool(v.uiDualTool === "timeline" || v.uiDualTool === "worldmap" ? v.uiDualTool : null);
-    setDualToolSide(v.uiDualToolSide === "left" ? "left" : "right");
     setActiveDatasetId(v.activeDatasetId ?? null);
     setShowAssetsTree(v.uiShowAssetsTree === true);
     setShowDialogueTree(v.uiShowDialogueTree === true);
@@ -1657,11 +1747,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setTimelineHeight(clampTimelineHeight(defaultTimelineHeight));
     }
 
-    // Restore saved panel sizes only when the count matches the current mode
-    // (focus = 2 panels, dual = 3), or react-resizable-panels will mis-apply them.
+    // Restore the saved sidebar / pane sizes (one pane = 2 panels; older Dual view
+    // layouts saved 3, which are ignored).
     const savedSizes = (v as any).uiPanelSizes;
-    const expected = mode === "dual" ? 3 : 2;
-    if (Array.isArray(savedSizes) && savedSizes.length === expected) {
+    if (Array.isArray(savedSizes) && savedSizes.length === 2) {
       setPanelSizes(savedSizes);
       requestAnimationFrame(() => {
         panelGroupRef.current?.setLayout(savedSizes);
@@ -1681,10 +1770,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const nextH = clampTimelineHeight(timelineHeight);
 
       if (
-        v.uiLayoutMode === layoutMode &&
         v.uiFocusView === focusView &&
-        (v.uiDualTool ?? null) === (dualTool ?? null) &&
-        (v.uiDualToolSide ?? "right") === dualToolSide &&
         v.uiShowAssetsTree === showAssetsTree &&
         v.uiShowDialogueTree === showDialogueTree &&
         (v.activeDatasetId ?? null) === (activeDatasetId ?? null) &&
@@ -1698,10 +1784,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         ...prev,
         view: {
           ...v,
-          uiLayoutMode: layoutMode,
           uiFocusView: focusView,
-          uiDualTool: dualTool,
-          uiDualToolSide: dualToolSide,
           uiShowAssetsTree: showAssetsTree,
           uiShowDialogueTree: showDialogueTree,
           activeDatasetId: activeDatasetId ?? undefined,
@@ -1710,7 +1793,38 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         },
       };
     });
-  }, [project?.id, layoutMode, focusView, dualTool, dualToolSide, showAssetsTree, showDialogueTree, activeDatasetId, timelineHeight, panelSizes, clampTimelineHeight]);
+  }, [project?.id, focusView, showAssetsTree, showDialogueTree, activeDatasetId, timelineHeight, panelSizes, clampTimelineHeight]);
+
+  // Open beside: drop a second page that was deleted or now shows the same thing as
+  // the active page, and a tool pane whose tool was closed.
+  const closePaneRef = useRef<(i: 0 | 1, reopenTool?: boolean) => void>(() => {});
+  useEffect(() => {
+    if (!split || !project) return;
+    const kinds: PaneKind[] = [split.a, split.b];
+    const i2 = kinds.indexOf("page2");
+    if (i2 >= 0) {
+      const o = otherPage;
+      const exists = !!o && ("docId" in o
+        ? project.documents.some((d) => d.id === o.docId)
+        : !!project.collections.find((c) => c.id === o.collectionId)?.rows.some((r) => r.id === o.rowId));
+      if (!exists || samePageRef(activePageRef.current, o)) { closePaneRef.current(i2 as 0 | 1); return; }
+    }
+    const it = kinds.indexOf("tool");
+    if (it >= 0 && (!dualTool || isDesktop)) closePaneRef.current(it as 0 | 1, false);
+  }, [split, otherPage, activeDocId, recordPage, project?.documents, project?.collections, dualTool]);
+  // Two panes start at half each; closing one gives the space back.
+  const paneCount = splitKinds.length;
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const g = panelGroupRef.current;
+      if (!g) return;
+      const side = g.getLayout()[0] ?? 20;
+      try {
+        g.setLayout(paneCount === 2 ? [side, (100 - side) / 2, (100 - side) / 2] : [side, 100 - side]);
+      } catch { /* layout not ready yet */ }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [paneCount]);
 
   // ✅ Keep timeline height within the viewport on window resize
   useEffect(() => {
@@ -1937,6 +2051,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const recordPageCollection = recordPage ? project?.collections.find((c) => c.id === recordPage.collectionId) ?? null : null;
   const recordPageRow = recordPage ? recordPageCollection?.rows.find((r) => r.id === recordPage.rowId) ?? null : null;
   const showRecordPage = !!(recordPage && recordPageRow);
+  // The active page slot's item (what the "page" pane shows).
+  const activePage: PageRef | null = showRecordPage ? { collectionId: recordPage!.collectionId, rowId: recordPage!.rowId } : activeDocId ? { docId: activeDocId } : null;
+  activePageRef.current = activePage;
 
   // The active rich-text editing target's links + plain text. Documents and record
   // descriptions share the same linking machinery, keyed off whichever is open.
@@ -5310,6 +5427,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "k") {
         e.preventDefault();
         setQuickOpen((v) => !v);
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === "\\") {
+        // Ctrl/⌘+\: close the pane beside, or pick something to open beside.
+        e.preventDefault();
+        const s = splitRef.current;
+        if (s) closePaneRef.current((1 - s.focus) as 0 | 1);
+        else setQuickOpen("beside");
       }
     };
     window.addEventListener("keydown", onKey, { capture: true });
@@ -8303,11 +8426,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
    *  Linking logic
    *  ========================= */
   const handleHighlightClick = useCallback(
-    (linkId: Id, anchorRect: DOMRect) => {
+    (linkId: Id, anchorRect: DOMRect, ev?: MouseEvent) => {
       if (!project || !hasActiveEditor) return;
 
       const link = activeEditorLinks.find((l) => l.id === linkId);
       if (!link) return;
+      // Alt+click a link chip: open its record beside the text.
+      if (ev?.altKey) {
+        besideAltAtRef.current = Date.now();
+        closeLinkEditorRef.current();
+        openBesideRef.current({ kind: "record", collectionId: link.collectionId, rowId: link.entityId });
+        return;
+      }
 
       // Reflect the link target in the table panel, but DON'T switch focus away from the
       // doc editor — otherwise (in focus mode) clicking a link hides the text you're editing
@@ -8316,7 +8446,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setActiveCollectionId(link.collectionId);
       setActiveRowId(link.entityId);
       setAssetBrowserCol(null);
-      if (layoutMode === "dual" || focusView === "collection") {
+      if (showRightPanel) {
         setTimeout(() => {
           const el = document.querySelector(
             `[data-rowkey="${link.collectionId}:${link.entityId}"]`
@@ -8343,7 +8473,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       });
 
     },
-    [project, activeDoc, showRecordPage, recordPageRow, layoutMode, focusView]
+    [project, activeDoc, showRecordPage, recordPageRow, showRightPanel]
   );
 
   // Keeps the link popover from disappearing when you click its controls (which can collapse editor selection).
@@ -8359,6 +8489,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setCaretLinkId(null);
     setLinkPopoverAnchorRect(null);
   }, []);
+  closeLinkEditorRef.current = closeLinkEditor;
 
   // Close link popover on Escape or clicking off the highlighted selection (and outside the popover)
   useEffect(() => {
@@ -8461,6 +8592,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     (payload: { linkId: Id | null; anchorRect: AnchorRect | null }) => {
       if (!project || !hasActiveEditor) return;
 
+      // An Alt+click on a chip opens its record beside; don't open the link editor too.
+      if (payload.linkId && Date.now() - besideAltAtRef.current < 600) return;
       setCaretLinkId(payload.linkId);
       setLinkPopoverAnchorRect(payload.anchorRect);
 
@@ -8508,6 +8641,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // ── Record "as a page" ──────────────────────────────────────────────────────
   const openRecordPage = (collectionId: Id, rowId: Id) => {
     trackFeature("record_page");
+    if (focusOtherPageIfShowing({ collectionId, rowId })) return;
     setRecordPage({ collectionId, rowId });
     setActiveCollectionId(collectionId);
     setFocusView("doc"); // ensure the primary editor slot is visible (no-op in dual)
@@ -8527,11 +8661,153 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     treeAnchorRef.current = "colitem:" + collectionId;
   };
   const closeRecordPage = () => {
-    // In focus mode, return to the table the record came from (not an empty doc slot).
-    if (layoutMode === "focus") setFocusView("collection");
+    // With one pane, return to the table the record came from (not an empty doc slot).
+    if (!splitRef.current) setFocusView("collection");
     setRecordPage(null);
     closeLinkEditor();
   };
+
+  // ── Open beside ─────────────────────────────────────────────────────────────
+  // Already open in the second page pane? Then just focus that pane.
+  const focusOtherPageIfShowing = (ref: PageRef): boolean => {
+    const s = splitRef.current;
+    if (!s || !samePageRef(otherPageRef.current, ref)) return false;
+    focusPane(s.a === "page2" ? 0 : 1);
+    return true;
+  };
+  // Clicking into a pane focuses it (sidebar clicks then go there); clicking into the
+  // second page makes it the active page, so the link tools follow the cursor.
+  const focusPane = (i: 0 | 1) => {
+    const s = splitRef.current;
+    if (!s) return;
+    const kinds: PaneKind[] = [s.a, s.b];
+    if (kinds[i] === "page2") {
+      const cur = activePageRef.current;
+      const o = otherPageRef.current;
+      if (o) setActivePage(o);
+      commitOtherPage(cur);
+      kinds[i] = "page";
+      kinds[1 - i] = "page2";
+      closeLinkEditor();
+      commitSplit({ a: kinds[0], b: kinds[1], focus: i });
+      return;
+    }
+    if (s.focus !== i) commitSplit({ ...s, focus: i });
+  };
+  // Close pane i; the other pane fills the space again.
+  const closePane = (i: 0 | 1, reopenTool = true) => {
+    const s = splitRef.current;
+    if (!s) return;
+    const kinds: PaneKind[] = [s.a, s.b];
+    const gone = kinds[i];
+    const keep = kinds[1 - i];
+    if (keep === "page2") promoteOtherPage();
+    else commitOtherPage(null);
+    if (keep === "tool" && reopenTool && !isDesktop) {
+      // A tool can't be the only pane: it goes back to its usual place.
+      if (dualTool === "worldmap") setWorldMapOpen(true);
+      else if (dualTool === "timeline") setTimelineVisible(true);
+    }
+    if (gone === "tool" || keep === "tool") setDualTool(null);
+    commitSplit(null);
+    const main = keep === "data" ? dataViewRef.current : keep === "tool" ? (gone === "data" ? dataViewRef.current : "doc") : "doc";
+    focusViewRef.current = main;
+    setFocusViewRaw(main);
+  };
+  const closeToolPane = () => {
+    const s = splitRef.current;
+    if (!s) { setDualTool(null); return; }
+    closePane(s.a === "tool" ? 0 : 1, false);
+  };
+  const swapPanes = () => {
+    const s = splitRef.current;
+    if (!s) return;
+    commitSplit({ a: s.b, b: s.a, focus: (1 - s.focus) as 0 | 1 });
+  };
+  // Open something in the second pane, next to what has focus.
+  const openBeside = (tg: BesideTarget) => {
+    if (!project) return;
+    trackFeature("open_beside", { what: tg.kind });
+    if (tg.kind === "tool" && isDesktop) {
+      // The desktop app keeps the Timeline and World map in their own windows.
+      if (tg.tool === "timeline") openTimelineWindow(); else openWorldMapWindow();
+      return;
+    }
+    const ref: PageRef | null =
+      tg.kind === "doc" ? { docId: tg.id } : tg.kind === "record" ? { collectionId: tg.collectionId, rowId: tg.rowId } : null;
+    const showData = () => {
+      if (tg.kind === "table") {
+        setAssetBrowserCol(tg.assets ? tg.id : null);
+        setActiveCollectionId(tg.id);
+        dataViewRef.current = "collection";
+        setDataView("collection");
+      } else if (tg.kind === "condition") {
+        setActiveDatasetId(tg.id);
+        dataViewRef.current = "dataset";
+        setDataView("dataset");
+      }
+    };
+    const s = splitRef.current;
+    if (!s) {
+      const main: PaneKind = focusViewRef.current === "doc" ? "page" : "data";
+      if (ref) {
+        if (main === "page") {
+          if (samePageRef(activePageRef.current, ref)) return;
+          commitOtherPage(ref);
+          commitSplit({ a: "page", b: "page2", focus: 0 });
+        } else {
+          setActivePage(ref);
+          commitSplit({ a: "data", b: "page", focus: 0 });
+        }
+      } else if (tg.kind === "tool") {
+        if (tg.tool === "worldmap") setWorldMapOpen(false); else setTimelineVisible(false);
+        setDualTool(tg.tool);
+        commitSplit({ a: main, b: "tool", focus: 0 });
+      } else {
+        showData();
+        if (main === "page") commitSplit({ a: "page", b: "data", focus: 0 });
+        else setFocusView(tg.kind === "condition" ? "dataset" : "collection"); // one data pane at a time
+      }
+      return;
+    }
+    const kinds: PaneKind[] = [s.a, s.b];
+    const f = s.focus;
+    const o = (1 - f) as 0 | 1;
+    if (ref) {
+      if (kinds[o] === "page2") {
+        if (samePageRef(activePageRef.current, ref)) return;
+        commitOtherPage(ref);
+      } else if (kinds[o] === "page") {
+        setActivePage(ref);
+      } else if (kinds[f] === "page") {
+        if (samePageRef(activePageRef.current, ref)) return;
+        if (kinds[o] === "tool") setDualTool(null);
+        commitOtherPage(ref);
+        kinds[o] = "page2";
+      } else {
+        if (kinds[o] === "tool") setDualTool(null);
+        setActivePage(ref);
+        kinds[o] = "page";
+      }
+    } else if (tg.kind === "tool") {
+      if (tg.tool === "worldmap") setWorldMapOpen(false); else setTimelineVisible(false);
+      setDualTool(tg.tool);
+      if (!kinds.includes("tool")) {
+        if (kinds[o] === "page2") commitOtherPage(null);
+        kinds[o] = "tool";
+      }
+    } else {
+      showData();
+      if (!kinds.includes("data")) {
+        if (kinds[o] === "page2") commitOtherPage(null);
+        if (kinds[o] === "tool") setDualTool(null);
+        kinds[o] = "data";
+      }
+    }
+    commitSplit({ a: kinds[0], b: kinds[1], focus: f });
+  };
+  openBesideRef.current = openBeside;
+  closePaneRef.current = closePane;
 
   // Patch a single row (used by the page editor for properties + the rich description).
   const patchRow = (
@@ -9348,104 +9624,1136 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     );
   }
 
-  // Dual-view embedded tool panel (web only): Timeline or World Map filling a side panel.
-  // Its Close button returns to normal Dual view.
-  const renderDualToolPanel = () => {
+  // Timeline or World map (web) shown in an Open beside pane.
+  const renderToolSlot = () => {
     if (!project) return null;
     return (
-      <Panel
-        id="tool-panel"
-        order={dualToolSide === "left" ? 2 : 5}
-        defaultSize={44}
-        minSize={24}
-      >
-        <div style={{ height: "100%", position: "relative", borderLeft: dualToolSide === "right" ? "1px solid var(--border-2)" : "none", borderRight: dualToolSide === "left" ? "1px solid var(--border-2)" : "none", boxSizing: "border-box", overflow: "hidden" }}>
-          {dualTool === "worldmap" ? (
-            <WorldMap
-              embedded
-              imageUrl={worldMapImageUrl}
-              worldName={project.view?.worldMapName ?? ""}
-              worldNameCollectionId={project.view?.worldMapNameCollectionId}
-              worldNameEntityId={project.view?.worldMapNameEntityId}
-              worldMapIncludeInWiki={project.view?.worldMapIncludeInWiki ?? false}
-              docPins={(project.worldMapDocPins ?? []) as WorldMapDocPin[]}
-              labelPins={(project.worldMapLabelPins ?? []) as WorldMapLabelPin[]}
-              documents={project.documents}
-              collections={project.collections}
-              onClose={() => setDualTool(null)}
-              onUploadImage={uploadWorldMapImage}
-              onPickImagePath={setWorldMapImageFromAsset}
-              onRemoveImage={removeWorldMapImage}
-              onSetWorldName={setWorldMapName}
-              onSetIncludeInWiki={setWorldMapIncludeInWiki}
-              onAddDocPin={addWorldMapDocPin}
-              onMoveDocPin={updateWorldMapDocPinPos}
-              onRemoveDocPin={removeWorldMapDocPin}
-              onAddLabelPin={addWorldMapLabelPin}
-              onMoveLabelPin={updateWorldMapLabelPinPos}
-              onRemoveLabelPin={removeWorldMapLabelPin}
-              onSetDocPinBorder={setWorldMapDocPinBorder}
-              onSetLabelPinBorder={setWorldMapLabelPinBorder}
-              onOpenDoc={(id) => { setActiveDocId(id); }}
-              onOpenRecord={(cid, eid) => openRecordPage(cid, eid)}
-              onSave={() => saveProjectToSupabase()}
-              showWikiOption={!isDesktop}
-              savedMaps={(archiveActiveWorldMap(project).worldMaps).map((m) => ({ id: m.id, name: m.name, hasImage: !!m.imagePath, collectionId: m.collectionId, entityId: m.entityId }))}
-              onSetPinStyle={setWorldMapPinStyle}
-              scale={project.view?.worldMapScale ?? null}
-              onSetScale={setWorldMapScale}
-              fog={project.view?.worldMapFog ?? null}
-              onSetFog={setWorldMapFog}
-              texts={(project.worldMapTexts ?? []) as MapTextLabel[]}
-              onAddText={addWorldMapText}
-              onUpdateText={updateWorldMapText}
-              onRemoveText={removeWorldMapText}
-              activeMapId={project.view?.activeWorldMapId ?? ""}
-              onMakeNewMap={makeNewWorldMap}
-              onLoadMap={loadWorldMap}
-              onSelectRecord={selectOrCreateWorldMapForRecord}
-              onClearDocPins={clearWorldMapDocPins}
-              onClearLabelPins={clearWorldMapLabelPins}
-              saveMessage={saveMessage}
-            />
-          ) : (
-            <Timeline
-              bare
-              enabled
-              documents={project.documents}
-              collections={project.collections}
-              labels={timelineLabels}
-              beatCount={timelineBeatCount}
-              timelineCovers={timelineCoverUrls}
-              sectionTitles={project.view?.timelineSectionTitles ?? {}}
-              onRenameSection={renameTimelineSection}
-              onInsertBeat={insertBeatAfter}
-              onRemoveBeat={removeBeatAt}
-              onMoveDoc={moveDocOnTimeline}
-              onOpenDoc={(id) => setActiveDocId(id)}
-              onAddEntityLabel={addTimelineEntityLabel}
-              onDeleteLabel={deleteTimelineLabel}
-              onUploadCover={uploadTimelineCover}
-              onRemoveCover={removeTimelineCover}
-              onSelectEntity={openEntityInCollection}
-              style={timelineStyle}
-              onSetStyle={setTimelineStyle}
-              lineDocs={timelineLine.docs}
-              linePins={timelineLine.pins}
-              onAddLineDoc={addTimelineLineDoc}
-              onUpdateLineDoc={updateTimelineLineDoc}
-              onRemoveLineDoc={removeTimelineLineDoc}
-              onAddLinePin={addTimelineLinePin}
-              onUpdateLinePin={updateTimelineLinePin}
-              onRemoveLinePin={removeTimelineLinePin}
-              onSetLineOrder={setTimelineLineOrder}
-              onClose={() => setDualTool(null)}
-            />
-          )}
-        </div>
-      </Panel>
+      <div style={{ height: "100%", position: "relative", boxSizing: "border-box", overflow: "hidden" }}>
+        {dualTool === "worldmap" ? (
+          <WorldMap
+            embedded
+            imageUrl={worldMapImageUrl}
+            worldName={project.view?.worldMapName ?? ""}
+            worldNameCollectionId={project.view?.worldMapNameCollectionId}
+            worldNameEntityId={project.view?.worldMapNameEntityId}
+            worldMapIncludeInWiki={project.view?.worldMapIncludeInWiki ?? false}
+            docPins={(project.worldMapDocPins ?? []) as WorldMapDocPin[]}
+            labelPins={(project.worldMapLabelPins ?? []) as WorldMapLabelPin[]}
+            documents={project.documents}
+            collections={project.collections}
+            onClose={closeToolPane}
+            onUploadImage={uploadWorldMapImage}
+            onPickImagePath={setWorldMapImageFromAsset}
+            onRemoveImage={removeWorldMapImage}
+            onSetWorldName={setWorldMapName}
+            onSetIncludeInWiki={setWorldMapIncludeInWiki}
+            onAddDocPin={addWorldMapDocPin}
+            onMoveDocPin={updateWorldMapDocPinPos}
+            onRemoveDocPin={removeWorldMapDocPin}
+            onAddLabelPin={addWorldMapLabelPin}
+            onMoveLabelPin={updateWorldMapLabelPinPos}
+            onRemoveLabelPin={removeWorldMapLabelPin}
+            onSetDocPinBorder={setWorldMapDocPinBorder}
+            onSetLabelPinBorder={setWorldMapLabelPinBorder}
+            onOpenDoc={(id) => { setActiveDocId(id); }}
+            onOpenRecord={(cid, eid) => openRecordPage(cid, eid)}
+            onSave={() => saveProjectToSupabase()}
+            showWikiOption={!isDesktop}
+            savedMaps={(archiveActiveWorldMap(project).worldMaps).map((m) => ({ id: m.id, name: m.name, hasImage: !!m.imagePath, collectionId: m.collectionId, entityId: m.entityId }))}
+            onSetPinStyle={setWorldMapPinStyle}
+            scale={project.view?.worldMapScale ?? null}
+            onSetScale={setWorldMapScale}
+            fog={project.view?.worldMapFog ?? null}
+            onSetFog={setWorldMapFog}
+            texts={(project.worldMapTexts ?? []) as MapTextLabel[]}
+            onAddText={addWorldMapText}
+            onUpdateText={updateWorldMapText}
+            onRemoveText={removeWorldMapText}
+            activeMapId={project.view?.activeWorldMapId ?? ""}
+            onMakeNewMap={makeNewWorldMap}
+            onLoadMap={loadWorldMap}
+            onSelectRecord={selectOrCreateWorldMapForRecord}
+            onClearDocPins={clearWorldMapDocPins}
+            onClearLabelPins={clearWorldMapLabelPins}
+            saveMessage={saveMessage}
+          />
+        ) : (
+          <Timeline
+            bare
+            enabled
+            documents={project.documents}
+            collections={project.collections}
+            labels={timelineLabels}
+            beatCount={timelineBeatCount}
+            timelineCovers={timelineCoverUrls}
+            sectionTitles={project.view?.timelineSectionTitles ?? {}}
+            onRenameSection={renameTimelineSection}
+            onInsertBeat={insertBeatAfter}
+            onRemoveBeat={removeBeatAt}
+            onMoveDoc={moveDocOnTimeline}
+            onOpenDoc={(id) => setActiveDocId(id)}
+            onAddEntityLabel={addTimelineEntityLabel}
+            onDeleteLabel={deleteTimelineLabel}
+            onUploadCover={uploadTimelineCover}
+            onRemoveCover={removeTimelineCover}
+            onSelectEntity={openEntityInCollection}
+            style={timelineStyle}
+            onSetStyle={setTimelineStyle}
+            lineDocs={timelineLine.docs}
+            linePins={timelineLine.pins}
+            onAddLineDoc={addTimelineLineDoc}
+            onUpdateLineDoc={updateTimelineLineDoc}
+            onRemoveLineDoc={removeTimelineLineDoc}
+            onAddLinePin={addTimelineLinePin}
+            onUpdateLinePin={updateTimelineLinePin}
+            onRemoveLinePin={removeTimelineLinePin}
+            onSetLineOrder={setTimelineLineOrder}
+            onClose={closeToolPane}
+          />
+        )}
+      </div>
     );
   };
+
+  // The page slot: a document or a record "as a page". The active one (the pane you
+  // last clicked in) owns the link tools; a second page beside it is a plain editor.
+  const renderPageSlot = (ref: PageRef | null, active: boolean) => {
+    if (!project) return null;
+    const rpRef = ref && "rowId" in ref ? ref : null;
+    const rpCol = rpRef ? project.collections.find((c) => c.id === rpRef.collectionId) ?? null : null;
+    const rpRow = rpRef ? rpCol?.rows.find((r) => r.id === rpRef.rowId) ?? null : null;
+    const isRec = !!rpRow;
+    const pdoc = !isRec && ref && "docId" in ref ? project.documents.find((d) => d.id === ref.docId) ?? null : null;
+    return (
+                <div
+                  style={{
+                    height: "100%",
+                    display: "flex",
+                    flexDirection: "column",
+                    padding: "10px 16px 12px",
+                    boxSizing: "border-box",
+                    minHeight: 0,
+                    gap: 10,
+                  }}
+                >
+                  {/* Floating link popover (passive; anchored like the slash menu) */}
+                  {active && (linkingSelection || editingLink) &&
+                    linkPopoverAnchorRect &&
+                    createPortal(
+                      <div
+                        className="linkPopover"
+                        style={(() => {
+                          const W = 400;
+                          const H = 300;
+                          const pad = 12;
+
+                          const left = Math.min(
+                            Math.max(pad, linkPopoverAnchorRect.left),
+                            window.innerWidth - W - pad
+                          );
+
+                          const above = linkPopoverAnchorRect.top - H - 10;
+                          const below = linkPopoverAnchorRect.bottom + 10;
+
+                          // Prefer BELOW (like the slash menu), fall back to above if no room.
+                          const top =
+                            below + H + pad <= window.innerHeight
+                              ? below
+                              : above >= pad
+                                ? above
+                                : Math.min(below, window.innerHeight - H - pad);
+
+                          return { left, top, width: W } as React.CSSProperties;
+                        })()}
+                        onMouseDown={(e) => {
+                          // keep it "passive": don’t collapse selection / trigger close while interacting
+                          e.stopPropagation();
+                          linkUiInteractionBatonRef.current = Date.now();
+                        }}
+                      >
+                        <div className="linkPopoverHeader">
+                          <div className="linkPopoverTitle">{editingLinkId ? t("link.link") : t("link.create")}</div>
+
+                          <button type="button" className="linkPopoverClose" onClick={closeLinkEditor}>
+                            ✕
+                          </button>
+                        </div>
+
+                        <div className="linkPanelFixedTopLine">{t("link.selected").replace("{text}", selectedDisplayText)}</div>
+
+                        {linkingNotice && <div style={{ fontSize: 12, color: "var(--danger-text)", marginTop: -2 }}>{linkingNotice}</div>}
+
+                        <div className="linkDivider" />
+
+                        <div className="linkForm">
+                          {/* Table + record selection (both create and edit) */}
+                          <div className="linkFieldRow">
+                            <span className="linkFieldLabel">{t("link.table")}</span>
+                            <select
+                              className="themed-select linkInput"
+                              value={linkingCollectionId}
+                              onChange={(e) => {
+                                setLinkingCollectionId(e.target.value as any);
+                                setLinkingEntityId("");
+                              }}
+                            >
+                              <option value="">{t("link.chooseTable")}</option>
+                              {project.collections.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="linkFieldRow">
+                            <span className="linkFieldLabel">{t("conflict.record")}</span>
+                            <select
+                              className="themed-select linkInput"
+                              value={linkingEntityId}
+                              onChange={(e) => setLinkingEntityId(e.target.value as any)}
+                              disabled={!linkingCollectionId}
+                            >
+                              <option value="">{t("link.chooseRecord")}</option>
+                              {(project.collections.find((c) => c.id === linkingCollectionId)?.rows ?? []).map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {getRowLabel(r)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="linkDivider" />
+
+                          <div className="linkActions">
+                            <button
+                              type="button"
+                              className="linkBtn linkBtnPrimary"
+                              onClick={saveLink}
+                              disabled={
+                                !linkingCollectionId ||
+                                !linkingEntityId ||
+                                (!editingLinkId && (!linkingSelection || selectionOverlapsExistingLink))
+                              }
+                            >
+                              {editingLinkId ? t("common.save") : t("link.create")}
+                            </button>
+
+                            {editingLinkId && (
+                              <button
+                                type="button"
+                                className="linkBtn linkBtnDanger linkBtnGhost"
+                                onClick={() => {
+                                  unlinkCurrentLink();
+                                  closeLinkEditor();
+                                }}
+                              >
+                                {t("link.unlink")}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>,
+                      document.body
+                    )}
+
+                  {/* Editor (now sits UNDER the link panel) — fills the panel height */}
+                  {isRec ? (
+                    <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
+                      {(() => {
+                        const cid = rpRef!.collectionId;
+                        const rid = rpRef!.rowId;
+                        const assets = rpRow!.assets ?? [];
+                        const assetsOn = rpCol?.assetsEnabled !== false;
+                        const profile = assets.find((a) => a.id === rpRow!.profileAssetId);
+                        const profileUrl = profile && (profile.mime || "").startsWith("image/") ? assetUrlCache[profile.path] : null;
+                        const propFields = (rpCol?.schema ?? []).filter((f) => f.id !== "description" && f.id !== "name");
+                        return (
+                          <>
+                            {/* Title: big editable Name (falls back to ID) + icon */}
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <input
+                                  value={String(rpRow!.values["name"] ?? "")}
+                                  onChange={(e) => updateCollectionCell(cid, rid, "name", e.target.value)}
+                                  placeholder={String(rpRow!.values["id"] ?? t("common.untitled"))}
+                                  style={{ width: "100%", border: "none", background: "transparent", color: "var(--text)", fontSize: 28, fontWeight: 800, padding: 0, outline: "none", fontFamily: "inherit" }}
+                                />
+                                <div style={{ fontSize: 12, opacity: 0.6, marginTop: 2 }}>{rpCol?.name}</div>
+                              </div>
+                              {assetsOn && (
+                                <button type="button"
+                                  onClick={() => { if (profile) openAssetPreview(cid, rid, profile.id); else pickAssetsFor(cid, rid); }}
+                                  title={profile ? t("record.openIcon") : t("record.addIcon")}
+                                  style={{ flexShrink: 0, width: 88, height: 88, borderRadius: 12, border: "1px solid var(--border-2)", background: "var(--bg-panel)", overflow: "hidden", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>
+                                  {profileUrl
+                                    ? <img src={profileUrl} alt="" onError={() => profile && getSignedAssetUrl(profile.path)} style={{ width: "100%", height: "100%", objectFit: "cover", imageRendering: profile?.sprite?.smooth ? "auto" : "pixelated" }} />
+                                    : <span style={{ fontSize: 28, opacity: 0.35 }}>🖼️</span>}
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Properties */}
+                            {propFields.length > 0 && (
+                              <div style={{ border: "1px solid var(--border-2)", borderRadius: 10, background: "var(--bg-surface)", padding: 12 }}>
+                                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", marginBottom: 10 }}>{t("rec.properties")}</div>
+                                <div style={{ display: "grid", gridTemplateColumns: "minmax(90px, 140px) 1fr", gap: "8px 12px", alignItems: "center" }}>
+                                  {propFields.map((f) => {
+                                    const raw = rpRow!.values[f.id];
+                                    return (
+                                      <React.Fragment key={f.id}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+                                          <label style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</label>
+                                          {f.id !== "id" && f.id !== "name" && (recordOnWiki(cid, rid) || !!rpRow!.wikiCells?.[f.id]) && (
+                                            <WikiVisibilityButton
+                                              scope="record"
+                                              value={rpRow!.wikiCells?.[f.id]}
+                                              inherited={rpCol?.wikiFields?.[f.id] ?? "shown"}
+                                              onChange={(v) => setCellWikiVisibility(cid, rid, f.id, v)}
+                                            />
+                                          )}
+                                        </div>
+                                        {f.type === "bool" ? (
+                                          <input type="checkbox" checked={raw === "true" || raw === 1}
+                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.checked ? "true" : "false")}
+                                            style={{ width: 16, height: 16, justifySelf: "start" }} />
+                                        ) : f.type === "text" ? (
+                                          <textarea value={String(raw ?? "")} rows={2}
+                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)}
+                                            style={{ width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "6px 8px", fontSize: 13, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+                                        ) : f.type === "string" && f.id !== "id" ? (
+                                          renderLinkedCell(cid, rpRow!, f.id, { width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "2px 2px", fontSize: 13, boxSizing: "border-box" })
+                                        ) : (
+                                          <input type={f.type === "number" ? "number" : "text"} value={String(raw ?? "")}
+                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)}
+                                            style={{ width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "6px 8px", fontSize: 13, boxSizing: "border-box" }} />
+                                        )}
+                                      </React.Fragment>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Assets gallery: drop files, hover for quick actions, click to open the viewer */}
+                            {assetsOn && (
+                              <AssetGallery
+                                assets={assets}
+                                profileId={rpRow!.profileAssetId}
+                                uploading={uploadingCount}
+                                getUrl={assetUrlFor}
+                                onUpload={(files) => void addAssetsToEntity(cid, rid, files)}
+                                onOpen={(key) => openAssetPreview(cid, rid, key)}
+                                onSetIcon={(id) => void setEntityProfileAsset(cid, rid, id)}
+                                onRename={(id, base) => void renameEntityAsset(cid, rid, id, base)}
+                                onDelete={(id) => void confirmDeleteAsset(cid, rid, id)}
+                              />
+                            )}
+                          </>
+                        );
+                      })()}
+
+                      {/* Description (rich) */}
+                      {rpCol?.descriptionEnabled !== false && (<>
+                      <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)" }}>{t("common.description")}</div>
+                      <div style={{ flex: "1 1 auto", minHeight: 220, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+                        <StoryEditor
+                          docKey={`rec:${rpRef!.collectionId}:${rpRef!.rowId}`}
+                          value={String(rpRow!.values["description"] ?? "")}
+                          richValue={rpRow!.descriptionRich ?? ""}
+                          onChange={(text) => patchRow(rpRef!.collectionId, rpRef!.rowId, { values: { description: text } })}
+                          onRichChange={(json) => patchRow(rpRef!.collectionId, rpRef!.rowId, { descriptionRich: json })}
+                          onSelectionChange={active ? handleEditorSelectionChange : noopSelection}
+                          onCaretLinkChange={active ? handleCaretLinkChange : undefined}
+                          entityLinks={rpRow!.descriptionLinks ?? []}
+                          getCollectionColor={getCollectionColor}
+                          onHighlightClick={active ? handleHighlightClick : undefined}
+                          onLinksChange={(links) => updateRecordDescriptionLinks(rpRef!.collectionId, rpRef!.rowId, links)}
+                          linkApiRef={active ? linkApiRef : undefined}
+                          slashItems={slashItems}
+                          onSlashLinkCreate={active ? handleSlashLinkCreate : undefined}
+                          enableSlashLinking={active}
+                          enableDialogueQuoteLinking={false}
+                          showWikiMarks={recordOnWiki(rpRef!.collectionId, rpRef!.rowId)}
+                        />
+                      </div>
+                      </>)}
+                    </div>
+                  ) : (
+                  <div
+                    style={{
+                      flex: "1 1 auto",
+                      minHeight: 0,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <StoryEditor
+                      docKey={pdoc?.id ?? ""}
+                      value={pdoc?.content ?? ""}
+                      richValue={pdoc?.richContent ?? ""}
+                      onChange={(text) => pdoc && updateDocumentContent(pdoc.id, text)}
+                      onRichChange={(json) => pdoc && updateDocumentRichContent(pdoc.id, json)}
+                      onSelectionChange={active ? handleEditorSelectionChange : noopSelection}
+                      onCaretLinkChange={active ? handleCaretLinkChange : undefined}
+                      entityLinks={pdoc?.entityLinks ?? []}
+                      getCollectionColor={getCollectionColor}
+                      onHighlightClick={active ? handleHighlightClick : undefined}
+                      onLinksChange={(links) => pdoc && updateDocumentLinks(pdoc.id, links)}
+                      linkApiRef={active ? linkApiRef : undefined}
+                      slashItems={slashItems}
+                      onSlashLinkCreate={active ? handleSlashLinkCreate : undefined}
+                      enableSlashLinking={active}
+                      enableDialogueQuoteLinking={false}
+                      showWikiMarks={!!pdoc && !!wikiReach?.docs.has(pdoc.id)}
+                    />
+                  </div>
+                  )}
+                </div>
+    );
+  };
+
+  // The data slot: the table editor, the asset browser or a condition.
+  const renderDataSlot = () => {
+    if (!project) return null;
+    return (
+      <>
+                {rightShowsDataset ? (
+                  activeDataset ? (
+                    <DatasetView
+                      dataset={activeDataset}
+                      collections={project.collections}
+                      onChange={updateDataset}
+                      onRename={() => renameDataset(activeDataset.id)}
+                      onDelete={() => deleteDataset(activeDataset.id)}
+                      getRowLabel={getRowLabel}
+                    />
+                  ) : (
+                    <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.6, fontSize: 13 }}>
+                      {t("tbl.noDataset")}
+                    </div>
+                  )
+                ) : (
+                <div style={{ height: "100%", padding: "12px 16px", boxSizing: "border-box", overflow: "auto" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, fontSize: 14 }}>
+                        {activeCollection ? activeCollection.name : t("tbl.noTable")}
+                      </div>
+                      {activeCollection && activeCollection.assetsEnabled !== false && (
+                        <div className="ab-viewseg" role="tablist" aria-label={t("ab.viewLabel")}>
+                          <button type="button" role="tab" aria-selected={!showAssetBrowser} className={!showAssetBrowser ? "is-on" : ""}
+                            data-testid="table-view-records" onClick={() => setAssetBrowserCol(null)}>
+                            <UiIcon name="grid" size={14} />{t("ab.records")}
+                          </button>
+                          <button type="button" role="tab" aria-selected={showAssetBrowser} className={showAssetBrowser ? "is-on" : ""}
+                            data-testid="table-view-assets" onClick={() => openAssetBrowser(activeCollection.id)}>
+                            <UiIcon name="image" size={14} />{t("nav.assets")}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {activeCollection && (
+                      <input
+                        type="color"
+                        value={activeCollection.color}
+                        onChange={(e) => updateCollectionColor(activeCollection.id, e.target.value)}
+                        title={t("table.color")}
+                        style={{ width: 34, height: 28, border: "1px solid var(--border-2)", background: "transparent", borderRadius: 6 }}
+                      />
+                    )}
+                  </div>
+
+                  {activeCollection && showAssetBrowser ? (
+                    <AssetBrowser
+                      collection={activeCollection}
+                      getUrl={assetUrlFor}
+                      getRowLabel={getRowLabel}
+                      uploading={uploadingCount}
+                      onUpload={(rid, files) => (files ? void addAssetsToEntity(activeCollection.id, rid, files) : pickAssetsFor(activeCollection.id, rid))}
+                      onPickUpload={() => void pickRecordForUpload(activeCollection.id)}
+                      onOpen={(rid, key) => openAssetPreview(activeCollection.id, rid, key)}
+                      onOpenRecord={(rid) => openRecordPage(activeCollection.id, rid)}
+                      onSetIcon={(rid, id) => void setEntityProfileAsset(activeCollection.id, rid, id)}
+                      onRename={(rid, id, base) => void renameEntityAsset(activeCollection.id, rid, id, base)}
+                      onDelete={(rid, id) => void confirmDeleteAsset(activeCollection.id, rid, id)}
+                    />
+                  ) : activeCollection ? (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <button type="button" className="toolBtn" onClick={addFieldToActiveCollection} title={t("table.addColumnTip")}>
+                        <IconAddColumn />
+                        {t("tbl.column")}
+                      </button>
+
+                      <button type="button" className="toolBtn" onClick={addRowToActiveCollection} title={t("table.addRowTip")}>
+                        <IconAddRow />
+                        {t("tbl.row")}
+                      </button>
+
+                      <select className="themed-select"
+                        value={activeCollection.assetsEnabled !== false ? "enabled" : "disabled"}
+                        onChange={(e) => {
+                          const shouldEnable = e.target.value === "enabled";
+                          const isEnabled = activeCollection.assetsEnabled !== false;
+                          if (shouldEnable !== isEnabled) {
+                            toggleCollectionAssetsEnabled(activeCollection.id);
+                          }
+                        }}
+                        title={t("table.assetsTip")}
+                        style={{
+                          height: 32,
+                          borderRadius: 6,
+                          border: "1px solid var(--border-3)",
+                          backgroundColor: "transparent",
+                          color: "var(--text-2)",
+                          cursor: "pointer",
+                          padding: "0 34px 0 10px",
+                          fontSize: 12,
+                          fontWeight: 600,
+                          fontFamily: "inherit",
+                          outline: "none",
+                        }}
+                      >
+                        <option value="enabled">{t("tbl.assetsShown")}</option>
+                        <option value="disabled">{t("tbl.assetsHidden")}</option>
+                      </select>
+
+                      <select className="themed-select"
+                        value={activeCollection.descriptionEnabled !== false ? "enabled" : "disabled"}
+                        onChange={(e) => {
+                          const shouldEnable = e.target.value === "enabled";
+                          const isEnabled = activeCollection.descriptionEnabled !== false;
+                          if (shouldEnable !== isEnabled) toggleCollectionDescriptionEnabled(activeCollection.id);
+                        }}
+                        title={t("table.descTip")}
+                        style={{ height: 32, borderRadius: 6, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "0 34px 0 10px", fontSize: 12, fontWeight: 600, fontFamily: "inherit", outline: "none" }}
+                      >
+                        <option value="enabled">{t("tbl.descShown")}</option>
+                        <option value="disabled">{t("tbl.descHidden")}</option>
+                      </select>
+                    </div>
+                  ) : (
+                    <div style={{ marginTop: 12, opacity: 0.7, fontSize: 12 }}>
+                      {t("tbl.selectTable")}
+                    </div>
+                  )}
+
+                  {activeCollection && !showAssetBrowser ? (
+                    <div style={{ marginTop: 12, border: "1px solid var(--border)", borderRadius: 10, overflow: "hidden", width: "fit-content", maxWidth: "100%" }}>
+                      <div style={{ overflowX: "auto" }}>
+                        <table
+                          style={{
+                            width: "max-content",
+                            borderCollapse: "collapse",
+                            tableLayout: "fixed",
+                          }}
+                        >
+                          <thead>
+                            <tr>
+                              <th
+                                style={{
+                                  textAlign: "start",
+                                  padding: "10px 4px 10px 10px",
+                                  borderBottom: "1px solid var(--border-2)",
+                                  width: 34,
+                                  minWidth: 34,
+                                  background: "var(--bg-table-hd)",
+                                  zIndex: 2,
+                                }}
+                              />
+
+                              {activeCollection.assetsEnabled !== false && (
+                                <th
+                                  style={{
+                                    textAlign: "start",
+                                    padding: "10px 10px",
+                                    borderBottom: "1px solid var(--border-2)",
+                                    width: 118,
+                                    minWidth: 118,
+                                    background: "var(--bg-table-hd)",
+                                    zIndex: 2,
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      fontWeight: 800,
+                                      fontSize: 12,
+                                    }}
+                                  >
+                                    {t("nav.assets")}
+                                  </div>
+                                </th>
+                              )}
+
+                              {activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false).map((f) => (
+                                <th
+                                  key={f.id}
+                                  style={{
+                                    textAlign: "start",
+                                    padding: "10px 10px",
+                                    borderBottom: "1px solid var(--border-2)",
+                                    position: "relative",
+                                    width: `${columnWidths[`${activeCollection.id}:${f.id}`] ?? 200}px`,
+                                    minWidth: 60,
+                                    background: "var(--bg-table-hd)",
+                                    zIndex: 2,
+                                  }}
+                                >
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                    <div style={{ fontWeight: 800, fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</div>
+                                    {f.id !== "id" && f.id !== "name" && f.id !== "description" && (tableOnWiki(activeCollection) || !!activeCollection.wikiFields?.[f.id]) && (
+                                      <WikiVisibilityButton
+                                        scope="column"
+                                        value={activeCollection.wikiFields?.[f.id]}
+                                        onChange={(v) => setColumnWikiVisibility(activeCollection.id, f.id, v)}
+                                      />
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteFieldFromCollection(activeCollection.id, f.id)}
+                                      title={t("table.deleteColumn")}
+                                      style={{
+                                        borderRadius: 6,
+                                        border: "1px solid var(--border-3)",
+                                        background: "transparent",
+                                        color: "var(--text-2)",
+                                        cursor: "pointer",
+                                        fontSize: 11,
+                                        padding: "2px 6px",
+                                        opacity: f.id === "id" || f.id === "name" ? 0.35 : 1,
+                                        pointerEvents: f.id === "id" || f.id === "name" ? "none" : "auto",
+                                      }}
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+
+                                  <div
+                                    onMouseDown={(e) => handleColumnResizeMouseDown(e, activeCollection.id, f.id)}
+                                    style={{
+                                      position: "absolute",
+                                      right: 0,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: 8,
+                                      cursor: "col-resize",
+                                      // Visible grip line
+                                      borderRight: "2px solid var(--border-2)",
+                                      transition: "border-color 120ms",
+                                    }}
+                                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--accent)"; }}
+                                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border-2)"; }}
+                                  />
+                                </th>
+                              ))}
+
+                            </tr>
+                          </thead>
+
+                          <DndContext
+                            sensors={dndSensors}
+                            collisionDetection={closestCenter}
+                            accessibility={{ container: document.body }}
+                            onDragEnd={({ active, over }: DragEndEvent) => {
+                              if (!over || active.id === over.id) return;
+                              const target = activeCollection.rows.findIndex((row) => row.id === over.id);
+                              if (target >= 0) moveRowToIndex(activeCollection.id, String(active.id), target);
+                            }}
+                          >
+                          <SortableContext items={activeCollection.rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
+                          <tbody>
+                            {activeCollection.rows.map((r) => (
+                              <SortableTableRow
+                                key={r.id}
+                                id={r.id}
+                                rowKey={`${activeCollection.id}:${r.id}`}
+                                selected={activeRowId === r.id}
+                                onClick={() => setActiveRowId(r.id)}
+                                onContextMenu={(e) => { e.preventDefault(); setActiveRowId(r.id); setRowCtxMenu({ collectionId: activeCollection.id, rowId: r.id, x: e.clientX, y: e.clientY }); }}
+                              >
+                                {(dragHandle) => (<>
+                                <td
+                                  style={{
+                                    padding: "6px 4px 6px 10px",
+                                    borderBottom: "1px solid var(--border-row)",
+                                    width: 34,
+                                    minWidth: 34,
+                                    verticalAlign: "middle",
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    ref={dragHandle.ref}
+                                    {...dragHandle.props}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={t("table.dragRow")}
+                                    style={{
+                                      width: 24,
+                                      height: 28,
+                                      border: "none",
+                                      background: "transparent",
+                                      color: "var(--text-dim)",
+                                      cursor: dragHandle.isDragging ? "grabbing" : "grab",
+                                      touchAction: "none",
+                                      padding: 0,
+                                      fontSize: 14,
+                                      lineHeight: 1,
+                                      opacity: dragHandle.isDragging ? 0.9 : 0.35,
+                                    }}
+                                  >
+                                    ⋮⋮
+                                  </button>
+                                </td>
+
+                                {/* Assets cell: thumbnails; click for the popover (add, drop, open) */}
+                                {activeCollection.assetsEnabled !== false && (
+                                  <td style={{ padding: "4px 8px", borderBottom: "1px solid var(--border-row)" }}>
+                                    <button type="button" className={"ag-cell" + (assetPop?.rowId === r.id ? " is-open" : "")} data-testid="asset-cell"
+                                      title={t("ag.cellTip")}
+                                      onClick={(e) => { e.stopPropagation(); const rc = e.currentTarget.getBoundingClientRect(); setAssetPop((cur) => cur?.rowId === r.id ? null : { collectionId: activeCollection.id, rowId: r.id, x: rc.left, y: rc.bottom }); }}
+                                      onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault(); }}
+                                      onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) void addAssetsToEntity(activeCollection.id, r.id, e.dataTransfer.files); }}>
+                                      {(r.assets ?? []).length > 0
+                                        ? <AssetStack assets={r.assets ?? []} profileId={r.profileAssetId} getUrl={assetUrlFor} />
+                                        : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><UiIcon name="plus" size={14} />{t("ag.add")}</span>}
+                                    </button>
+                                  </td>
+                                )}
+
+                                {activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false).map((f) => (
+                                  <td
+                                    key={f.id}
+                                    style={{
+                                      padding: "3px 10px",
+                                      borderBottom: "1px solid var(--border-row)",
+                                      verticalAlign: "middle",
+                                    }}
+                                  >
+                                    {f.id === "description" ? (
+                                      <div
+                                        onClick={() => openRecordPage(activeCollection.id, r.id)}
+                                        title={t("rec.editAsPage")}
+                                        style={{ fontSize: 13, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer", opacity: String(r.values["description"] ?? "").trim() ? 0.95 : 0.45 }}
+                                      >
+                                        {(() => {
+                                          const desc = String(r.values["description"] ?? "").replace(/\s+/g, " ").trim();
+                                          if (!desc) return t("rec.editAsPageDots");
+                                          return desc.length > DESCRIPTION_PREVIEW_CHARS ? `${desc.slice(0, DESCRIPTION_PREVIEW_CHARS).trimEnd()}...` : desc;
+                                        })()}
+                                      </div>
+                                    ) : f.id === "id" ? (
+                                      (() => {
+                                        const cellKey = `${activeCollection.id}:${r.id}:${f.id}`;
+                                        const currentValue = String(r.values[f.id] ?? "");
+                                        const suggestion = idSuggestionByCell[cellKey] ?? "";
+                                        const finalizedCurrent = finalizeEntityDisplayId(currentValue);
+                                        const suffix =
+                                          suggestion &&
+                                            suggestion.startsWith(finalizedCurrent) &&
+                                            finalizedCurrent.length > 0 &&
+                                            suggestion !== finalizedCurrent
+                                            ? suggestion.slice(finalizedCurrent.length)
+                                            : "";
+
+                                        return (
+                                          <div style={{ position: "relative" }}>
+                                            <input
+                                              data-cellkey={cellKey}
+                                              value={currentValue}
+                                              onChange={(e) => {
+                                                const raw = e.target.value;
+                                                const normalized = normalizeEntityDisplayId(raw);
+
+                                                pendingCellFocusRestoreRef.current = {
+                                                  key: cellKey,
+                                                  selectionStart: e.currentTarget.selectionStart,
+                                                  selectionEnd: e.currentTarget.selectionEnd,
+                                                  t: Date.now(),
+                                                };
+
+                                                const nextSuggestion =
+                                                  normalized &&
+                                                    getUniqueDisplayIdSuggestion(activeCollection.id, r.id, raw) !== finalizeEntityDisplayId(raw)
+                                                    ? getUniqueDisplayIdSuggestion(activeCollection.id, r.id, raw)
+                                                    : "";
+
+                                                setIdSuggestionByCell((prev) => {
+                                                  if (!nextSuggestion) {
+                                                    const { [cellKey]: _omit, ...rest } = prev;
+                                                    return rest;
+                                                  }
+                                                  return { ...prev, [cellKey]: nextSuggestion };
+                                                });
+
+                                                setProject((prev) => {
+                                                  if (!prev) return prev;
+                                                  return {
+                                                    ...prev,
+                                                    collections: prev.collections.map((c) =>
+                                                      c.id !== activeCollection.id
+                                                        ? c
+                                                        : {
+                                                          ...c,
+                                                          rows: c.rows.map((row) =>
+                                                            row.id === r.id
+                                                              ? {
+                                                                ...row,
+                                                                values: {
+                                                                  ...row.values,
+                                                                  id: normalized,
+                                                                },
+                                                              }
+                                                              : row
+                                                          ),
+                                                        }
+                                                    ),
+                                                  };
+                                                });
+                                              }}
+                                              onKeyDown={(e) => {
+                                                if (e.key === " ") {
+                                                  e.preventDefault();
+
+                                                  const input = e.currentTarget;
+                                                  const start = input.selectionStart ?? currentValue.length;
+                                                  const end = input.selectionEnd ?? start;
+
+                                                  const rawNext = `${currentValue.slice(0, start)}_${currentValue.slice(end)}`;
+                                                  const normalized = normalizeEntityDisplayId(rawNext);
+
+                                                  pendingCellFocusRestoreRef.current = {
+                                                    key: cellKey,
+                                                    selectionStart: start + 1,
+                                                    selectionEnd: start + 1,
+                                                    t: Date.now(),
+                                                  };
+
+                                                  const nextSuggestion =
+                                                    normalized &&
+                                                      getUniqueDisplayIdSuggestion(activeCollection.id, r.id, rawNext) !== finalizeEntityDisplayId(rawNext)
+                                                      ? getUniqueDisplayIdSuggestion(activeCollection.id, r.id, rawNext)
+                                                      : "";
+
+                                                  setIdSuggestionByCell((prev) => {
+                                                    if (!nextSuggestion) {
+                                                      const { [cellKey]: _omit, ...rest } = prev;
+                                                      return rest;
+                                                    }
+                                                    return { ...prev, [cellKey]: nextSuggestion };
+                                                  });
+
+                                                  setProject((prev) => {
+                                                    if (!prev) return prev;
+                                                    return {
+                                                      ...prev,
+                                                      collections: prev.collections.map((c) =>
+                                                        c.id !== activeCollection.id
+                                                          ? c
+                                                          : {
+                                                            ...c,
+                                                            rows: c.rows.map((row) =>
+                                                              row.id === r.id
+                                                                ? {
+                                                                  ...row,
+                                                                  values: {
+                                                                    ...row.values,
+                                                                    id: normalized,
+                                                                  },
+                                                                }
+                                                                : row
+                                                            ),
+                                                          }
+                                                      ),
+                                                    };
+                                                  });
+
+                                                  return;
+                                                }
+
+                                                const suggestionNow = idSuggestionByCell[cellKey];
+                                                if (e.key === "Tab" && suggestionNow) {
+                                                  e.preventDefault();
+
+                                                  pendingCellFocusRestoreRef.current = {
+                                                    key: cellKey,
+                                                    selectionStart: suggestionNow.length,
+                                                    selectionEnd: suggestionNow.length,
+                                                    t: Date.now(),
+                                                  };
+
+                                                  updateCollectionCell(activeCollection.id, r.id, "id", suggestionNow);
+                                                  setIdSuggestionByCell((prev) => {
+                                                    const { [cellKey]: _omit, ...rest } = prev;
+                                                    return rest;
+                                                  });
+                                                }
+                                              }}
+                                              onBlur={(e) => {
+                                                const finalValue = e.currentTarget.value;
+                                                updateCollectionCell(activeCollection.id, r.id, "id", finalValue);
+
+                                                setIdSuggestionByCell((prev) => {
+                                                  const { [cellKey]: _omit, ...rest } = prev;
+                                                  return rest;
+                                                });
+                                              }}
+                                              title={suggestion ? t("table.suggestedId").replace("{id}", suggestion) : t("table.uniqueId")}
+                                              style={{
+                                                width: "100%",
+                                                borderRadius: 6,
+                                                border: suggestion ? "1px solid #e67e22" : "1px solid var(--border-2)",
+                                                background: "var(--bg-surface)",
+                                                color: "var(--text)",
+                                                padding: "6px 8px",
+                                                fontSize: 13,
+                                                fontWeight: 400,
+                                                boxSizing: "border-box",
+                                                position: "relative",
+                                                zIndex: 2,
+                                              }}
+                                            />
+
+                                            {suffix && (
+                                              <div
+                                                style={{
+                                                  position: "absolute",
+                                                  inset: 0,
+                                                  pointerEvents: "none",
+                                                  display: "flex",
+                                                  alignItems: "center",
+                                                  padding: "6px 8px",
+                                                  fontSize: 13,
+                                                  fontWeight: 400,
+                                                  boxSizing: "border-box",
+                                                  whiteSpace: "nowrap",
+                                                  overflow: "hidden",
+                                                  zIndex: 3,
+                                                  color: "var(--text)",
+                                                }}
+                                              >
+                                                <span style={{ visibility: "hidden" }}>{currentValue}</span>
+                                                <span style={{ color: "var(--text-dim)" }}>{suffix}</span>
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()
+                                    ) : (
+                                      f.type === "bool" ? (
+                                        <input
+                                          type="checkbox"
+                                          data-cellkey={`${activeCollection.id}:${r.id}:${f.id}`}
+                                          checked={r.values[f.id] === "true" || r.values[f.id] === 1}
+                                          onChange={(e) =>
+                                            updateCollectionCell(activeCollection.id, r.id, f.id, e.target.checked ? "true" : "false")
+                                          }
+                                          style={{ width: 16, height: 16 }}
+                                        />
+                                      ) : f.type === "text" ? (
+                                        <textarea
+                                          data-cellkey={`${activeCollection.id}:${r.id}:${f.id}`}
+                                          value={String(r.values[f.id] ?? "")}
+                                          onChange={(e) => {
+                                            pendingCellFocusRestoreRef.current = {
+                                              key: `${activeCollection.id}:${r.id}:${f.id}`,
+                                              selectionStart: e.currentTarget.selectionStart,
+                                              selectionEnd: e.currentTarget.selectionEnd,
+                                              t: Date.now(),
+                                            };
+                                            updateCollectionCell(activeCollection.id, r.id, f.id, e.target.value);
+                                          }}
+                                          rows={4}
+                                          style={{
+                                            width: "100%",
+                                            minHeight: 84,
+                                            borderRadius: 6,
+                                            border: "1px solid var(--border-2)",
+                                            background: "var(--bg-surface)",
+                                            color: "var(--text)",
+                                            padding: "6px 8px",
+                                            fontSize: 13,
+                                            lineHeight: 1.4,
+                                            boxSizing: "border-box",
+                                            resize: "vertical",
+                                            fontFamily: "inherit",
+                                          }}
+                                        />
+                                      ) : f.type === "string" && f.id !== "name" ? (
+                                        renderLinkedCell(activeCollection.id, r, f.id, {
+                                          width: "100%",
+                                          minWidth: 160,
+                                          borderRadius: 6,
+                                          border: "1px solid var(--border-2)",
+                                          background: "var(--bg-surface)",
+                                          color: "var(--text)",
+                                          padding: "2px 2px",
+                                          fontSize: 13,
+                                          boxSizing: "border-box",
+                                        })
+                                      ) : (
+                                        <input
+                                          data-cellkey={`${activeCollection.id}:${r.id}:${f.id}`}
+                                          type={f.type === "number" ? "number" : "text"}
+                                          value={String(r.values[f.id] ?? "")}
+                                          onChange={(e) => {
+                                            pendingCellFocusRestoreRef.current = {
+                                              key: `${activeCollection.id}:${r.id}:${f.id}`,
+                                              selectionStart: e.currentTarget.selectionStart,
+                                              selectionEnd: e.currentTarget.selectionEnd,
+                                              t: Date.now(),
+                                            };
+                                            updateCollectionCell(activeCollection.id, r.id, f.id, e.target.value);
+                                          }}
+                                          style={{
+                                            width: "100%",
+                                            borderRadius: 6,
+                                            border: "1px solid var(--border-2)",
+                                            background: "var(--bg-surface)",
+                                            color: "var(--text)",
+                                            padding: "6px 8px",
+                                            fontSize: 13,
+                                            boxSizing: "border-box",
+                                          }}
+                                        />
+                                      )
+                                    )}
+                                  </td>
+                                ))}
+
+
+                                
+
+                                </>)}
+                              </SortableTableRow>
+                            ))}
+                          </tbody>
+                          </SortableContext>
+                          </DndContext>
+                        </table>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+                )}
+      </>
+    );
+  };
+
+  // Each pane has a slim bar: what it shows, plus Open beside (one pane) or swap /
+  // close (two panes).
+  const renderPaneBar = (k: PaneKind, i: 0 | 1) => {
+    if (!project) return null;
+    let icon: UiIconName = "file";
+    let crumb = "";
+    let title = "";
+    let back: (() => void) | null = null;
+    let info = false;
+    if (k === "page" || k === "page2") {
+      const ref = k === "page" ? activePage : otherPage;
+      const col = ref && "rowId" in ref ? project.collections.find((c) => c.id === ref.collectionId) : null;
+      const row = col && ref && "rowId" in ref ? col.rows.find((r) => r.id === ref.rowId) : null;
+      if (col && row) {
+        icon = "grid";
+        crumb = col.name;
+        title = getRowLabel(row) || String(row.values["id"] ?? row.id);
+        if (k === "page" && !splitKinds.includes("page2")) back = closeRecordPage;
+      } else {
+        const d = ref && "docId" in ref ? project.documents.find((x) => x.id === ref.docId) : null;
+        crumb = (d?.folderPath ?? []).join(" / ");
+        title = d ? d.title || t("common.untitled") : t("tbl.noDoc");
+        info = k === "page";
+      }
+    } else if (k === "data") {
+      if (rightShowsDataset) {
+        icon = "conditions";
+        crumb = t("nav.conditions");
+        title = activeDataset?.name ?? "";
+      } else {
+        icon = assetBrowserCol ? "image" : "table";
+        crumb = assetBrowserCol ? t("nav.assets") : (activeCollection?.folderPath ?? []).join(" / ");
+        title = activeCollection?.name ?? "";
+      }
+    } else {
+      icon = dualTool === "timeline" ? "timeline" : "map";
+      title = dualTool === "timeline" ? t("term.timeline") : t("term.worldMap");
+    }
+    return (
+      <div className="pane-bar" data-testid={"pane-bar-" + i}>
+        {back && (
+          <button type="button" className="pane-bar-btn" onClick={back} title={t("record.closePage")} aria-label={t("record.closePage")}>
+            <UiIcon name="chevronLeft" size={15} className="flip-rtl" />
+          </button>
+        )}
+        <UiIcon name={icon} size={14} className="pane-bar-icon" />
+        {crumb && (
+          <>
+            <span className="pane-bar-crumb" dir="auto">{crumb}</span>
+            <span className="pane-bar-sep">/</span>
+          </>
+        )}
+        <span className="pane-bar-title" dir="auto">{title}</span>
+        {info && (
+          <span className="infoIcon" tabIndex={0} role="button" aria-label={t("link.howTitle")}>
+            i
+            <span className="infoTooltip" role="tooltip">
+              {t("link.howBody")}
+            </span>
+          </span>
+        )}
+        <span className="pane-bar-actions">
+          {!split ? (
+            <button type="button" className="pane-bar-btn" onClick={() => setQuickOpen("beside")} title={t("beside.openTip")} aria-label={t("beside.openTip")} data-testid="open-beside-button">
+              <UiIcon name="splitView" size={15} />
+            </button>
+          ) : (
+            <>
+              <button type="button" className="pane-bar-btn" onClick={swapPanes} title={t("beside.swap")} aria-label={t("beside.swap")} data-testid={"pane-swap-" + i}>
+                <UiIcon name="swap" size={15} />
+              </button>
+              <button type="button" className="pane-bar-btn" onClick={() => closePane(i)} title={t("beside.closePane")} aria-label={t("beside.closePane")} data-testid={"pane-close-" + i}>
+                <UiIcon name="x" size={15} />
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+    );
+  };
+
+  const renderPanes = () => {
+    const side = panelSizes[0] ?? 20;
+    return splitKinds.map((k, idx) => {
+      const i = idx as 0 | 1;
+      return (
+        <React.Fragment key={"pane" + i}>
+          {i > 0 && <PanelResizeHandle className="resize-handle" />}
+          <Panel id={"pane-" + i} order={2 + i} defaultSize={splitKinds.length > 1 ? (100 - side) / 2 : 100 - side} minSize={24}>
+            <div
+              className={"pane" + (split && split.focus === i ? " is-focus" : "")}
+              data-testid={"pane-" + i}
+              data-pane-kind={k}
+              onMouseDownCapture={(e) => {
+                if (e.altKey) besideAltAtRef.current = Date.now(); // Alt+click = open beside, not edit
+                focusPane(i);
+              }}
+            >
+              {renderPaneBar(k, i)}
+              <div className="pane-body">
+                {k === "page"
+                  ? renderPageSlot(activePage, true)
+                  : k === "page2"
+                    ? renderPageSlot(otherPage, false)
+                    : k === "data"
+                      ? renderDataSlot()
+                      : renderToolSlot()}
+              </div>
+            </div>
+          </Panel>
+        </React.Fragment>
+      );
+    });
+  };
+
 
   return (
     <div style={{ height: "100vh", width: "100vw", fontFamily: "system-ui", backgroundColor: "var(--bg)", color: "var(--text)" }}>
@@ -10181,16 +11489,38 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
             {viewMenuOpen && (
               <div className="app-menu" role="menu" aria-label={t("menu.view")} onKeyDown={menuKeyNav} style={{ width: 268 }}>
-                {/* Layout */}
-                <button
-                  type="button"
-                  onClick={() => { setLayoutModalOpen(true); setViewMenuOpen(false); }}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="layout" />
-                  <span className="app-menu-label">{t("view.changeLayout")}</span>
-                  <span className="app-menu-hint">{layoutMode === "dual" ? t("view.layout.dual") : t("view.layout.focus")}</span>
-                </button>
+                {/* Open beside: open a second pane, or close / swap the one that's open */}
+                {!split ? (
+                  <button
+                    type="button"
+                    onClick={() => { setQuickOpen("beside"); setViewMenuOpen(false); }}
+                    role="menuitem" className="app-menu-item" data-testid="view-open-beside"
+                  >
+                    <UiIcon name="splitView" />
+                    <span className="app-menu-label">{t("beside.openMenu")}</span>
+                    <kbd>{BESIDE_KEYS}</kbd>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => { closePane((1 - split.focus) as 0 | 1); setViewMenuOpen(false); }}
+                      role="menuitem" className="app-menu-item" data-testid="view-close-beside"
+                    >
+                      <UiIcon name="x" />
+                      <span className="app-menu-label">{t("beside.closeBeside")}</span>
+                      <kbd>{BESIDE_KEYS}</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { swapPanes(); setViewMenuOpen(false); }}
+                      role="menuitem" className="app-menu-item" data-testid="view-swap-panes"
+                    >
+                      <UiIcon name="swap" />
+                      <span className="app-menu-label">{t("beside.swap")}</span>
+                    </button>
+                  </>
+                )}
 
                 <button
                   type="button"
@@ -10244,20 +11574,38 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
             {toolsMenuOpen && (
               <div className="app-menu" role="menu" aria-label={t("menu.tools")} onKeyDown={menuKeyNav} style={{ width: 240 }}>
-                <button
-                  type="button"
-                  onClick={() => { trackFeature("timeline"); isDesktop ? openTimelineWindow() : setTimelineVisible(true); setToolsMenuOpen(false); }}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="timeline" />{t("tools.openTimeline")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { trackFeature("world_map"); isDesktop ? openWorldMapWindow() : setWorldMapOpen(true); setToolsMenuOpen(false); }}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="map" />{t("tools.openWorldMap")}
-                </button>
+                {([
+                  ["timeline", "timeline", t("tools.openTimeline")],
+                  ["worldmap", "map", t("tools.openWorldMap")],
+                ] as const).map(([tool, icon, label]) => (
+                  <div key={tool} className="app-menu-split">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        setToolsMenuOpen(false);
+                        // Web: Alt+click opens it beside instead of full width.
+                        if (!isDesktop && e.altKey) { openBeside({ kind: "tool", tool }); return; }
+                        if (tool === "timeline") { trackFeature("timeline"); isDesktop ? openTimelineWindow() : setTimelineVisible(true); }
+                        else { trackFeature("world_map"); isDesktop ? openWorldMapWindow() : setWorldMapOpen(true); }
+                      }}
+                      role="menuitem" className="app-menu-item" data-testid={"tools-open-" + tool}
+                    >
+                      <UiIcon name={icon} />{label}
+                    </button>
+                    {!isDesktop && (
+                      <button
+                        type="button"
+                        className="app-menu-split-btn"
+                        onClick={() => { setToolsMenuOpen(false); openBeside({ kind: "tool", tool }); }}
+                        title={t("beside.open")}
+                        aria-label={`${label}: ${t("beside.open")}`}
+                        data-testid={"tools-beside-" + tool}
+                      >
+                        <UiIcon name="splitView" size={15} />
+                      </button>
+                    )}
+                  </div>
+                ))}
                 {!isDesktop && (
                   <>
                     <div className="app-menu-sep" role="separator" />
@@ -12280,132 +13628,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         </Modal>
       )}
 
-      {layoutModalOpen && (
-        <Modal title={t("layout.title")} width={620} onClose={() => setLayoutModalOpen(false)}>
-          <div style={{ fontSize: 13, opacity: 0.7, marginBottom: 14 }}>
-            {t("layout.subtitle")}
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            {([
-              { mode: "focus" as const, title: t("view.layout.focus"), desc: t("layout.focusDesc") },
-              { mode: "dual" as const, title: t("view.layout.dual"), desc: t("layout.dualDesc") },
-            ]).map((opt) => {
-              const active = layoutMode === opt.mode;
-              return (
-                <button
-                  key={opt.mode}
-                  type="button"
-                  onClick={() => { trackFeature("layout", { mode: opt.mode }); setLayoutMode(opt.mode); setPanelSizes([]); }}
-                  style={{
-                    textAlign: "start",
-                    border: active ? "2px solid var(--accent)" : "1px solid var(--border-2)",
-                    background: active ? "var(--bg-row-sel)" : "var(--bg-surface)",
-                    borderRadius: 12,
-                    padding: 14,
-                    cursor: "pointer",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 10,
-                  }}
-                >
-                  {/* Mini diagram */}
-                  <div style={{ display: "flex", gap: 4, height: 64, background: "var(--bg-deep)", borderRadius: 8, padding: 6 }}>
-                    <div style={{ width: 22, borderRadius: 4, background: "var(--border-2)" }} />
-                    {opt.mode === "focus" ? (
-                      <div style={{ flex: 1, borderRadius: 4, background: "var(--accent-bg-2, var(--border))" }} />
-                    ) : (
-                      <>
-                        <div style={{ flex: 1, borderRadius: 4, background: "var(--accent-bg-2, var(--border))" }} />
-                        <div style={{ flex: 1, borderRadius: 4, background: "var(--border)" }} />
-                      </>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontWeight: 800, fontSize: 14 }}>{opt.title}</span>
-                    {active && <span style={{ fontSize: 11, color: "var(--accent-text)", fontWeight: 700 }}>{t("common.current")}</span>}
-                  </div>
-                  <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.4 }}>{opt.desc}</div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Dual-view side panel (web only): host the Timeline or World Map on one side. */}
-          {layoutMode === "dual" && !isDesktop && (
-            <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--border-2)" }}>
-              <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 4 }}>{t("layout.sidePanel")}</div>
-              <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 12 }}>
-                {t("layout.sidePanelDesc")}
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {([
-                  { val: null, label: t("common.none") },
-                  { val: "timeline" as const, label: t("term.timeline") },
-                  { val: "worldmap" as const, label: t("term.worldMap") },
-                ]).map((opt) => {
-                  const sel = (dualTool ?? null) === opt.val;
-                  return (
-                    <button
-                      key={String(opt.val)}
-                      type="button"
-                      onClick={() => setDualTool(opt.val)}
-                      style={{
-                        border: sel ? "2px solid var(--accent)" : "1px solid var(--border-2)",
-                        background: sel ? "var(--bg-row-sel)" : "var(--bg-surface)",
-                        color: "var(--text)",
-                        borderRadius: 8,
-                        padding: "8px 14px",
-                        cursor: "pointer",
-                        fontSize: 13,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {dualTool && (
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
-                  <span style={{ fontSize: 12, opacity: 0.7 }}>{t("layout.side")}</span>
-                  {([
-                    { val: "left" as const, label: t("common.left") },
-                    { val: "right" as const, label: t("common.right") },
-                  ]).map((opt) => {
-                    const sel = dualToolSide === opt.val;
-                    return (
-                      <button
-                        key={opt.val}
-                        type="button"
-                        onClick={() => setDualToolSide(opt.val)}
-                        style={{
-                          border: sel ? "2px solid var(--accent)" : "1px solid var(--border-2)",
-                          background: sel ? "var(--bg-row-sel)" : "var(--bg-surface)",
-                          color: "var(--text)",
-                          borderRadius: 8,
-                          padding: "6px 14px",
-                          cursor: "pointer",
-                          fontSize: 13,
-                          fontWeight: 600,
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
-            <button type="button" className="toolBtn" onClick={() => setLayoutModalOpen(false)} style={{ padding: "8px 18px", fontWeight: 700 }}>
-              {t("common.done")}
-            </button>
-          </div>
-        </Modal>
-      )}
 
       {/* Main app */}
       <div
@@ -12420,9 +13642,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         <div style={{ flex: 1, minHeight: 0 }}>
           <PanelGroup
             ref={panelGroupRef}
-            key={`${layoutMode}:${dualToolActive ? `${dualTool}-${dualToolSide}` : ""}`}
             direction="horizontal"
-            onLayout={(sizes) => { if (!dualToolActive) setPanelSizes(sizes); }}
+            onLayout={(sizes) => { if (!splitRef.current && sizes.length === 2) setPanelSizes(sizes); }}
           >
             {/* LEFT */}
             {showLeftPanel && (
@@ -12532,14 +13753,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           );
                         }
                         const d = row.doc;
-                        const selected = d.id === activeDocId && showMiddlePanel && !showRecordPage;
+                        const selected = (d.id === activeDocId && showMiddlePanel && !showRecordPage) || (splitKinds.includes("page2") && !!otherPage && "docId" in otherPage && otherPage.docId === d.id);
                         return (
                           <TreeRow
                             key={d.id}
                             dragId={"docitem:" + d.id}
                             selected={treeSelection.has("docitem:" + d.id)}
                             onClick={(e) => {
+                              if (e.altKey) { openBeside({ kind: "doc", id: d.id }); return; }
                               if (handleTreeRowClick(e, "doc", "docitem:" + d.id)) return;
+                              if (focusOtherPageIfShowing({ docId: d.id })) return;
                               setActiveDocId(d.id);
                               setFocusView("doc");
                               setRecordPage(null); // selecting a document returns from a record page
@@ -12655,6 +13878,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             dragId={"colitem:" + c.id}
                             selected={treeSelection.has("colitem:" + c.id)}
                             onClick={(e) => {
+                              if (e.altKey) { openBeside({ kind: "table", id: c.id }); return; }
                               if (handleTreeRowClick(e, "col", "colitem:" + c.id)) return;
                               setAssetBrowserCol(null);
                               setActiveCollectionId(c.id);
@@ -12719,7 +13943,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               return (
                                 <div key={key} className={"treeRow" + (showAssetBrowser && assetBrowserCol === row.colId ? " is-current" : "")} role="button" tabIndex={0}
                                   data-testid="side-asset-table" title={t("ab.openTip")}
-                                  onClick={() => openAssetBrowser(row.colId)}
+                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "table", id: row.colId, assets: true }); else openAssetBrowser(row.colId); }}
                                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAssetBrowser(row.colId); } }}
                                   style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 6, paddingInlineEnd: 6, height: 28, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
                                   <button type="button" className="sb-chev-btn sb-chev-sm" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}
@@ -12801,7 +14025,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             if (row.kind === "leaf") {
                               return (
                                 <div key={row.key} className="treeRow"
-                                  onClick={() => openDataset(row.datasetId)}
+                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "condition", id: row.datasetId }); else openDataset(row.datasetId); }}
                                   title={row.text}
                                   style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6 + row.depth * 14 + 4, paddingRight: 6, minHeight: 24, borderRadius: 6, cursor: "pointer" }}>
                                   <span style={{ opacity: 0.4, flexShrink: 0 }}>›</span>
@@ -12813,7 +14037,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               const selected = activeDatasetId === row.datasetId && rightShowsDataset;
                               return (
                                 <div key={"ds:" + row.datasetId} className="treeRow"
-                                  onClick={() => openDataset(row.datasetId)}
+                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "condition", id: row.datasetId }); else openDataset(row.datasetId); }}
                                   onContextMenu={(e) => { e.preventDefault(); renameDataset(row.datasetId); }}
                                   title={t("side.openCondTip")}
                                   style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6, paddingRight: 6, height: 26, cursor: "pointer", borderRadius: 6, color: "var(--text)", background: selected ? "var(--bg-row-sel)" : undefined }}>
@@ -12854,974 +14078,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               </>
             )}
 
-            {/* DUAL TOOL (left side) */}
-            {dualToolActive && dualToolSide === "left" && (
-              <>
-                {renderDualToolPanel()}
-                <PanelResizeHandle className="resize-handle" />
-              </>
-            )}
-
-            {/* MIDDLE */}
-            {showMiddlePanel && (
-              <Panel
-                id="middle-panel"
-                order={dualToolActive && dualToolSide === "left" ? 3 : 2}
-                defaultSize={dualToolActive ? 56 : (panelSizes[1] ?? (layoutMode === "dual" ? 40 : 80))}
-                minSize={30}
-              >
-                <div
-                  style={{
-                    height: "100%",
-                    display: "flex",
-                    flexDirection: "column",
-                    padding: "12px 16px",
-                    borderRight: showRightPanel ? "1px solid var(--border-2)" : "none",
-                    boxSizing: "border-box",
-                    minHeight: 0,
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                      {showRecordPage && (
-                        <button
-                          type="button"
-                          className="iconBtn"
-                          onClick={closeRecordPage}
-                          title={t("record.closePage")}
-                          style={{ flexShrink: 0 }}
-                        >
-                          <span className="flip-rtl">←</span>
-                        </button>
-                      )}
-                      <div style={{ fontWeight: 800, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {showRecordPage
-                          ? `${recordPageCollection?.name ?? t("conflict.record")} · ${getRowLabel(recordPageRow!) || recordPageRow!.id}`
-                          : activeDoc ? activeDoc.title : t("tbl.noDoc")}
-                      </div>
-
-                      {!showRecordPage && (
-                        <span className="infoIcon" tabIndex={0} role="button" aria-label={t("link.howTitle")}>
-                          i
-                          <span className="infoTooltip" role="tooltip">
-                            {t("link.howBody")}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Floating link popover (passive; anchored like the slash menu) */}
-                  {(linkingSelection || editingLink) &&
-                    linkPopoverAnchorRect &&
-                    createPortal(
-                      <div
-                        className="linkPopover"
-                        style={(() => {
-                          const W = 400;
-                          const H = 300;
-                          const pad = 12;
-
-                          const left = Math.min(
-                            Math.max(pad, linkPopoverAnchorRect.left),
-                            window.innerWidth - W - pad
-                          );
-
-                          const above = linkPopoverAnchorRect.top - H - 10;
-                          const below = linkPopoverAnchorRect.bottom + 10;
-
-                          // Prefer BELOW (like the slash menu), fall back to above if no room.
-                          const top =
-                            below + H + pad <= window.innerHeight
-                              ? below
-                              : above >= pad
-                                ? above
-                                : Math.min(below, window.innerHeight - H - pad);
-
-                          return { left, top, width: W } as React.CSSProperties;
-                        })()}
-                        onMouseDown={(e) => {
-                          // keep it "passive": don’t collapse selection / trigger close while interacting
-                          e.stopPropagation();
-                          linkUiInteractionBatonRef.current = Date.now();
-                        }}
-                      >
-                        <div className="linkPopoverHeader">
-                          <div className="linkPopoverTitle">{editingLinkId ? t("link.link") : t("link.create")}</div>
-
-                          <button type="button" className="linkPopoverClose" onClick={closeLinkEditor}>
-                            ✕
-                          </button>
-                        </div>
-
-                        <div className="linkPanelFixedTopLine">{t("link.selected").replace("{text}", selectedDisplayText)}</div>
-
-                        {linkingNotice && <div style={{ fontSize: 12, color: "var(--danger-text)", marginTop: -2 }}>{linkingNotice}</div>}
-
-                        <div className="linkDivider" />
-
-                        <div className="linkForm">
-                          {/* Table + record selection (both create and edit) */}
-                          <div className="linkFieldRow">
-                            <span className="linkFieldLabel">{t("link.table")}</span>
-                            <select
-                              className="themed-select linkInput"
-                              value={linkingCollectionId}
-                              onChange={(e) => {
-                                setLinkingCollectionId(e.target.value as any);
-                                setLinkingEntityId("");
-                              }}
-                            >
-                              <option value="">{t("link.chooseTable")}</option>
-                              {project.collections.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="linkFieldRow">
-                            <span className="linkFieldLabel">{t("conflict.record")}</span>
-                            <select
-                              className="themed-select linkInput"
-                              value={linkingEntityId}
-                              onChange={(e) => setLinkingEntityId(e.target.value as any)}
-                              disabled={!linkingCollectionId}
-                            >
-                              <option value="">{t("link.chooseRecord")}</option>
-                              {(project.collections.find((c) => c.id === linkingCollectionId)?.rows ?? []).map((r) => (
-                                <option key={r.id} value={r.id}>
-                                  {getRowLabel(r)}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="linkDivider" />
-
-                          <div className="linkActions">
-                            <button
-                              type="button"
-                              className="linkBtn linkBtnPrimary"
-                              onClick={saveLink}
-                              disabled={
-                                !linkingCollectionId ||
-                                !linkingEntityId ||
-                                (!editingLinkId && (!linkingSelection || selectionOverlapsExistingLink))
-                              }
-                            >
-                              {editingLinkId ? t("common.save") : t("link.create")}
-                            </button>
-
-                            {editingLinkId && (
-                              <button
-                                type="button"
-                                className="linkBtn linkBtnDanger linkBtnGhost"
-                                onClick={() => {
-                                  unlinkCurrentLink();
-                                  closeLinkEditor();
-                                }}
-                              >
-                                {t("link.unlink")}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>,
-                      document.body
-                    )}
-
-                  {/* Editor (now sits UNDER the link panel) — fills the panel height */}
-                  {showRecordPage ? (
-                    <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
-                      {(() => {
-                        const cid = recordPage!.collectionId;
-                        const rid = recordPage!.rowId;
-                        const assets = recordPageRow!.assets ?? [];
-                        const assetsOn = recordPageCollection?.assetsEnabled !== false;
-                        const profile = assets.find((a) => a.id === recordPageRow!.profileAssetId);
-                        const profileUrl = profile && (profile.mime || "").startsWith("image/") ? assetUrlCache[profile.path] : null;
-                        const propFields = (recordPageCollection?.schema ?? []).filter((f) => f.id !== "description" && f.id !== "name");
-                        return (
-                          <>
-                            {/* Title: big editable Name (falls back to ID) + icon */}
-                            <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <input
-                                  value={String(recordPageRow!.values["name"] ?? "")}
-                                  onChange={(e) => updateCollectionCell(cid, rid, "name", e.target.value)}
-                                  placeholder={String(recordPageRow!.values["id"] ?? t("common.untitled"))}
-                                  style={{ width: "100%", border: "none", background: "transparent", color: "var(--text)", fontSize: 28, fontWeight: 800, padding: 0, outline: "none", fontFamily: "inherit" }}
-                                />
-                                <div style={{ fontSize: 12, opacity: 0.6, marginTop: 2 }}>{recordPageCollection?.name}</div>
-                              </div>
-                              {assetsOn && (
-                                <button type="button"
-                                  onClick={() => { if (profile) openAssetPreview(cid, rid, profile.id); else pickAssetsFor(cid, rid); }}
-                                  title={profile ? t("record.openIcon") : t("record.addIcon")}
-                                  style={{ flexShrink: 0, width: 88, height: 88, borderRadius: 12, border: "1px solid var(--border-2)", background: "var(--bg-panel)", overflow: "hidden", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>
-                                  {profileUrl
-                                    ? <img src={profileUrl} alt="" onError={() => profile && getSignedAssetUrl(profile.path)} style={{ width: "100%", height: "100%", objectFit: "cover", imageRendering: profile?.sprite?.smooth ? "auto" : "pixelated" }} />
-                                    : <span style={{ fontSize: 28, opacity: 0.35 }}>🖼️</span>}
-                                </button>
-                              )}
-                            </div>
-
-                            {/* Properties */}
-                            {propFields.length > 0 && (
-                              <div style={{ border: "1px solid var(--border-2)", borderRadius: 10, background: "var(--bg-surface)", padding: 12 }}>
-                                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", marginBottom: 10 }}>{t("rec.properties")}</div>
-                                <div style={{ display: "grid", gridTemplateColumns: "minmax(90px, 140px) 1fr", gap: "8px 12px", alignItems: "center" }}>
-                                  {propFields.map((f) => {
-                                    const raw = recordPageRow!.values[f.id];
-                                    return (
-                                      <React.Fragment key={f.id}>
-                                        <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
-                                          <label style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</label>
-                                          {f.id !== "id" && f.id !== "name" && (recordOnWiki(cid, rid) || !!recordPageRow!.wikiCells?.[f.id]) && (
-                                            <WikiVisibilityButton
-                                              scope="record"
-                                              value={recordPageRow!.wikiCells?.[f.id]}
-                                              inherited={recordPageCollection?.wikiFields?.[f.id] ?? "shown"}
-                                              onChange={(v) => setCellWikiVisibility(cid, rid, f.id, v)}
-                                            />
-                                          )}
-                                        </div>
-                                        {f.type === "bool" ? (
-                                          <input type="checkbox" checked={raw === "true" || raw === 1}
-                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.checked ? "true" : "false")}
-                                            style={{ width: 16, height: 16, justifySelf: "start" }} />
-                                        ) : f.type === "text" ? (
-                                          <textarea value={String(raw ?? "")} rows={2}
-                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)}
-                                            style={{ width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "6px 8px", fontSize: 13, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
-                                        ) : f.type === "string" && f.id !== "id" ? (
-                                          renderLinkedCell(cid, recordPageRow!, f.id, { width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "2px 2px", fontSize: 13, boxSizing: "border-box" })
-                                        ) : (
-                                          <input type={f.type === "number" ? "number" : "text"} value={String(raw ?? "")}
-                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)}
-                                            style={{ width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "6px 8px", fontSize: 13, boxSizing: "border-box" }} />
-                                        )}
-                                      </React.Fragment>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Assets gallery: drop files, hover for quick actions, click to open the viewer */}
-                            {assetsOn && (
-                              <AssetGallery
-                                assets={assets}
-                                profileId={recordPageRow!.profileAssetId}
-                                uploading={uploadingCount}
-                                getUrl={assetUrlFor}
-                                onUpload={(files) => void addAssetsToEntity(cid, rid, files)}
-                                onOpen={(key) => openAssetPreview(cid, rid, key)}
-                                onSetIcon={(id) => void setEntityProfileAsset(cid, rid, id)}
-                                onRename={(id, base) => void renameEntityAsset(cid, rid, id, base)}
-                                onDelete={(id) => void confirmDeleteAsset(cid, rid, id)}
-                              />
-                            )}
-                          </>
-                        );
-                      })()}
-
-                      {/* Description (rich) */}
-                      {recordPageCollection?.descriptionEnabled !== false && (<>
-                      <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)" }}>{t("common.description")}</div>
-                      <div style={{ flex: "1 1 auto", minHeight: 220, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                        <StoryEditor
-                          docKey={`rec:${recordPage!.collectionId}:${recordPage!.rowId}`}
-                          value={String(recordPageRow!.values["description"] ?? "")}
-                          richValue={recordPageRow!.descriptionRich ?? ""}
-                          onChange={(text) => patchRow(recordPage!.collectionId, recordPage!.rowId, { values: { description: text } })}
-                          onRichChange={(json) => patchRow(recordPage!.collectionId, recordPage!.rowId, { descriptionRich: json })}
-                          onSelectionChange={handleEditorSelectionChange}
-                          onCaretLinkChange={handleCaretLinkChange}
-                          entityLinks={recordPageRow!.descriptionLinks ?? []}
-                          getCollectionColor={getCollectionColor}
-                          onHighlightClick={handleHighlightClick}
-                          onLinksChange={(links) => updateRecordDescriptionLinks(recordPage!.collectionId, recordPage!.rowId, links)}
-                          linkApiRef={linkApiRef}
-                          slashItems={slashItems}
-                          onSlashLinkCreate={handleSlashLinkCreate}
-                          enableSlashLinking={true}
-                          enableDialogueQuoteLinking={false}
-                          showWikiMarks={recordOnWiki(recordPage!.collectionId, recordPage!.rowId)}
-                        />
-                      </div>
-                      </>)}
-                    </div>
-                  ) : (
-                  <div
-                    style={{
-                      flex: "1 1 auto",
-                      minHeight: 0,
-                      overflow: "hidden",
-                    }}
-                  >
-                    <StoryEditor
-                      docKey={activeDoc?.id ?? ""}
-                      value={activeDoc?.content ?? ""}
-                      richValue={activeDoc?.richContent ?? ""}
-                      onChange={(text) => activeDoc && updateDocumentContent(activeDoc.id, text)}
-                      onRichChange={(json) => activeDoc && updateDocumentRichContent(activeDoc.id, json)}
-                      onSelectionChange={handleEditorSelectionChange}
-                      onCaretLinkChange={handleCaretLinkChange}
-                      entityLinks={activeDoc?.entityLinks ?? []}
-                      getCollectionColor={getCollectionColor}
-                      onHighlightClick={handleHighlightClick}
-                      onLinksChange={(links) => activeDoc && updateDocumentLinks(activeDoc.id, links)}
-                      linkApiRef={linkApiRef}
-                      slashItems={slashItems}
-                      onSlashLinkCreate={handleSlashLinkCreate}
-                      enableSlashLinking={true}
-                      enableDialogueQuoteLinking={false}
-                      showWikiMarks={!!activeDoc && !!wikiReach?.docs.has(activeDoc.id)}
-                    />
-                  </div>
-                  )}
-                </div>
-              </Panel>
-            )}
-
-            {showMiddlePanel && showRightPanel && <PanelResizeHandle className="resize-handle" />}
-
-
-            {/* RIGHT */}
-            {showRightPanel && (
-              <Panel id="right-panel" order={dualToolActive && dualToolSide === "left" ? 4 : 3} defaultSize={dualToolActive ? 56 : (panelSizes[2] ?? (layoutMode === "dual" ? 40 : 80))} minSize={24}>
-                {rightShowsDataset ? (
-                  activeDataset ? (
-                    <DatasetView
-                      dataset={activeDataset}
-                      collections={project.collections}
-                      onChange={updateDataset}
-                      onRename={() => renameDataset(activeDataset.id)}
-                      onDelete={() => deleteDataset(activeDataset.id)}
-                      getRowLabel={getRowLabel}
-                    />
-                  ) : (
-                    <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.6, fontSize: 13 }}>
-                      {t("tbl.noDataset")}
-                    </div>
-                  )
-                ) : (
-                <div style={{ height: "100%", padding: "12px 16px", boxSizing: "border-box", overflow: "auto" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: 14 }}>
-                        {activeCollection ? activeCollection.name : t("tbl.noTable")}
-                      </div>
-                      {activeCollection && activeCollection.assetsEnabled !== false && (
-                        <div className="ab-viewseg" role="tablist" aria-label={t("ab.viewLabel")}>
-                          <button type="button" role="tab" aria-selected={!showAssetBrowser} className={!showAssetBrowser ? "is-on" : ""}
-                            data-testid="table-view-records" onClick={() => setAssetBrowserCol(null)}>
-                            <UiIcon name="grid" size={14} />{t("ab.records")}
-                          </button>
-                          <button type="button" role="tab" aria-selected={showAssetBrowser} className={showAssetBrowser ? "is-on" : ""}
-                            data-testid="table-view-assets" onClick={() => openAssetBrowser(activeCollection.id)}>
-                            <UiIcon name="image" size={14} />{t("nav.assets")}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {activeCollection && (
-                      <input
-                        type="color"
-                        value={activeCollection.color}
-                        onChange={(e) => updateCollectionColor(activeCollection.id, e.target.value)}
-                        title={t("table.color")}
-                        style={{ width: 34, height: 28, border: "1px solid var(--border-2)", background: "transparent", borderRadius: 6 }}
-                      />
-                    )}
-                  </div>
-
-                  {activeCollection && showAssetBrowser ? (
-                    <AssetBrowser
-                      collection={activeCollection}
-                      getUrl={assetUrlFor}
-                      getRowLabel={getRowLabel}
-                      uploading={uploadingCount}
-                      onUpload={(rid, files) => (files ? void addAssetsToEntity(activeCollection.id, rid, files) : pickAssetsFor(activeCollection.id, rid))}
-                      onPickUpload={() => void pickRecordForUpload(activeCollection.id)}
-                      onOpen={(rid, key) => openAssetPreview(activeCollection.id, rid, key)}
-                      onOpenRecord={(rid) => openRecordPage(activeCollection.id, rid)}
-                      onSetIcon={(rid, id) => void setEntityProfileAsset(activeCollection.id, rid, id)}
-                      onRename={(rid, id, base) => void renameEntityAsset(activeCollection.id, rid, id, base)}
-                      onDelete={(rid, id) => void confirmDeleteAsset(activeCollection.id, rid, id)}
-                    />
-                  ) : activeCollection ? (
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      <button type="button" className="toolBtn" onClick={addFieldToActiveCollection} title={t("table.addColumnTip")}>
-                        <IconAddColumn />
-                        {t("tbl.column")}
-                      </button>
-
-                      <button type="button" className="toolBtn" onClick={addRowToActiveCollection} title={t("table.addRowTip")}>
-                        <IconAddRow />
-                        {t("tbl.row")}
-                      </button>
-
-                      <select className="themed-select"
-                        value={activeCollection.assetsEnabled !== false ? "enabled" : "disabled"}
-                        onChange={(e) => {
-                          const shouldEnable = e.target.value === "enabled";
-                          const isEnabled = activeCollection.assetsEnabled !== false;
-                          if (shouldEnable !== isEnabled) {
-                            toggleCollectionAssetsEnabled(activeCollection.id);
-                          }
-                        }}
-                        title={t("table.assetsTip")}
-                        style={{
-                          height: 32,
-                          borderRadius: 6,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "0 34px 0 10px",
-                          fontSize: 12,
-                          fontWeight: 600,
-                          fontFamily: "inherit",
-                          outline: "none",
-                        }}
-                      >
-                        <option value="enabled">{t("tbl.assetsShown")}</option>
-                        <option value="disabled">{t("tbl.assetsHidden")}</option>
-                      </select>
-
-                      <select className="themed-select"
-                        value={activeCollection.descriptionEnabled !== false ? "enabled" : "disabled"}
-                        onChange={(e) => {
-                          const shouldEnable = e.target.value === "enabled";
-                          const isEnabled = activeCollection.descriptionEnabled !== false;
-                          if (shouldEnable !== isEnabled) toggleCollectionDescriptionEnabled(activeCollection.id);
-                        }}
-                        title={t("table.descTip")}
-                        style={{ height: 32, borderRadius: 6, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "0 34px 0 10px", fontSize: 12, fontWeight: 600, fontFamily: "inherit", outline: "none" }}
-                      >
-                        <option value="enabled">{t("tbl.descShown")}</option>
-                        <option value="disabled">{t("tbl.descHidden")}</option>
-                      </select>
-                    </div>
-                  ) : (
-                    <div style={{ marginTop: 12, opacity: 0.7, fontSize: 12 }}>
-                      {t("tbl.selectTable")}
-                    </div>
-                  )}
-
-                  {activeCollection && !showAssetBrowser ? (
-                    <div style={{ marginTop: 12, border: "1px solid var(--border)", borderRadius: 10, overflow: "hidden", width: "fit-content", maxWidth: "100%" }}>
-                      <div style={{ overflowX: "auto" }}>
-                        <table
-                          style={{
-                            width: "max-content",
-                            borderCollapse: "collapse",
-                            tableLayout: "fixed",
-                          }}
-                        >
-                          <thead>
-                            <tr>
-                              <th
-                                style={{
-                                  textAlign: "start",
-                                  padding: "10px 4px 10px 10px",
-                                  borderBottom: "1px solid var(--border-2)",
-                                  width: 34,
-                                  minWidth: 34,
-                                  background: "var(--bg-table-hd)",
-                                  zIndex: 2,
-                                }}
-                              />
-
-                              {activeCollection.assetsEnabled !== false && (
-                                <th
-                                  style={{
-                                    textAlign: "start",
-                                    padding: "10px 10px",
-                                    borderBottom: "1px solid var(--border-2)",
-                                    width: 118,
-                                    minWidth: 118,
-                                    background: "var(--bg-table-hd)",
-                                    zIndex: 2,
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      fontWeight: 800,
-                                      fontSize: 12,
-                                    }}
-                                  >
-                                    {t("nav.assets")}
-                                  </div>
-                                </th>
-                              )}
-
-                              {activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false).map((f) => (
-                                <th
-                                  key={f.id}
-                                  style={{
-                                    textAlign: "start",
-                                    padding: "10px 10px",
-                                    borderBottom: "1px solid var(--border-2)",
-                                    position: "relative",
-                                    width: `${columnWidths[`${activeCollection.id}:${f.id}`] ?? 200}px`,
-                                    minWidth: 60,
-                                    background: "var(--bg-table-hd)",
-                                    zIndex: 2,
-                                  }}
-                                >
-                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                                    <div style={{ fontWeight: 800, fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</div>
-                                    {f.id !== "id" && f.id !== "name" && f.id !== "description" && (tableOnWiki(activeCollection) || !!activeCollection.wikiFields?.[f.id]) && (
-                                      <WikiVisibilityButton
-                                        scope="column"
-                                        value={activeCollection.wikiFields?.[f.id]}
-                                        onChange={(v) => setColumnWikiVisibility(activeCollection.id, f.id, v)}
-                                      />
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => deleteFieldFromCollection(activeCollection.id, f.id)}
-                                      title={t("table.deleteColumn")}
-                                      style={{
-                                        borderRadius: 6,
-                                        border: "1px solid var(--border-3)",
-                                        background: "transparent",
-                                        color: "var(--text-2)",
-                                        cursor: "pointer",
-                                        fontSize: 11,
-                                        padding: "2px 6px",
-                                        opacity: f.id === "id" || f.id === "name" ? 0.35 : 1,
-                                        pointerEvents: f.id === "id" || f.id === "name" ? "none" : "auto",
-                                      }}
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-
-                                  <div
-                                    onMouseDown={(e) => handleColumnResizeMouseDown(e, activeCollection.id, f.id)}
-                                    style={{
-                                      position: "absolute",
-                                      right: 0,
-                                      top: 0,
-                                      bottom: 0,
-                                      width: 8,
-                                      cursor: "col-resize",
-                                      // Visible grip line
-                                      borderRight: "2px solid var(--border-2)",
-                                      transition: "border-color 120ms",
-                                    }}
-                                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--accent)"; }}
-                                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border-2)"; }}
-                                  />
-                                </th>
-                              ))}
-
-                            </tr>
-                          </thead>
-
-                          <DndContext
-                            sensors={dndSensors}
-                            collisionDetection={closestCenter}
-                            accessibility={{ container: document.body }}
-                            onDragEnd={({ active, over }: DragEndEvent) => {
-                              if (!over || active.id === over.id) return;
-                              const target = activeCollection.rows.findIndex((row) => row.id === over.id);
-                              if (target >= 0) moveRowToIndex(activeCollection.id, String(active.id), target);
-                            }}
-                          >
-                          <SortableContext items={activeCollection.rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
-                          <tbody>
-                            {activeCollection.rows.map((r) => (
-                              <SortableTableRow
-                                key={r.id}
-                                id={r.id}
-                                rowKey={`${activeCollection.id}:${r.id}`}
-                                selected={activeRowId === r.id}
-                                onClick={() => setActiveRowId(r.id)}
-                                onContextMenu={(e) => { e.preventDefault(); setActiveRowId(r.id); setRowCtxMenu({ collectionId: activeCollection.id, rowId: r.id, x: e.clientX, y: e.clientY }); }}
-                              >
-                                {(dragHandle) => (<>
-                                <td
-                                  style={{
-                                    padding: "6px 4px 6px 10px",
-                                    borderBottom: "1px solid var(--border-row)",
-                                    width: 34,
-                                    minWidth: 34,
-                                    verticalAlign: "middle",
-                                  }}
-                                >
-                                  <button
-                                    type="button"
-                                    ref={dragHandle.ref}
-                                    {...dragHandle.props}
-                                    onClick={(e) => e.stopPropagation()}
-                                    title={t("table.dragRow")}
-                                    style={{
-                                      width: 24,
-                                      height: 28,
-                                      border: "none",
-                                      background: "transparent",
-                                      color: "var(--text-dim)",
-                                      cursor: dragHandle.isDragging ? "grabbing" : "grab",
-                                      touchAction: "none",
-                                      padding: 0,
-                                      fontSize: 14,
-                                      lineHeight: 1,
-                                      opacity: dragHandle.isDragging ? 0.9 : 0.35,
-                                    }}
-                                  >
-                                    ⋮⋮
-                                  </button>
-                                </td>
-
-                                {/* Assets cell: thumbnails; click for the popover (add, drop, open) */}
-                                {activeCollection.assetsEnabled !== false && (
-                                  <td style={{ padding: "4px 8px", borderBottom: "1px solid var(--border-row)" }}>
-                                    <button type="button" className={"ag-cell" + (assetPop?.rowId === r.id ? " is-open" : "")} data-testid="asset-cell"
-                                      title={t("ag.cellTip")}
-                                      onClick={(e) => { e.stopPropagation(); const rc = e.currentTarget.getBoundingClientRect(); setAssetPop((cur) => cur?.rowId === r.id ? null : { collectionId: activeCollection.id, rowId: r.id, x: rc.left, y: rc.bottom }); }}
-                                      onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault(); }}
-                                      onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) void addAssetsToEntity(activeCollection.id, r.id, e.dataTransfer.files); }}>
-                                      {(r.assets ?? []).length > 0
-                                        ? <AssetStack assets={r.assets ?? []} profileId={r.profileAssetId} getUrl={assetUrlFor} />
-                                        : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><UiIcon name="plus" size={14} />{t("ag.add")}</span>}
-                                    </button>
-                                  </td>
-                                )}
-
-                                {activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false).map((f) => (
-                                  <td
-                                    key={f.id}
-                                    style={{
-                                      padding: "3px 10px",
-                                      borderBottom: "1px solid var(--border-row)",
-                                      verticalAlign: "middle",
-                                    }}
-                                  >
-                                    {f.id === "description" ? (
-                                      <div
-                                        onClick={() => openRecordPage(activeCollection.id, r.id)}
-                                        title={t("rec.editAsPage")}
-                                        style={{ fontSize: 13, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer", opacity: String(r.values["description"] ?? "").trim() ? 0.95 : 0.45 }}
-                                      >
-                                        {(() => {
-                                          const desc = String(r.values["description"] ?? "").replace(/\s+/g, " ").trim();
-                                          if (!desc) return t("rec.editAsPageDots");
-                                          return desc.length > DESCRIPTION_PREVIEW_CHARS ? `${desc.slice(0, DESCRIPTION_PREVIEW_CHARS).trimEnd()}...` : desc;
-                                        })()}
-                                      </div>
-                                    ) : f.id === "id" ? (
-                                      (() => {
-                                        const cellKey = `${activeCollection.id}:${r.id}:${f.id}`;
-                                        const currentValue = String(r.values[f.id] ?? "");
-                                        const suggestion = idSuggestionByCell[cellKey] ?? "";
-                                        const finalizedCurrent = finalizeEntityDisplayId(currentValue);
-                                        const suffix =
-                                          suggestion &&
-                                            suggestion.startsWith(finalizedCurrent) &&
-                                            finalizedCurrent.length > 0 &&
-                                            suggestion !== finalizedCurrent
-                                            ? suggestion.slice(finalizedCurrent.length)
-                                            : "";
-
-                                        return (
-                                          <div style={{ position: "relative" }}>
-                                            <input
-                                              data-cellkey={cellKey}
-                                              value={currentValue}
-                                              onChange={(e) => {
-                                                const raw = e.target.value;
-                                                const normalized = normalizeEntityDisplayId(raw);
-
-                                                pendingCellFocusRestoreRef.current = {
-                                                  key: cellKey,
-                                                  selectionStart: e.currentTarget.selectionStart,
-                                                  selectionEnd: e.currentTarget.selectionEnd,
-                                                  t: Date.now(),
-                                                };
-
-                                                const nextSuggestion =
-                                                  normalized &&
-                                                    getUniqueDisplayIdSuggestion(activeCollection.id, r.id, raw) !== finalizeEntityDisplayId(raw)
-                                                    ? getUniqueDisplayIdSuggestion(activeCollection.id, r.id, raw)
-                                                    : "";
-
-                                                setIdSuggestionByCell((prev) => {
-                                                  if (!nextSuggestion) {
-                                                    const { [cellKey]: _omit, ...rest } = prev;
-                                                    return rest;
-                                                  }
-                                                  return { ...prev, [cellKey]: nextSuggestion };
-                                                });
-
-                                                setProject((prev) => {
-                                                  if (!prev) return prev;
-                                                  return {
-                                                    ...prev,
-                                                    collections: prev.collections.map((c) =>
-                                                      c.id !== activeCollection.id
-                                                        ? c
-                                                        : {
-                                                          ...c,
-                                                          rows: c.rows.map((row) =>
-                                                            row.id === r.id
-                                                              ? {
-                                                                ...row,
-                                                                values: {
-                                                                  ...row.values,
-                                                                  id: normalized,
-                                                                },
-                                                              }
-                                                              : row
-                                                          ),
-                                                        }
-                                                    ),
-                                                  };
-                                                });
-                                              }}
-                                              onKeyDown={(e) => {
-                                                if (e.key === " ") {
-                                                  e.preventDefault();
-
-                                                  const input = e.currentTarget;
-                                                  const start = input.selectionStart ?? currentValue.length;
-                                                  const end = input.selectionEnd ?? start;
-
-                                                  const rawNext = `${currentValue.slice(0, start)}_${currentValue.slice(end)}`;
-                                                  const normalized = normalizeEntityDisplayId(rawNext);
-
-                                                  pendingCellFocusRestoreRef.current = {
-                                                    key: cellKey,
-                                                    selectionStart: start + 1,
-                                                    selectionEnd: start + 1,
-                                                    t: Date.now(),
-                                                  };
-
-                                                  const nextSuggestion =
-                                                    normalized &&
-                                                      getUniqueDisplayIdSuggestion(activeCollection.id, r.id, rawNext) !== finalizeEntityDisplayId(rawNext)
-                                                      ? getUniqueDisplayIdSuggestion(activeCollection.id, r.id, rawNext)
-                                                      : "";
-
-                                                  setIdSuggestionByCell((prev) => {
-                                                    if (!nextSuggestion) {
-                                                      const { [cellKey]: _omit, ...rest } = prev;
-                                                      return rest;
-                                                    }
-                                                    return { ...prev, [cellKey]: nextSuggestion };
-                                                  });
-
-                                                  setProject((prev) => {
-                                                    if (!prev) return prev;
-                                                    return {
-                                                      ...prev,
-                                                      collections: prev.collections.map((c) =>
-                                                        c.id !== activeCollection.id
-                                                          ? c
-                                                          : {
-                                                            ...c,
-                                                            rows: c.rows.map((row) =>
-                                                              row.id === r.id
-                                                                ? {
-                                                                  ...row,
-                                                                  values: {
-                                                                    ...row.values,
-                                                                    id: normalized,
-                                                                  },
-                                                                }
-                                                                : row
-                                                            ),
-                                                          }
-                                                      ),
-                                                    };
-                                                  });
-
-                                                  return;
-                                                }
-
-                                                const suggestionNow = idSuggestionByCell[cellKey];
-                                                if (e.key === "Tab" && suggestionNow) {
-                                                  e.preventDefault();
-
-                                                  pendingCellFocusRestoreRef.current = {
-                                                    key: cellKey,
-                                                    selectionStart: suggestionNow.length,
-                                                    selectionEnd: suggestionNow.length,
-                                                    t: Date.now(),
-                                                  };
-
-                                                  updateCollectionCell(activeCollection.id, r.id, "id", suggestionNow);
-                                                  setIdSuggestionByCell((prev) => {
-                                                    const { [cellKey]: _omit, ...rest } = prev;
-                                                    return rest;
-                                                  });
-                                                }
-                                              }}
-                                              onBlur={(e) => {
-                                                const finalValue = e.currentTarget.value;
-                                                updateCollectionCell(activeCollection.id, r.id, "id", finalValue);
-
-                                                setIdSuggestionByCell((prev) => {
-                                                  const { [cellKey]: _omit, ...rest } = prev;
-                                                  return rest;
-                                                });
-                                              }}
-                                              title={suggestion ? t("table.suggestedId").replace("{id}", suggestion) : t("table.uniqueId")}
-                                              style={{
-                                                width: "100%",
-                                                borderRadius: 6,
-                                                border: suggestion ? "1px solid #e67e22" : "1px solid var(--border-2)",
-                                                background: "var(--bg-surface)",
-                                                color: "var(--text)",
-                                                padding: "6px 8px",
-                                                fontSize: 13,
-                                                fontWeight: 400,
-                                                boxSizing: "border-box",
-                                                position: "relative",
-                                                zIndex: 2,
-                                              }}
-                                            />
-
-                                            {suffix && (
-                                              <div
-                                                style={{
-                                                  position: "absolute",
-                                                  inset: 0,
-                                                  pointerEvents: "none",
-                                                  display: "flex",
-                                                  alignItems: "center",
-                                                  padding: "6px 8px",
-                                                  fontSize: 13,
-                                                  fontWeight: 400,
-                                                  boxSizing: "border-box",
-                                                  whiteSpace: "nowrap",
-                                                  overflow: "hidden",
-                                                  zIndex: 3,
-                                                  color: "var(--text)",
-                                                }}
-                                              >
-                                                <span style={{ visibility: "hidden" }}>{currentValue}</span>
-                                                <span style={{ color: "var(--text-dim)" }}>{suffix}</span>
-                                              </div>
-                                            )}
-                                          </div>
-                                        );
-                                      })()
-                                    ) : (
-                                      f.type === "bool" ? (
-                                        <input
-                                          type="checkbox"
-                                          data-cellkey={`${activeCollection.id}:${r.id}:${f.id}`}
-                                          checked={r.values[f.id] === "true" || r.values[f.id] === 1}
-                                          onChange={(e) =>
-                                            updateCollectionCell(activeCollection.id, r.id, f.id, e.target.checked ? "true" : "false")
-                                          }
-                                          style={{ width: 16, height: 16 }}
-                                        />
-                                      ) : f.type === "text" ? (
-                                        <textarea
-                                          data-cellkey={`${activeCollection.id}:${r.id}:${f.id}`}
-                                          value={String(r.values[f.id] ?? "")}
-                                          onChange={(e) => {
-                                            pendingCellFocusRestoreRef.current = {
-                                              key: `${activeCollection.id}:${r.id}:${f.id}`,
-                                              selectionStart: e.currentTarget.selectionStart,
-                                              selectionEnd: e.currentTarget.selectionEnd,
-                                              t: Date.now(),
-                                            };
-                                            updateCollectionCell(activeCollection.id, r.id, f.id, e.target.value);
-                                          }}
-                                          rows={4}
-                                          style={{
-                                            width: "100%",
-                                            minHeight: 84,
-                                            borderRadius: 6,
-                                            border: "1px solid var(--border-2)",
-                                            background: "var(--bg-surface)",
-                                            color: "var(--text)",
-                                            padding: "6px 8px",
-                                            fontSize: 13,
-                                            lineHeight: 1.4,
-                                            boxSizing: "border-box",
-                                            resize: "vertical",
-                                            fontFamily: "inherit",
-                                          }}
-                                        />
-                                      ) : f.type === "string" && f.id !== "name" ? (
-                                        renderLinkedCell(activeCollection.id, r, f.id, {
-                                          width: "100%",
-                                          minWidth: 160,
-                                          borderRadius: 6,
-                                          border: "1px solid var(--border-2)",
-                                          background: "var(--bg-surface)",
-                                          color: "var(--text)",
-                                          padding: "2px 2px",
-                                          fontSize: 13,
-                                          boxSizing: "border-box",
-                                        })
-                                      ) : (
-                                        <input
-                                          data-cellkey={`${activeCollection.id}:${r.id}:${f.id}`}
-                                          type={f.type === "number" ? "number" : "text"}
-                                          value={String(r.values[f.id] ?? "")}
-                                          onChange={(e) => {
-                                            pendingCellFocusRestoreRef.current = {
-                                              key: `${activeCollection.id}:${r.id}:${f.id}`,
-                                              selectionStart: e.currentTarget.selectionStart,
-                                              selectionEnd: e.currentTarget.selectionEnd,
-                                              t: Date.now(),
-                                            };
-                                            updateCollectionCell(activeCollection.id, r.id, f.id, e.target.value);
-                                          }}
-                                          style={{
-                                            width: "100%",
-                                            borderRadius: 6,
-                                            border: "1px solid var(--border-2)",
-                                            background: "var(--bg-surface)",
-                                            color: "var(--text)",
-                                            padding: "6px 8px",
-                                            fontSize: 13,
-                                            boxSizing: "border-box",
-                                          }}
-                                        />
-                                      )
-                                    )}
-                                  </td>
-                                ))}
-
-
-                                
-
-                                </>)}
-                              </SortableTableRow>
-                            ))}
-                          </tbody>
-                          </SortableContext>
-                          </DndContext>
-                        </table>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-                )}
-              </Panel>
-            )}
-
-            {/* DUAL TOOL (right side) */}
-            {dualToolActive && dualToolSide === "right" && (
-              <>
-                <PanelResizeHandle className="resize-handle" />
-                {renderDualToolPanel()}
-              </>
-            )}
+            {renderPanes()}
           </PanelGroup>
         </div>
 
@@ -13897,9 +14154,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           return (
             <>
               <div onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, zIndex: 290 }} />
-              <div className="app-menu" role="menu" onKeyDown={menuKeyNav} style={{ position: "fixed", top: Math.min(m.y + 4, window.innerHeight - 150), left: Math.max(8, Math.min(m.x, window.innerWidth - 220)), zIndex: 300, minWidth: 200 }}>
+              <div className="app-menu" role="menu" onKeyDown={menuKeyNav} style={{ position: "fixed", top: Math.min(m.y + 4, window.innerHeight - 190), left: Math.max(8, Math.min(m.x, window.innerWidth - 220)), zIndex: 300, minWidth: 200 }}>
                 <button type="button" role="menuitem" className="app-menu-item" onClick={() => { close(); openRecordPage(m.collectionId, m.rowId); }}>
                   <UiIcon name="file" /><span className="app-menu-label">{t("rec.editAsPage")}</span>
+                </button>
+                <button type="button" role="menuitem" className="app-menu-item" data-testid="row-open-beside" onClick={() => { close(); openBeside({ kind: "record", collectionId: m.collectionId, rowId: m.rowId }); }}>
+                  <UiIcon name="splitView" /><span className="app-menu-label">{t("beside.open")}</span>
                 </button>
                 {assetsOn && (
                   <button type="button" role="menuitem" className="app-menu-item" onClick={() => { close(); pickAssetsFor(m.collectionId, m.rowId); }}>
@@ -13916,15 +14176,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         })()}
 
         {quickOpen && project && (
-          <QuickOpen onClose={() => setQuickOpen(false)} items={(() => {
+          <QuickOpen onClose={() => setQuickOpen(false)} beside={quickOpen === "beside"} items={(() => {
             const out: QuickItem[] = [];
-            for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => { setActiveDocId(d.id); setFocusView("doc"); setRecordPage(null); } });
-            for (const c of project.collections) out.push({ key: "t:" + c.id, group: "table", label: c.name, sub: (c.folderPath ?? []).join(" › "), color: c.color, onOpen: () => { setRecordPage(null); setAssetBrowserCol(null); setActiveCollectionId(c.id); setFocusView("collection"); } });
-            for (const ds of getDatasets(project)) out.push({ key: "c:" + ds.id, group: "cond", label: ds.name, onOpen: () => openDataset(ds.id) });
+            for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => { if (focusOtherPageIfShowing({ docId: d.id })) return; setActiveDocId(d.id); setFocusView("doc"); setRecordPage(null); }, onOpenBeside: () => openBeside({ kind: "doc", id: d.id }) });
+            for (const c of project.collections) out.push({ key: "t:" + c.id, group: "table", label: c.name, sub: (c.folderPath ?? []).join(" › "), color: c.color, onOpen: () => { setRecordPage(null); setAssetBrowserCol(null); setActiveCollectionId(c.id); setFocusView("collection"); }, onOpenBeside: () => openBeside({ kind: "table", id: c.id }) });
+            for (const ds of getDatasets(project)) out.push({ key: "c:" + ds.id, group: "cond", label: ds.name, onOpen: () => openDataset(ds.id), onOpenBeside: () => openBeside({ kind: "condition", id: ds.id }) });
             for (const c of project.collections) for (const r of c.rows) {
               const id = String(r.values["id"] ?? "");
               const name = String(r.values["name"] ?? "");
-              out.push({ key: "r:" + r.id, group: "record", label: name || id || r.id, sub: name && id ? `${c.name} · ${id}` : c.name, also: id, color: c.color, onOpen: () => openRecordPage(c.id, r.id) });
+              out.push({ key: "r:" + r.id, group: "record", label: name || id || r.id, sub: name && id ? `${c.name} · ${id}` : c.name, also: id, color: c.color, onOpen: () => openRecordPage(c.id, r.id), onOpenBeside: () => openBeside({ kind: "record", collectionId: c.id, rowId: r.id }) });
             }
             return out;
           })()} />
@@ -14023,7 +14283,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             const id = m.id;
             body = m.kind === "doc" ? (
               <>
-                {item("file", t("common.open"), () => { setActiveDocId(id); setFocusView("doc"); setRecordPage(null); })}
+                {item("file", t("common.open"), () => { if (focusOtherPageIfShowing({ docId: id })) return; setActiveDocId(id); setFocusView("doc"); setRecordPage(null); })}
+                {item("splitView", t("beside.open"), () => openBeside({ kind: "doc", id }), { hint: ALT_CLICK, testId: "ctx-open-beside" })}
                 <div className="app-menu-sep" />
                 {item("pencil", t("common.rename"), () => setInlineRename({ kind: "doc", id }), { hint: "F2", testId: "menu-rename" })}
                 {item("copy", t("side.duplicate"), () => duplicateDocument(id), { testId: "menu-duplicate" })}
@@ -14034,6 +14295,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             ) : (
               <>
                 {item("table", t("common.open"), () => { setAssetBrowserCol(null); setActiveCollectionId(id); setFocusView("collection"); })}
+                {item("splitView", t("beside.open"), () => openBeside({ kind: "table", id }), { hint: ALT_CLICK, testId: "ctx-open-beside" })}
                 <div className="app-menu-sep" />
                 {item("pencil", t("common.rename"), () => setInlineRename({ kind: "col", id }), { hint: "F2" })}
                 {item("folderOpen", t("side.moveTo"), () => void moveItemToFolderPrompt("col", id))}

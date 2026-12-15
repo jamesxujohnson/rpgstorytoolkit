@@ -9,7 +9,7 @@ export type UiIconName =
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
   | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check"
   | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid"
-  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "video" | "tiles" | "list";
+  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list";
 
 const P: Record<UiIconName, React.ReactNode> = {
   save: (
@@ -152,6 +152,7 @@ const P: Record<UiIconName, React.ReactNode> = {
   wand: <path d="m14 4 6 6L9 21l-6-6zM11 7l6 6M4 4l1.5 1.5M2 9h2M9 2v2" />,
   chevronLeft: <path d="m15 18-6-6 6-6" />,
   splitView: <path d="M3 4h18v16H3zM12 4v16" />,
+  swap: <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />,
   video: <path d="M3 6h13v12H3zM16 10l5-3v10l-5-3" />,
 };
 

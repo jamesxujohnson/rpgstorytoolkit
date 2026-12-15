@@ -1,0 +1,67 @@
+import { test, expect, openApp, saveNow } from "./fixtures";
+
+// Open beside: one pane by default; a second pane opens next to it on demand.
+const pane = (page: any, i: number) => page.getByTestId("pane-" + i);
+
+test("open a second document beside the first, edit both, then close it", async ({ page, sb }) => {
+  await openApp(page);
+  await page.getByText("The Road to Emberfall").first().click();
+  await expect(pane(page, 1)).toHaveCount(0);
+
+  // Right-click → Open beside
+  await page.getByText("Getting started").first().click({ button: "right" });
+  await page.getByTestId("ctx-open-beside").click();
+  await expect(pane(page, 1)).toBeVisible();
+  await expect(pane(page, 0).getByTestId("pane-bar-0")).toContainText("The Road to Emberfall");
+  await expect(pane(page, 1).getByTestId("pane-bar-1")).toContainText("Getting started");
+
+  // Type in the second pane: it becomes the focused pane and saves its own document.
+  const ed2 = pane(page, 1).locator('[contenteditable="true"]').first();
+  await ed2.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Written beside.");
+  await expect(pane(page, 1)).toHaveClass(/is-focus/);
+  await saveNow(page);
+  await expect.poll(() => sb.savedProject().documents.find((d: any) => d.title === "Getting started")?.content ?? "").toContain("Written beside.");
+  const chapter = sb.savedProject().documents.find((d: any) => d.title === "The Road to Emberfall");
+  expect(chapter.content).not.toContain("Written beside.");
+
+  // Close the pane: back to one.
+  await page.getByTestId("pane-close-0").click();
+  await expect(pane(page, 1)).toHaveCount(0);
+  await expect(page.getByTestId("pane-bar-0")).toContainText("Getting started");
+});
+
+test("Alt+click a link chip opens its record beside the text; Alt+click a table too", async ({ page }) => {
+  await openApp(page);
+  await page.getByText("The Road to Emberfall").first().click();
+  const chip = pane(page, 0).locator("[data-entity-link]").first();
+  const chipText = (await chip.textContent())?.trim() ?? "";
+  await chip.click({ modifiers: ["Alt"] });
+  await expect(pane(page, 1)).toBeVisible();
+  await expect(pane(page, 1)).toHaveAttribute("data-pane-kind", "page2");
+  await expect(pane(page, 1).getByText("Properties", { exact: false }).first()).toBeVisible();
+  await expect(page.locator(".linkPopover"), "Alt+click doesn't open the link editor").toHaveCount(0);
+  expect(chipText.length).toBeGreaterThan(0);
+
+  // Alt+click a table in the sidebar: it replaces the record beside the chapter.
+  await page.getByText("Characters", { exact: true }).first().click({ modifiers: ["Alt"] });
+  await expect(pane(page, 1)).toHaveAttribute("data-pane-kind", "data");
+  await expect(pane(page, 0).getByTestId("pane-bar-0")).toContainText("The Road to Emberfall");
+
+  // Swap sides, then close with the keyboard shortcut.
+  await page.getByTestId("pane-swap-1").click();
+  await expect(pane(page, 0)).toHaveAttribute("data-pane-kind", "data");
+  await page.keyboard.press("Control+Backslash");
+  await expect(pane(page, 1)).toHaveCount(0);
+});
+
+test("the World map opens beside a document from the Tools menu (web)", async ({ page, sb }) => {
+  await sb.signInAsPro();
+  await openApp(page);
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  await page.getByTestId("tools-beside-worldmap").click();
+  await expect(pane(page, 1)).toHaveAttribute("data-pane-kind", "tool");
+  await page.getByTestId("pane-close-1").click();
+  await expect(pane(page, 1)).toHaveCount(0);
+});
