@@ -65,3 +65,30 @@ test("the World map opens beside a document from the Tools menu (web)", async ({
   await page.getByTestId("pane-close-1").click();
   await expect(pane(page, 1)).toHaveCount(0);
 });
+
+test("sidebar picks go to the focused pane, and the sidebar marks only what it shows", async ({ page }) => {
+  await openApp(page);
+  await page.getByText("The Road to Emberfall").first().click();
+  await page.getByText("Characters", { exact: true }).first().click({ modifiers: ["Alt"] });
+  await expect(pane(page, 1)).toHaveAttribute("data-pane-kind", "data");
+
+  // Focus the table pane, then pick a document: it replaces the table, and the
+  // chapter stays where it was.
+  await pane(page, 1).getByTestId("pane-bar-1").click();
+  await expect(pane(page, 1)).toHaveClass(/is-focus/);
+  await page.locator(".treeRow", { hasText: "Getting started" }).first().click();
+  await expect(pane(page, 1).getByTestId("pane-bar-1")).toContainText("Getting started");
+  await expect(pane(page, 1)).toHaveClass(/is-focus/);
+  await expect(pane(page, 0).getByTestId("pane-bar-0")).toContainText("The Road to Emberfall");
+  await expect(page.locator(".treeRow.is-current")).toHaveCount(1);
+  await expect(page.locator(".treeRow.is-current")).toContainText("Getting started");
+
+  // Focus the chapter pane and pick a table: the chapter's pane shows the table.
+  await pane(page, 0).getByTestId("pane-bar-0").click();
+  await expect(page.locator(".treeRow.is-current")).toContainText("The Road to Emberfall");
+  await page.locator(".treeRow", { hasText: "Characters" }).first().click();
+  await expect(pane(page, 0)).toHaveAttribute("data-pane-kind", "data");
+  await expect(pane(page, 1).getByTestId("pane-bar-1")).toContainText("Getting started");
+  await expect(page.locator(".treeRow.is-current")).toHaveCount(1);
+  await expect(page.locator(".treeRow.is-current")).toContainText("Characters");
+});

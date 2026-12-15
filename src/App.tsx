@@ -1957,10 +1957,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // The panes on screen, in order (one, or two with Open beside).
   const splitKinds: PaneKind[] = split ? [split.a, split.b] : [focusView === "doc" ? "page" : "data"];
   const dualToolActive = !!split && !!dualTool && !isDesktop && splitKinds.includes("tool");
-  const showMiddlePanel = splitKinds.includes("page");
   // The data slot hosts either the table/database editor or the Dataset view.
   const rightShowsDataset = dataView === "dataset";
   const showRightPanel = splitKinds.includes("data");
+  // The pane sidebar clicks go to (the one with the accent line). The sidebar marks
+  // only what that pane shows, so it's always clear where the next click lands.
+  const focusedPaneKind: PaneKind = split ? splitKinds[split.focus] : splitKinds[0];
 
   // ✅ Timeline overlay height (draggable)
   const defaultTimelineHeight = useMemo(() => {
@@ -9048,6 +9050,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const openRecordPage = (collectionId: Id, rowId: Id) => {
     trackFeature("record_page");
     if (focusOtherPageIfShowing({ collectionId, rowId })) return;
+    pageIntoFocusedPane({ collectionId, rowId });
     setRecordPage({ collectionId, rowId });
     setActiveCollectionId(collectionId);
     setFocusView("doc"); // ensure the primary editor slot is visible (no-op in dual)
@@ -9075,6 +9078,25 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // ── Open beside ─────────────────────────────────────────────────────────────
   // Already open in the second page pane? Then just focus that pane.
+  // Open beside: a page (document / record) picked while a table, condition or tool
+  // pane has focus replaces that pane, like any other pick. The page that was showing
+  // in the other pane stays there as the second page.
+  const pageIntoFocusedPane = (ref: PageRef) => {
+    const s = splitRef.current;
+    if (!s) return;
+    const kinds: PaneKind[] = [s.a, s.b];
+    const f = s.focus;
+    const o = (1 - f) as 0 | 1;
+    if (kinds[f] === "page" || kinds[f] === "page2" || kinds[o] !== "page") return;
+    const prev = activePageRef.current;
+    if (!prev || samePageRef(prev, ref)) return;
+    if (kinds[f] === "tool") setDualTool(null);
+    commitOtherPage(prev);
+    kinds[o] = "page2";
+    kinds[f] = "page";
+    closeLinkEditor();
+    commitSplit({ a: kinds[0], b: kinds[1], focus: f });
+  };
   const focusOtherPageIfShowing = (ref: PageRef): boolean => {
     const s = splitRef.current;
     if (!s || !samePageRef(otherPageRef.current, ref)) return false;
@@ -11396,7 +11418,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           );
                         }
                         const d = row.doc;
-                        const selected = (d.id === activeDocId && showMiddlePanel && !showRecordPage) || (splitKinds.includes("page2") && !!otherPage && "docId" in otherPage && otherPage.docId === d.id);
+                        const selected = d.id === activeDocId && focusedPaneKind === "page" && !showRecordPage;
                         return (
                           <TreeRow
                             key={d.id}
@@ -11406,6 +11428,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               if (e.altKey) { openBeside({ kind: "doc", id: d.id }); return; }
                               if (handleTreeRowClick(e, "doc", "docitem:" + d.id)) return;
                               if (focusOtherPageIfShowing({ docId: d.id })) return;
+                              pageIntoFocusedPane({ docId: d.id });
                               setActiveDocId(d.id);
                               setFocusView("doc");
                               setRecordPage(null); // selecting a document returns from a record page
@@ -11515,7 +11538,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         }
                         const c = row.collection;
                         // While the table shows its asset browser, the Assets tree marks it, not the Database tree.
-                        const selected = c.id === activeCollectionId && showRightPanel && !showAssetBrowser;
+                        const selected = c.id === activeCollectionId && focusedPaneKind === "data" && !rightShowsDataset && !showAssetBrowser;
                         return (
                           <TreeRow
                             key={c.id}
@@ -11585,7 +11608,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               const key = `col:${row.colId}`;
                               const color = project?.collections.find((c) => c.id === row.colId)?.color;
                               return (
-                                <div key={key} className={"treeRow" + (showAssetBrowser && assetBrowserCol === row.colId ? " is-current" : "")} role="button" tabIndex={0}
+                                <div key={key} className={"treeRow" + (focusedPaneKind === "data" && !rightShowsDataset && showAssetBrowser && assetBrowserCol === row.colId ? " is-current" : "")} role="button" tabIndex={0}
                                   data-testid="side-asset-table" title={t("ab.openTip")}
                                   onClick={(e) => { if (e.altKey) openBeside({ kind: "table", id: row.colId, assets: true }); else openAssetBrowser(row.colId); }}
                                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAssetBrowser(row.colId); } }}
@@ -11604,7 +11627,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               const key = `ent:${row.colId}:${row.rowId}`;
                               const ent = project?.collections.find((c) => c.id === row.colId)?.rows.find((r) => r.id === row.rowId);
                               const icon = ent?.assets?.find((x) => x.id === ent.profileAssetId) ?? ent?.assets?.find((x) => (x.mime || "").startsWith("image/"));
-                              const isCurrent = recordPage?.collectionId === row.colId && recordPage?.rowId === row.rowId && showRecordPage;
+                              const isCurrent = recordPage?.collectionId === row.colId && recordPage?.rowId === row.rowId && showRecordPage && focusedPaneKind === "page";
                               return (
                                 <div key={key} className={"treeRow" + (isCurrent ? " is-current" : "")} role="button" tabIndex={0} data-testid="side-asset-record"
                                   onClick={() => openRecordPage(row.colId, row.rowId)}
@@ -11678,7 +11701,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               );
                             }
                             if (row.kind === "dataset") {
-                              const selected = activeDatasetId === row.datasetId && rightShowsDataset;
+                              const selected = activeDatasetId === row.datasetId && rightShowsDataset && focusedPaneKind === "data";
                               return (
                                 <div key={"ds:" + row.datasetId} className="treeRow"
                                   onClick={(e) => { if (e.altKey) openBeside({ kind: "condition", id: row.datasetId }); else openDataset(row.datasetId); }}
@@ -14756,7 +14779,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         {quickOpen && project && (
           <QuickOpen onClose={() => setQuickOpen(false)} beside={quickOpen === "beside"} items={(() => {
             const out: QuickItem[] = [];
-            for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => { if (focusOtherPageIfShowing({ docId: d.id })) return; setActiveDocId(d.id); setFocusView("doc"); setRecordPage(null); }, onOpenBeside: () => openBeside({ kind: "doc", id: d.id }) });
+            for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => { if (focusOtherPageIfShowing({ docId: d.id })) return; pageIntoFocusedPane({ docId: d.id }); setActiveDocId(d.id); setFocusView("doc"); setRecordPage(null); }, onOpenBeside: () => openBeside({ kind: "doc", id: d.id }) });
             for (const c of project.collections) out.push({ key: "t:" + c.id, group: "table", label: c.name, sub: (c.folderPath ?? []).join(" › "), color: c.color, onOpen: () => { setRecordPage(null); setAssetBrowserCol(null); setActiveCollectionId(c.id); setFocusView("collection"); }, onOpenBeside: () => openBeside({ kind: "table", id: c.id }) });
             for (const ds of getDatasets(project)) out.push({ key: "c:" + ds.id, group: "cond", label: ds.name, onOpen: () => openDataset(ds.id), onOpenBeside: () => openBeside({ kind: "condition", id: ds.id }) });
             for (const c of project.collections) for (const r of c.rows) {
@@ -14861,7 +14884,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             const id = m.id;
             body = m.kind === "doc" ? (
               <>
-                {item("file", t("common.open"), () => { if (focusOtherPageIfShowing({ docId: id })) return; setActiveDocId(id); setFocusView("doc"); setRecordPage(null); })}
+                {item("file", t("common.open"), () => { if (focusOtherPageIfShowing({ docId: id })) return; pageIntoFocusedPane({ docId: id }); setActiveDocId(id); setFocusView("doc"); setRecordPage(null); })}
                 {item("splitView", t("beside.open"), () => openBeside({ kind: "doc", id }), { hint: ALT_CLICK, testId: "ctx-open-beside" })}
                 <div className="app-menu-sep" />
                 {item("pencil", t("common.rename"), () => setInlineRename({ kind: "doc", id }), { hint: "F2", testId: "menu-rename" })}
