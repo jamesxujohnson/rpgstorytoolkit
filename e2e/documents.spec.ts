@@ -50,3 +50,13 @@ test("renaming a record updates the linked text in the story", async ({ page, sb
     expect(l.end, "link offsets stay inside the text").toBeLessThanOrEqual(chapter.content.length);
   }
 });
+
+test("the editor toolbar shows the current block and turns a line into a heading", async ({ page }) => {
+  await openApp(page);
+  const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+  await editor(page).getByText("This short guide walks").click();
+  await expect(toolbar.getByRole("button", { name: "Paragraph" })).toHaveAttribute("aria-pressed", "true");
+  await toolbar.getByRole("button", { name: "Heading 2" }).click();
+  await expect(toolbar.getByRole("button", { name: "Heading 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(editor(page).locator("h2", { hasText: "This short guide walks" })).toBeVisible();
+});

@@ -31,7 +31,7 @@ import {
   FORMAT_TEXT_COMMAND,
   $isElementNode,
 } from "lexical";
-import { HeadingNode, $createHeadingNode } from "@lexical/rich-text";
+import { HeadingNode, $createHeadingNode, $isHeadingNode } from "@lexical/rich-text";
 import { $setBlocksType } from "@lexical/selection";
 import { HorizontalRuleNode, INSERT_HORIZONTAL_RULE_COMMAND } from "@lexical/react/LexicalHorizontalRuleNode";
 import { HorizontalRulePlugin } from "@lexical/react/LexicalHorizontalRulePlugin";
@@ -392,6 +392,7 @@ function onError(error: Error) {
   console.error(error);
 }
 
+const MOD_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318" : "Ctrl+";
 const REDACT_KEYS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318\u21e7X" : "Ctrl+Shift+X";
 
 const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) => {
@@ -404,16 +405,22 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
   const onRedact = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "highlight");
   // Spoiler = blurred on the public wiki until a reader clicks it.
   const onSpoiler = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "capitalize");
-  const [active, setActive] = React.useState({ bold: false, italic: false, redact: false, spoiler: false });
+  const [active, setActive] = React.useState({ bold: false, italic: false, redact: false, spoiler: false, block: "" });
 
   React.useEffect(() => {
     const read = () => {
       editor.getEditorState().read(() => {
         const sel = $getSelection();
+        // Which block the cursor is in (paragraph / h1-h3), so P and H1-H3 show it.
+        let block = "";
+        if ($isRangeSelection(sel)) {
+          const top = sel.anchor.getNode().getTopLevelElement?.();
+          block = $isHeadingNode(top) ? top.getTag() : top?.getType() === "paragraph" ? "p" : "";
+        }
         const next = $isRangeSelection(sel)
-          ? { bold: sel.hasFormat("bold"), italic: sel.hasFormat("italic"), redact: sel.hasFormat("highlight"), spoiler: sel.hasFormat("capitalize") }
-          : { bold: false, italic: false, redact: false, spoiler: false };
-        setActive((p) => (p.bold === next.bold && p.italic === next.italic && p.redact === next.redact && p.spoiler === next.spoiler ? p : next));
+          ? { bold: sel.hasFormat("bold"), italic: sel.hasFormat("italic"), redact: sel.hasFormat("highlight"), spoiler: sel.hasFormat("capitalize"), block }
+          : { bold: false, italic: false, redact: false, spoiler: false, block: "" };
+        setActive((p) => (p.bold === next.bold && p.italic === next.italic && p.redact === next.redact && p.spoiler === next.spoiler && p.block === next.block ? p : next));
       });
     };
     const offUpdate = editor.registerUpdateListener(read);
@@ -462,22 +469,20 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
     });
   };
 
+  const btn = (on: boolean, extra = "") => "toolBtn se-tool" + extra + (on ? " is-on" : "");
+  const sep = <div className="se-tool-sep" aria-hidden="true" />;
+
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: 8,
-        padding: "8px 0",
-        background: "transparent",
-        alignItems: "center",
-        flexWrap: "wrap",
-      }}
-    >
-      <button type="button" onClick={onBold} className={"toolBtn" + (active.bold ? " is-on" : "")} aria-pressed={active.bold} title={t("editor.bold")}>
-        B
+    <div className="se-toolbar" role="toolbar" aria-label={t("editor.toolbar", "Formatting")}>
+      <button type="button" onClick={onBold} className={btn(active.bold)} aria-pressed={active.bold} aria-label={t("editor.bold")} title={`${t("editor.bold")} (${MOD_KEY}B)`}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" />
+        </svg>
       </button>
-      <button type="button" onClick={onItalic} className={"toolBtn" + (active.italic ? " is-on" : "")} aria-pressed={active.italic} title={t("wmap.textItalic")}>
-        I
+      <button type="button" onClick={onItalic} className={btn(active.italic)} aria-pressed={active.italic} aria-label={t("wmap.textItalic")} title={`${t("wmap.textItalic")} (${MOD_KEY}I)`}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M19 4h-9M14 20H5M15 4 9 20" />
+        </svg>
       </button>
       {/* Wiki-only marks: shown where this text is on the public wiki, or when the
           selection already carries one (so it can still be removed). */}
@@ -485,7 +490,7 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
       <button
         type="button"
         onClick={onRedact}
-        className={"toolBtn toolBtn-redact" + (active.redact ? " is-on" : "")}
+        className={btn(active.redact, " toolBtn-redact")}
         aria-pressed={active.redact}
         title={t("editor.redactTip").replace("{keys}", REDACT_KEYS)}
       >
@@ -498,7 +503,7 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
       <button
         type="button"
         onClick={onSpoiler}
-        className={"toolBtn toolBtn-redact" + (active.spoiler ? " is-on" : "")}
+        className={btn(active.spoiler, " toolBtn-redact")}
         aria-pressed={active.spoiler}
         title={t("editor.spoilerTip")}
       >
@@ -510,25 +515,26 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
       </button>
       </>)}
 
-      <div style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
+      {sep}
 
-      <button type="button" onClick={setParagraph} className="toolBtn" title={t("editor.paragraph")}>
-        P
+      <button type="button" onClick={setParagraph} className={btn(active.block === "p", " se-tool-text")} aria-pressed={active.block === "p"} aria-label={t("editor.paragraph")} title={t("editor.paragraph")}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13" />
+        </svg>
       </button>
-      <button type="button" onClick={() => setHeading("h1")} className="toolBtn" title={t("editor.h1")}>
-        H1
-      </button>
-      <button type="button" onClick={() => setHeading("h2")} className="toolBtn" title={t("editor.h2")}>
-        H2
-      </button>
-      <button type="button" onClick={() => setHeading("h3")} className="toolBtn" title={t("editor.h3")}>
-        H3
-      </button>
+      {(["h1", "h2", "h3"] as const).map((h) => (
+        <button key={h} type="button" onClick={() => setHeading(h)} className={btn(active.block === h, " se-tool-text")} aria-pressed={active.block === h} aria-label={t(`editor.${h}`)} title={t(`editor.${h}`)}>
+          <span dir="ltr">H<span className="se-tool-sub">{h[1]}</span></span>
+        </button>
+      ))}
 
-      <div style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
+      {sep}
 
-      <button type="button" onClick={() => editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined)} className="toolBtn" title={t("editor.divider")}>
-        <span style={{ display: "inline-block", width: 14, height: 2, background: "currentColor", borderRadius: 1, opacity: 0.85 }} />
+      <button type="button" onClick={() => editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined)} className={btn(false)} aria-label={t("editor.divider")} title={t("editor.divider")}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 12h16" />
+          <path d="M8 6h8M8 18h8" opacity="0.45" />
+        </svg>
       </button>
     </div>
   );

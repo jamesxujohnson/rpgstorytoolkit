@@ -1,9 +1,13 @@
 // Timeline.tsx
 import React from "react";
+import { createPortal } from "react-dom";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useAppModal } from "./AppModal";
 import { useLang } from "./i18n";
-import type { Collection, CollectionRow, Document, Id, TimelineLineDoc, TimelineLinePin } from "./types";
+import { UiIcon } from "./appMenu";
+import { PickerPopover, Tip, type PickerItem } from "./mapUi";
+import { entityLabel } from "./entityLabel";
+import type { Collection, Document, Id, TimelineLineDoc, TimelineLinePin } from "./types";
 
 type TimelineEntityLabel = {
   id: Id;
@@ -102,9 +106,6 @@ function computeDefaultBeatCount(documents: Document[], labels: TimelineEntityLa
   return Math.max(5, Math.max(maxDocPos, maxLabelPos) + 1);
 }
 
-const getRowLabel = (row: CollectionRow): string =>
-  String((row.values as any)["name"] ?? row.id);
-
 export default function Timeline({
   enabled,
   bare,
@@ -144,9 +145,20 @@ export default function Timeline({
   const [sectionDraft, setSectionDraft] = React.useState("");
   const [draggingDocId, setDraggingDocId] = React.useState<Id | null>(null);
   const dndSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-  if (!enabled) return null;
+  // The one open popover: a section's + menu, its ⋯ menu, or a document / record picker.
+  const [pop, setPop] = React.useState<{ kind: "add" | "more" | "doc" | "record"; beat: number; rect: DOMRect } | null>(null);
+  const openPop = (kind: "add" | "more" | "doc" | "record", beat: number, el: HTMLElement) => setPop({ kind, beat, rect: el.getBoundingClientRect() });
+  const closePop = React.useCallback(() => setPop(null), []);
+  const coverInputRef = React.useRef<HTMLInputElement | null>(null);
+  const coverBeatRef = React.useRef<number | null>(null);
 
   const sectionTitleFor = (beat: number) => (sectionTitles?.[beat]?.trim() || `${t("tl.sectionWord")} ${beat + 1}`);
+
+  const startRename = (beat: number) => {
+    if (!onRenameSection) return;
+    setSectionDraft(sectionTitles?.[beat] ?? "");
+    setEditingSection(beat);
+  };
 
   const commitSectionTitle = (beat: number) => {
     onRenameSection?.(beat, sectionDraft.trim());
@@ -157,16 +169,6 @@ export default function Timeline({
   const beats = React.useMemo(() => Array.from({ length: effectiveBeatCount }, (_, i) => i), [effectiveBeatCount]);
 
   const assignedDocs = React.useMemo(() => documents.filter((d: any) => d.timelinePos != null), [documents]);
-
-  const unassignedDocs = React.useMemo(() => {
-    const arr = documents.filter((d: any) => d.timelinePos == null);
-    arr.sort((a, b) => a.title.localeCompare(b.title));
-    return arr;
-  }, [documents]);
-
-  // Per-section inline "add" pickers (replaces the old global selected-beat toolbar).
-  const [addDocBeat, setAddDocBeat] = React.useState<number | null>(null);
-  const [addLabelBeat, setAddLabelBeat] = React.useState<number | null>(null);
 
   const docsByBeat = React.useMemo(() => {
     const map = new Map<number, Document[]>();
@@ -199,45 +201,6 @@ export default function Timeline({
     return m;
   }, [collections]);
 
-  const [labelCollectionId, setLabelCollectionId] = React.useState<string>("");
-  const [labelEntityId, setLabelEntityId] = React.useState<string>("");
-
-  // If selected collection changes, reset entity if invalid
-  React.useEffect(() => {
-    if (!labelCollectionId) {
-      setLabelEntityId("");
-      return;
-    }
-    const col = collectionById.get(labelCollectionId as Id);
-    if (!col) {
-      setLabelCollectionId("");
-      setLabelEntityId("");
-      return;
-    }
-    if (labelEntityId && !col.rows.some((r) => r.id === labelEntityId)) {
-      setLabelEntityId("");
-    }
-  }, [labelCollectionId, labelEntityId, collectionById]);
-
-  const closePickers = () => {
-    setAddDocBeat(null);
-    setAddLabelBeat(null);
-    setLabelCollectionId("");
-    setLabelEntityId("");
-  };
-
-  const assignDocToBeat = (beat: number, docId: string) => {
-    if (!docId) return;
-    onMoveDoc(docId as Id, beat);
-    closePickers();
-  };
-
-  const addLabelToBeat = (beat: number) => {
-    if (!labelCollectionId || !labelEntityId) return;
-    onAddEntityLabel(beat, labelCollectionId as Id, labelEntityId as Id);
-    closePickers();
-  };
-
   const removeSection = async (beat: number) => {
     const ok = await appModal.confirm({
       title: t("tl.removeSectionQ"),
@@ -259,78 +222,69 @@ export default function Timeline({
     onMoveDoc(doc.id, target);
   };
 
-  const labelPillStyle = (colColor?: string): React.CSSProperties => ({
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 999,
-    border: `1px solid ${colColor ?? "var(--border-3)"}`,
-    background: "var(--bg-surface)",
-    padding: "4px 8px",
-    color: colColor ?? "var(--text-2)",
-    fontSize: 12,
-    maxWidth: "100%",
-  });
+  // ── Pickers + menus (one shared popover at a time) ─────────────────────────
+  const docPickerItems = (beat: number): PickerItem[] =>
+    documents
+      .filter((d) => d.timelinePos !== beat)
+      .slice()
+      .sort((a, b) => (a.timelinePos == null ? 0 : 1) - (b.timelinePos == null ? 0 : 1) || a.title.localeCompare(b.title))
+      .map((d) => ({
+        id: d.id,
+        label: d.title || d.id,
+        sub: (d.folderPath ?? []).join(" / ") || undefined,
+        tag: d.timelinePos != null && d.timelinePos >= 0 ? t("tl.inSection", "In {s}").replace("{s}", sectionTitleFor(d.timelinePos)) : undefined,
+      }));
+  const recordPickerItems = (beat: number): PickerItem[] => {
+    const here = new Set((labelsByBeat.get(beat) ?? []).map((l) => `${l.collectionId}::${l.entityId}`));
+    return collections.flatMap((c) =>
+      c.rows
+        .filter((r) => !here.has(`${c.id}::${r.id}`))
+        .map((r) => ({ id: `${c.id}::${r.id}`, label: entityLabel(r), sub: c.name, group: c.id, color: c.color }))
+    );
+  };
+
+  const openCoverPicker = (beat: number) => {
+    coverBeatRef.current = beat;
+    coverInputRef.current?.click();
+  };
+
+  if (!enabled) return null;
+
+  const popBeat = pop?.beat ?? 0;
 
   return (
     <div className={"timelineWrap" + (bare ? " timelineWrapBare" : "")} style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div className="timelineHeader">
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <div className="timelineTitle">{t("term.timeline")}</div>
-
-          <span
-            className="infoIcon"
-            tabIndex={0}
-            role="button"
-            aria-label={t("tl.infoLabel")}
-          >
-            i
+          <span className="infoIcon tl-help" tabIndex={0} role="button" aria-label={t("tl.infoLabel")}>
+            <UiIcon name="help" size={15} />
             <span className="infoTooltip" role="tooltip">
               {lineMode ? t("tl.infoLine") : t("tl.infoSection")}
             </span>
           </span>
         </div>
 
-        <div className="timelineHint">
-          {lineMode ? null : <>{t("tl.sectionsCount")} <code>{effectiveBeatCount}</code></>}
-        </div>
-
         <div className="timelineHeaderRight">
-          {/* Add section sits LEFT of the view toggle so the toggle stays anchored on
-              the right and doesn't jump when this button shows/hides between modes. */}
+          {/* Add section sits before the view toggle so the toggle stays anchored at the
+              end and doesn't jump when this button shows/hides between modes. */}
           {!lineMode && (
-            <button
-              type="button"
-              className="timelineAddSection"
-              style={{ marginRight: 4 }}
-              onClick={() => onInsertBeat(effectiveBeatCount - 1)}
-              title={t("tl.addSectionTitle")}
-            >
+            <button type="button" className="wm-ghost" onClick={() => onInsertBeat(effectiveBeatCount - 1)}>
+              <UiIcon name="plus" size={15} />
               {t("tl.addSection")}
+              <Tip label={t("tl.addSectionTitle")} align="end" />
             </button>
           )}
           {onSetStyle && (
-            <div style={{ display: "inline-flex", border: "1px solid var(--border-2)", borderRadius: 8, overflow: "hidden", marginRight: 4 }}>
+            <div className="tl-seg" role="group" aria-label={t("term.timeline")}>
               {([
-                { val: "section" as const, label: t("tl.toggleSections") },
-                { val: "line" as const, label: t("tl.toggleLine") },
+                { val: "section" as const, label: t("tl.toggleSections"), icon: "tiles" as const },
+                { val: "line" as const, label: t("tl.toggleLine"), icon: "timeline" as const },
               ]).map((opt) => {
                 const sel = (style ?? "section") === opt.val;
                 return (
-                  <button
-                    key={opt.val}
-                    type="button"
-                    onClick={() => onSetStyle(opt.val)}
-                    style={{
-                      border: "none",
-                      background: sel ? "var(--accent)" : "transparent",
-                      color: sel ? "#fff" : "var(--text-2)",
-                      cursor: "pointer",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      padding: "5px 12px",
-                    }}
-                  >
+                  <button key={opt.val} type="button" className={"tl-seg-btn" + (sel ? " is-active" : "")} aria-pressed={sel} onClick={() => onSetStyle(opt.val)}>
+                    <UiIcon name={opt.icon} size={14} />
                     {opt.label}
                   </button>
                 );
@@ -338,8 +292,9 @@ export default function Timeline({
             </div>
           )}
           {onClose && (
-            <button type="button" className="timelineAddSection" onClick={onClose} title={t("tl.closeTimeline")}>
-              {t("common.close")}
+            <button type="button" className="wm-tool" aria-label={t("tl.closeTimeline")} onClick={onClose}>
+              <UiIcon name="x" size={16} />
+              <Tip label={t("tl.closeTimeline")} align="end" />
             </button>
           )}
         </div>
@@ -373,69 +328,20 @@ export default function Timeline({
           {beats.map((beat) => {
             const beatLabels = labelsByBeat.get(beat) ?? [];
             const beatDocs = docsByBeat.get(beat) ?? [];
+            const title = sectionTitleFor(beat);
+            const isOpen = pop?.beat === beat;
 
             return (
               <TimelineSlot key={beat} beat={beat}>
                 {timelineCovers[beat] && (
-                  <div style={{ position: "relative", marginBottom: 6 }}>
-                    <img
-                      src={timelineCovers[beat]}
-                      style={{
-                        width: "100%",
-                        height: 90,
-                        objectFit: "cover",
-                        borderRadius: 6,
-                        border: "1px solid var(--border-2)",
-                        display: "block",
-                      }}
-                    />
-                    <div style={{ position: "absolute", top: 5, right: 5, display: "flex", gap: 4 }}>
-                      <label
-                        title={t("tl.replaceCover")}
-                        style={{
-                          display: "grid",
-                          placeItems: "center",
-                          width: 24,
-                          height: 24,
-                          borderRadius: 6,
-                          background: "rgba(0,0,0,0.55)",
-                          border: "1px solid rgba(255,255,255,0.15)",
-                          cursor: "pointer",
-                          fontSize: 12,
-                          color: "#fff",
-                        }}
-                      >
-                        ↑
-                        <input
-                          type="file"
-                          accept="image/*"
-                          style={{ display: "none" }}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) onUploadCover(beat, f);
-                            e.currentTarget.value = "";
-                          }}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        title={t("tl.removeCover")}
-                        onClick={(e) => { e.stopPropagation(); onRemoveCover(beat); }}
-                        style={{
-                          display: "grid",
-                          placeItems: "center",
-                          width: 24,
-                          height: 24,
-                          borderRadius: 6,
-                          background: "rgba(0,0,0,0.55)",
-                          border: "1px solid rgba(255,255,255,0.15)",
-                          cursor: "pointer",
-                          fontSize: 13,
-                          color: "#fff",
-                          padding: 0,
-                        }}
-                      >
-                        ✕
+                  <div className="tl-cover">
+                    <img src={timelineCovers[beat]} alt="" />
+                    <div className="tl-cover-actions">
+                      <button type="button" className="tl-cover-btn" aria-label={t("tl.replaceCover")} title={t("tl.replaceCover")} onClick={() => openCoverPicker(beat)}>
+                        <UiIcon name="image" size={14} />
+                      </button>
+                      <button type="button" className="tl-cover-btn" aria-label={t("tl.removeCover")} title={t("tl.removeCover")} onClick={(e) => { e.stopPropagation(); onRemoveCover(beat); }}>
+                        <UiIcon name="trash" size={14} />
                       </button>
                     </div>
                   </div>
@@ -445,6 +351,7 @@ export default function Timeline({
                   {editingSection === beat ? (
                     <input
                       autoFocus
+                      className="tl-title-input"
                       value={sectionDraft}
                       placeholder={`${t("tl.sectionWord")} ${beat + 1}`}
                       onChange={(e) => setSectionDraft(e.target.value)}
@@ -453,77 +360,61 @@ export default function Timeline({
                         if (e.key === "Enter") { e.preventDefault(); commitSectionTitle(beat); }
                         else if (e.key === "Escape") { e.preventDefault(); setEditingSection(null); }
                       }}
-                      style={{
-                        font: "inherit",
-                        fontWeight: 700,
-                        maxWidth: 160,
-                        borderRadius: 6,
-                        border: "1px solid var(--border-2)",
-                        background: "var(--bg-surface)",
-                        color: "var(--text)",
-                        padding: "2px 6px",
-                      }}
                     />
                   ) : (
                     <button
                       type="button"
-                      className="timelineSlotIndex"
+                      className="tl-title"
                       title={onRenameSection ? t("tl.renameSection") : undefined}
-                      onClick={() => {
-                        if (!onRenameSection) return;
-                        setSectionDraft(sectionTitles?.[beat] ?? "");
-                        setEditingSection(beat);
-                      }}
-                      style={{ cursor: onRenameSection ? "text" : "default", display: "inline-flex", alignItems: "center", gap: 5, border: "none", background: "transparent" }}
+                      onClick={() => startRename(beat)}
+                      style={{ cursor: onRenameSection ? "text" : "default" }}
                     >
-                      <span>{sectionTitleFor(beat)}</span>
-                      {onRenameSection && <span aria-hidden style={{ opacity: 0.6, fontSize: "0.85em" }}>✎</span>}
+                      <span className="tl-title-text">{title}</span>
+                      {onRenameSection && <UiIcon name="pencil" size={12} className="tl-title-pen" />}
                     </button>
                   )}
-                  <div className="timelineSlotActions">
+                  <div className={"timelineSlotActions" + (isOpen ? " is-open" : "")}>
                     <button
                       type="button"
-                      className="timelineIconBtn"
-                      title={t("tl.insertSectionTitle")}
-                      onClick={() => onInsertBeat(beat)}
+                      className={"wm-tool tl-mini" + (isOpen && pop?.kind === "add" ? " is-active no-tip" : "")}
+                      aria-label={t("tl.addTo", "Add to this section")}
+                      aria-haspopup="menu"
+                      onClick={(e) => openPop("add", beat, e.currentTarget)}
                     >
-                      ＋
+                      <UiIcon name="plus" size={15} />
+                      <Tip label={t("tl.addTo", "Add to this section")} align="end" />
                     </button>
                     <button
                       type="button"
-                      className="timelineIconBtn danger"
-                      title={t("tl.removeSectionTitle")}
-                      onClick={() => removeSection(beat)}
+                      className={"wm-tool tl-mini" + (isOpen && pop?.kind === "more" ? " is-active no-tip" : "")}
+                      aria-label={t("tl.sectionMenu", "Section options")}
+                      aria-haspopup="menu"
+                      onClick={(e) => openPop("more", beat, e.currentTarget)}
                     >
-                      ✕
+                      <UiIcon name="more" size={15} />
+                      <Tip label={t("tl.sectionMenu", "Section options")} align="end" />
                     </button>
                   </div>
                 </div>
 
                 {beatLabels.length > 0 && (
-                  <div className="timelineLabels" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  <div className="timelineLabels">
                     {beatLabels.map((l) => {
                       const col = collectionById.get(l.collectionId);
                       const row = col?.rows.find((r) => r.id === l.entityId) ?? null;
-                      const text = row ? getRowLabel(row) : `${l.collectionId}:${l.entityId}`;
-                      const color = col?.color;
-
+                      const text = row ? entityLabel(row) : `${l.collectionId}:${l.entityId}`;
+                      const color = col?.color ?? "var(--text-2)";
                       return (
-                        <div
-                          key={l.id}
-                          style={labelPillStyle(color)}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectEntity(l.collectionId, l.entityId);
-                          }}
-                          title={t("tl.openInCollections")}
-                        >
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {text}
-                          </span>
-
+                        <div key={l.id} className="tl-rec" title={t("tl.openRecord", "Open record")}>
+                          <button type="button" className="tl-rec-open" onClick={(e) => { e.stopPropagation(); onSelectEntity(l.collectionId, l.entityId); }}>
+                            <span className="tl-rec-dot" style={{ background: color }} />
+                            <span className="tl-rec-name">{text}</span>
+                          </button>
                           <button
                             type="button"
+                            className="tl-rec-x"
+                            aria-label={t("tl.removeRecordTitle")}
+                            title={t("tl.removeRecordTitle")}
                             onClick={async (e) => {
                               e.stopPropagation();
                               const ok = await appModal.confirm({
@@ -536,18 +427,8 @@ export default function Timeline({
                               if (!ok) return;
                               onDeleteLabel(l.id);
                             }}
-                            title={t("tl.removeRecordTitle")}
-                            style={{
-                              border: "none",
-                              background: "transparent",
-                              color: color ?? "var(--text-dim)",
-                              cursor: "pointer",
-                              padding: 0,
-                              fontSize: 12,
-                              lineHeight: 1,
-                            }}
                           >
-                            ✕
+                            <UiIcon name="x" size={12} />
                           </button>
                         </div>
                       );
@@ -556,150 +437,31 @@ export default function Timeline({
                 )}
 
                 <div className="timelineDocs">
-                    {beatDocs.length === 0 ? (
-                      <div className="timelineEmpty">
-                        <div className="timelineEmptyDot" />
-                        <div className="timelineEmptyText">{t("tl.dropDocs")}</div>
-                      </div>
-                    ) : (
-                      beatDocs.map((d) => (
-                        <TimelineDocChip key={d.id} docId={d.id} title={t("tl.dragOrOpen")} onClick={() => onOpenDoc(d.id)}>
-                          <span
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              whiteSpace: "normal",
-                              overflowWrap: "anywhere",
-                              wordBreak: "break-word",
-                              lineHeight: 1.25,
-                            }}
-                          >
-                            {d.title}
-                          </span>
-
-                          <button
-                            type="button"
-                            className="timelineDocRemove"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onMoveDoc(d.id, -1);
-                            }}
-                            title={t("tl.removeFromTimeline")}
-                          >
-                            ✕
-                          </button>
-                        </TimelineDocChip>
-                      ))
-                    )}
-                  </div>
-
-                {/* Per-section add controls */}
-                <div className="timelineAddRow">
-                  {addDocBeat === beat ? (
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <select
-                        className="timelineMiniSelect"
-                        autoFocus
-                        value=""
-                        onChange={(e) => assignDocToBeat(beat, e.target.value)}
-                      >
-                        <option value="">
-                          {unassignedDocs.length > 0 ? t("wmap.selectDocument") : t("tl.noUnassignedDocs")}
-                        </option>
-                        {unassignedDocs.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.title}
-                          </option>
-                        ))}
-                      </select>
-                      <button type="button" className="timelinePickerCancel" onClick={closePickers} title={t("common.cancel")}>
-                        ✕
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="timelineAddBtn"
-                      onClick={() => {
-                        closePickers();
-                        setAddDocBeat(beat);
-                      }}
-                    >
-                      {t("tl.attachDoc")}
+                  {beatDocs.length === 0 && beatLabels.length === 0 ? (
+                    <button type="button" className="tl-empty" onClick={(e) => openPop("doc", beat, e.currentTarget)}>
+                      <UiIcon name="plus" size={14} />
+                      {t("tl.emptySection", "Add or drop a document")}
                     </button>
-                  )}
-
-                  {addLabelBeat === beat ? (
-                    <div className="timelineLabelPicker">
-                      <select
-                        className="timelineMiniSelect"
-                        autoFocus
-                        value={labelCollectionId}
-                        onChange={(e) => setLabelCollectionId(e.target.value)}
-                      >
-                        <option value="">{t("tl.selectTable")}</option>
-                        {collections.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        className="timelineMiniSelect"
-                        value={labelEntityId}
-                        disabled={!labelCollectionId}
-                        onChange={(e) => setLabelEntityId(e.target.value)}
-                      >
-                        <option value="">{t("tl.selectRecord")}</option>
-                        {(collectionById.get(labelCollectionId as Id)?.rows ?? []).map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {getRowLabel(r)}
-                          </option>
-                        ))}
-                      </select>
-
-                      <div className="timelinePickerActions">
+                  ) : (
+                    beatDocs.map((d) => (
+                      <TimelineDocChip key={d.id} docId={d.id} title={t("tl.dragOrOpen")} onClick={() => onOpenDoc(d.id)}>
+                        <UiIcon name="file" size={14} className="tl-doc-icon" />
+                        <span className="tl-doc-title">{d.title}</span>
                         <button
                           type="button"
-                          className="timelinePickerAdd"
-                          disabled={!labelCollectionId || !labelEntityId}
-                          onClick={() => addLabelToBeat(beat)}
+                          className="timelineDocRemove"
+                          aria-label={t("tl.removeFromTimeline")}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMoveDoc(d.id, -1);
+                          }}
+                          title={t("tl.removeFromTimeline")}
                         >
-                          {t("tl.addRecord")}
+                          <UiIcon name="x" size={13} />
                         </button>
-                        <button type="button" className="timelinePickerCancel" onClick={closePickers}>
-                          {t("common.cancel")}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="timelineAddBtn"
-                      onClick={() => {
-                        closePickers();
-                        setAddLabelBeat(beat);
-                      }}
-                    >
-                      {t("tl.attachRecord")}
-                    </button>
-                  )}
-
-                  {!timelineCovers[beat] && (
-                    <label className="timelineAddBtn" title={t("tl.addCoverTitle")}>
-                      {t("tl.addCover")}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: "none" }}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) onUploadCover(beat, f);
-                          e.currentTarget.value = "";
-                        }}
-                      />
-                    </label>
+                      </TimelineDocChip>
+                    ))
                   )}
                 </div>
               </TimelineSlot>
@@ -710,15 +472,157 @@ export default function Timeline({
       <DragOverlay>
         {draggingDocId ? (
           <div className="timelineDocChip" style={{ cursor: "grabbing", boxShadow: "0 6px 18px rgba(0,0,0,0.25)" }}>
-            {documents.find((d) => d.id === draggingDocId)?.title}
+            <UiIcon name="file" size={14} className="tl-doc-icon" />
+            <span className="tl-doc-title">{documents.find((d) => d.id === draggingDocId)?.title}</span>
           </div>
         ) : null}
       </DragOverlay>
       </DndContext>
       )}
+
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f && coverBeatRef.current != null) onUploadCover(coverBeatRef.current, f);
+          e.currentTarget.value = "";
+        }}
+      />
+
+      {pop && pop.kind === "add" && (
+        <Anchored rect={pop.rect} onClose={closePop} menu>
+          <div className="app-menu tl-menu" role="menu" aria-label={t("tl.addTo", "Add to this section")} onKeyDown={menuKeys}>
+            <button type="button" role="menuitem" className="app-menu-item" onClick={() => setPop({ ...pop, kind: "doc" })}>
+              <UiIcon name="file" />
+              <span className="app-menu-label">{t("tl.addDocItem", "Document…")}</span>
+            </button>
+            <button type="button" role="menuitem" className="app-menu-item" onClick={() => setPop({ ...pop, kind: "record" })}>
+              <UiIcon name="table" />
+              <span className="app-menu-label">{t("tl.addRecordItem", "Record…")}</span>
+            </button>
+            <button type="button" role="menuitem" className="app-menu-item" onClick={() => { closePop(); openCoverPicker(popBeat); }}>
+              <UiIcon name="image" />
+              <span className="app-menu-label">{timelineCovers[popBeat] ? t("tl.replaceCover") : t("tl.addCoverItem", "Cover image…")}</span>
+            </button>
+          </div>
+        </Anchored>
+      )}
+      {pop && pop.kind === "more" && (
+        <Anchored rect={pop.rect} onClose={closePop} menu>
+          <div className="app-menu tl-menu" role="menu" aria-label={t("tl.sectionMenu", "Section options")} onKeyDown={menuKeys}>
+            {onRenameSection && (
+              <button type="button" role="menuitem" className="app-menu-item" onClick={() => { closePop(); startRename(popBeat); }}>
+                <UiIcon name="pencil" />
+                <span className="app-menu-label">{t("tl.renameSection")}</span>
+              </button>
+            )}
+            <button type="button" role="menuitem" className="app-menu-item" onClick={() => { closePop(); onInsertBeat(popBeat); }}>
+              <UiIcon name="plus" />
+              <span className="app-menu-label">{t("tl.insertSectionTitle")}</span>
+            </button>
+            <button type="button" role="menuitem" className="app-menu-item" onClick={() => { closePop(); openCoverPicker(popBeat); }}>
+              <UiIcon name="image" />
+              <span className="app-menu-label">{timelineCovers[popBeat] ? t("tl.replaceCover") : t("tl.addCoverItem", "Cover image…")}</span>
+            </button>
+            {timelineCovers[popBeat] && (
+              <button type="button" role="menuitem" className="app-menu-item" onClick={() => { closePop(); onRemoveCover(popBeat); }}>
+                <UiIcon name="eyeOff" />
+                <span className="app-menu-label">{t("tl.removeCover")}</span>
+              </button>
+            )}
+            <div className="app-menu-sep" />
+            <button type="button" role="menuitem" className="app-menu-item is-danger" onClick={() => { closePop(); removeSection(popBeat); }}>
+              <UiIcon name="trash" />
+              <span className="app-menu-label">{t("tl.removeSectionTitle")}</span>
+            </button>
+          </div>
+        </Anchored>
+      )}
+      {pop && pop.kind === "doc" && (
+        <Anchored rect={pop.rect} onClose={closePop}>
+          <PickerPopover
+            title={t("tl.pickDocTitle", "Add a document to {s}").replace("{s}", sectionTitleFor(popBeat))}
+            icon="file"
+            placeholder={t("wmap.searchDocs")}
+            items={docPickerItems(popBeat)}
+            emptyText={t("tl.noDocsYet", "No documents yet. Write one first, then add it here.")}
+            noMatchText={t("wmap.noMatches")}
+            footer={t("wmap.pickerFooter")}
+            onPick={(it) => { onMoveDoc(it.id as Id, popBeat); closePop(); }}
+            onClose={closePop}
+          />
+        </Anchored>
+      )}
+      {pop && pop.kind === "record" && (
+        <Anchored rect={pop.rect} onClose={closePop}>
+          <PickerPopover
+            title={t("tl.pickRecordTitle", "Add a record to {s}").replace("{s}", sectionTitleFor(popBeat))}
+            icon="database"
+            placeholder={t("wmap.searchRecords")}
+            items={recordPickerItems(popBeat)}
+            filters={collections.filter((c) => c.rows.length > 0).map((c) => ({ id: c.id, label: c.name, color: c.color }))}
+            allLabel={t("wmap.allTables")}
+            emptyText={t("tl.noRecordsYet", "No records yet. Add some in the Database first.")}
+            noMatchText={t("wmap.noMatches")}
+            footer={t("wmap.pickerFooter")}
+            onPick={(it) => {
+              const [colId, rowId] = it.id.split("::");
+              onAddEntityLabel(popBeat, colId as Id, rowId as Id);
+              closePop();
+            }}
+            onClose={closePop}
+          />
+        </Anchored>
+      )}
     </div>
   );
 }
+
+// Arrow keys / Home / End / Esc inside a small app-menu.
+function menuKeys(e: React.KeyboardEvent<HTMLDivElement>) {
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".app-menu-item"));
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  let next = -1;
+  if (e.key === "ArrowDown") next = (i + 1) % items.length;
+  else if (e.key === "ArrowUp") next = (i - 1 + items.length) % items.length;
+  else if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = items.length - 1;
+  if (next >= 0) { e.preventDefault(); items[next]?.focus(); }
+}
+
+// A popover or menu anchored to a button's on-screen rect, rendered in a portal so the
+// timeline's scrolling cards (and the bottom strip on web) never clip it. It opens
+// upwards when there isn't room below and lines up with the anchor's end edge when it
+// would run off the side.
+const Anchored: React.FC<{ rect: DOMRect; onClose: () => void; menu?: boolean; children: React.ReactNode }> = ({ rect, onClose, menu, children }) => {
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  const need = menu ? 220 : 430;
+  const up = window.innerHeight - rect.bottom < need && rect.top > window.innerHeight - rect.bottom;
+  const rtl = document.documentElement.dir === "rtl";
+  const width = menu ? 240 : 340;
+  const end = rtl ? rect.right - width < 8 : rect.left + width > window.innerWidth - 8;
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } };
+    window.addEventListener("keydown", onKey);
+    // Menus: put the keyboard on the first row, like the top bar menus.
+    if (menu) ref.current?.querySelector<HTMLElement>(".app-menu-item")?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu, onClose]);
+  return createPortal(
+    <div
+      ref={ref}
+      className={"tl-anchor" + (up ? " is-up" : "") + (end ? " is-end" : "")}
+      style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+    >
+      {menu && <div className="wm-scrim" onMouseDown={onClose} />}
+      {children}
+    </div>,
+    document.body
+  );
+};
 
 // ── Line-style (Gantt) timeline ───────────────────────────────────────────────
 interface LineTimelineProps {
@@ -773,6 +677,12 @@ function LineTimeline({
   const [pendingEntId, setPendingEntId] = React.useState("");
   const [cursorPct, setCursorPct] = React.useState<number | null>(null);
   const armedRef = React.useRef(false);
+  const [picker, setPicker] = React.useState<"doc" | "record" | null>(null);
+  const [pickerRect, setPickerRect] = React.useState<DOMRect | null>(null);
+  const openPicker = (kind: "doc" | "record", el: HTMLElement) => {
+    setPickerRect(el.getBoundingClientRect());
+    setPicker(kind);
+  };
 
   const clamp01 = (n: number) => Math.max(0, Math.min(100, n));
   const pctFromX = (clientX: number) => {
@@ -820,7 +730,7 @@ function LineTimeline({
     for (const pin of linePins) {
       const col = collectionById.get(pin.collectionId);
       const row = col?.rows.find((r) => r.id === pin.entityId) ?? null;
-      out.push({ kind: "pin", id: pin.id, label: row ? getRowLabel(row) : pin.entityId, color: col?.color ?? "var(--text-2)", start: pin.start, end: pin.end, order: pin.order ?? i, open: () => onSelectEntity(pin.collectionId, pin.entityId) });
+      out.push({ kind: "pin", id: pin.id, label: row ? entityLabel(row) : pin.entityId, color: col?.color ?? "var(--text-2)", start: pin.start, end: pin.end, order: pin.order ?? i, open: () => onSelectEntity(pin.collectionId, pin.entityId) });
       i++;
     }
     out.sort((a, b) => a.order - b.order);
@@ -950,8 +860,10 @@ function LineTimeline({
       ? docById.get(pendingDocId as Id)?.title || ""
       : (() => {
           const r = collectionById.get(pendingColId as Id)?.rows.find((x) => x.id === pendingEntId);
-          return r ? getRowLabel(r) : "";
+          return r ? entityLabel(r) : "";
         })();
+
+  const placeColor = placeMode === "record" ? (collectionById.get(pendingColId as Id)?.color ?? "var(--accent)") : "var(--accent)";
 
   React.useEffect(() => { armedRef.current = armed; }, [armed]);
 
@@ -975,11 +887,11 @@ function LineTimeline({
   };
 
   React.useEffect(() => {
-    if (placeMode === "none") return;
+    if (placeMode === "none" || picker) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cancelPlace(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [placeMode]);
+  }, [placeMode, picker]);
 
   const ticks = [0, 25, 50, 75, 100];
   const rowH = ROW_H;
@@ -995,69 +907,85 @@ function LineTimeline({
     </>
   );
 
-  const selectStyle: React.CSSProperties = { height: 30 };
-  const activeBtn: React.CSSProperties = { background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" };
-  const menuItem: React.CSSProperties = { display: "block", width: "100%", textAlign: "start", border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "7px 12px", fontSize: 13, whiteSpace: "nowrap" };
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding: "10px 16px", boxSizing: "border-box", gap: 12, userSelect: dragging ? "none" : "auto" }}>
-      {/* Add controls — pick what to add, then click the line to drop it (like the map). */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        {/* Add document */}
+      {/* Pick what to add, then click the line to drop it (same flow as the world map). */}
+      <div className="tl-linebar">
         <button
           type="button"
-          className="timelineAddBtn"
-          style={placeMode === "doc" ? activeBtn : undefined}
-          onClick={() => (placeMode === "doc" ? cancelPlace() : (cancelPlace(), setPlaceMode("doc")))}
+          className={"wm-ghost" + (picker === "doc" || placeMode === "doc" ? " is-open" : "")}
+          onClick={(e) => openPicker("doc", e.currentTarget)}
         >
+          <UiIcon name="file" size={15} />
           {t("tl.addDocument")}
         </button>
-        {placeMode === "doc" && (
-          <select
-            className="timelineMiniSelect"
-            style={selectStyle}
-            autoFocus
-            value={pendingDocId}
-            onChange={(e) => setPendingDocId(e.target.value)}
-          >
-            <option value="">{unplacedDocs.length ? t("wmap.selectDocument") : t("tl.allDocsAdded")}</option>
-            {unplacedDocs.map((d) => (
-              <option key={d.id} value={d.id}>{d.title}</option>
-            ))}
-          </select>
-        )}
-
-        {/* Add record */}
         <button
           type="button"
-          className="timelineAddBtn"
-          style={placeMode === "record" ? activeBtn : undefined}
-          onClick={() => (placeMode === "record" ? cancelPlace() : (cancelPlace(), setPlaceMode("record")))}
+          className={"wm-ghost" + (picker === "record" || placeMode === "record" ? " is-open" : "")}
+          onClick={(e) => openPicker("record", e.currentTarget)}
         >
-          {t("tl.addRecord")}
+          <UiIcon name="table" size={15} />
+          {t("tl.addRecordLine")}
         </button>
-        {placeMode === "record" && (
-          <select className="timelineMiniSelect" style={selectStyle} value={pendingColId} onChange={(e) => { setPendingColId(e.target.value); setPendingEntId(""); }}>
-            <option value="">{t("cond.phTable")}</option>
-            {collections.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        )}
-        {placeMode === "record" && pendingColId && (
-          <select className="timelineMiniSelect" style={selectStyle} value={pendingEntId} onChange={(e) => setPendingEntId(e.target.value)}>
-            <option value="">{t("cond.phRecord")}</option>
-            {(collectionById.get(pendingColId as Id)?.rows ?? []).map((r) => (
-              <option key={r.id} value={r.id}>{getRowLabel(r)}</option>
-            ))}
-          </select>
+        {armed && (
+          <div className="tl-placing" role="status">
+            <UiIcon name={placeMode === "doc" ? "file" : "table"} size={15} style={{ color: placeColor }} />
+            <b>{placeName}</b>
+            <span>{t("tl.clickLineWhere", "Click the line where it goes")}</span>
+            <button type="button" className="wm-ghost" onClick={(e) => openPicker(placeMode === "doc" ? "doc" : "record", e.currentTarget)}>{t("wmap.changePick")}</button>
+            <button type="button" className="wm-ghost" onClick={cancelPlace}>
+              {t("common.cancel")} <kbd>Esc</kbd>
+            </button>
+          </div>
         )}
       </div>
 
-      {armed && (
-        <div style={{ fontSize: 11, color: "var(--accent-text)" }}>
-          {t("tl.clickLineToPlace")} <b>{placeName}</b>. {t("tl.pressEsc")}
-        </div>
+      {picker && pickerRect && (
+        <Anchored rect={pickerRect} onClose={() => setPicker(null)}>
+          {picker === "doc" ? (
+            <PickerPopover
+              title={t("tl.placeDocTitle", "Put a document on the line")}
+              icon="file"
+              placeholder={t("wmap.searchDocs")}
+              items={unplacedDocs.map((d) => ({ id: d.id, label: d.title || d.id, sub: (d.folderPath ?? []).join(" / ") || undefined }))}
+              emptyText={documents.length ? t("tl.allDocsAdded") : t("tl.noDocsYet", "No documents yet. Write one first, then add it here.")}
+              noMatchText={t("wmap.noMatches")}
+              footer={t("wmap.pickerFooter")}
+              onPick={(it) => { setPicker(null); armedRef.current = true; setPendingColId(""); setPendingEntId(""); setPendingDocId(it.id); setPlaceMode("doc"); }}
+              onClose={() => setPicker(null)}
+            />
+          ) : (
+            <PickerPopover
+              title={t("tl.placeRecordTitle", "Put a record on the line")}
+              icon="database"
+              placeholder={t("wmap.searchRecords")}
+              items={collections.flatMap((c) => c.rows.map((r) => ({
+                id: `${c.id}::${r.id}`,
+                label: entityLabel(r),
+                sub: c.name,
+                group: c.id,
+                color: c.color,
+                tag: linePins.some((p) => p.collectionId === c.id && p.entityId === r.id) ? t("tl.onLineTag", "On the line") : undefined,
+              })))}
+              filters={collections.filter((c) => c.rows.length > 0).map((c) => ({ id: c.id, label: c.name, color: c.color }))}
+              allLabel={t("wmap.allTables")}
+              emptyText={t("tl.noRecordsYet", "No records yet. Add some in the Database first.")}
+              noMatchText={t("wmap.noMatches")}
+              footer={t("wmap.pickerFooter")}
+              onPick={(it) => {
+                const [colId, rowId] = it.id.split("::");
+                setPicker(null);
+                armedRef.current = true;
+                setPendingDocId("");
+                setPendingColId(colId);
+                setPendingEntId(rowId);
+                setPlaceMode("record");
+              }}
+              onClose={() => setPicker(null)}
+            />
+          )}
+        </Anchored>
       )}
 
       {/* Scrollable lanes */}
@@ -1156,22 +1084,29 @@ function LineTimeline({
       {menu && (() => {
         const it = items.find((x) => x.kind === menu.kind && x.id === menu.id);
         if (!it) return null;
-        const MW = 180, MH = 92;
-        const left = Math.min(menu.x, (typeof window !== "undefined" ? window.innerWidth : 9999) - MW - 8);
-        const top = Math.min(menu.y, (typeof window !== "undefined" ? window.innerHeight : 9999) - MH - 8);
-        return (
+        const MW = 220, MH = 130;
+        const left = Math.min(menu.x, window.innerWidth - MW - 8);
+        const top = Math.min(menu.y, window.innerHeight - MH - 8);
+        return createPortal(
           <>
-            <div style={{ position: "fixed", inset: 0, zIndex: 200 }} onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
-            <div style={{ position: "fixed", left, top, zIndex: 201, background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 8, padding: 4, boxShadow: "0 10px 25px rgba(0,0,0,0.4)", minWidth: 160 }}>
-              <button type="button" style={menuItem} onClick={() => { toggleRange(it); setMenu(null); }}>
-                {it.end == null ? t("tl.allowRange") : t("tl.turnOffRange")}
+            <div className="wm-scrim" style={{ zIndex: 300 }} onMouseDown={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+            <div className="app-menu" role="menu" style={{ position: "fixed", left, top, width: MW, zIndex: 301 }} onKeyDown={(e) => { if (e.key === "Escape") setMenu(null); else menuKeys(e); }}>
+              <button type="button" role="menuitem" className="app-menu-item" autoFocus onClick={() => { setMenu(null); it.open(); }}>
+                <UiIcon name={it.kind === "doc" ? "file" : "table"} />
+                <span className="app-menu-label">{t("tl.openItem", "Open")}</span>
               </button>
-              <div style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />
-              <button type="button" style={{ ...menuItem, color: "var(--danger-text)" }} onClick={() => { const t = it; setMenu(null); removeItem(t); }}>
-                {t("tl.removeFromLine")}
+              <button type="button" role="menuitem" className="app-menu-item" onClick={() => { toggleRange(it); setMenu(null); }}>
+                <UiIcon name="timeline" />
+                <span className="app-menu-label">{it.end == null ? t("tl.allowRange") : t("tl.turnOffRange")}</span>
+              </button>
+              <div className="app-menu-sep" />
+              <button type="button" role="menuitem" className="app-menu-item is-danger" onClick={() => { const x = it; setMenu(null); removeItem(x); }}>
+                <UiIcon name="trash" />
+                <span className="app-menu-label">{t("tl.removeFromLine")}</span>
               </button>
             </div>
-          </>
+          </>,
+          document.body
         );
       })()}
     </div>
