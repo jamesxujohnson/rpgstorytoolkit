@@ -205,6 +205,8 @@ const FREE_DOC_LIMIT = 3;
 // documents don't count toward the free limit (they used to fill 2 of the 3 slots).
 const ownDocCount = (p: Project | null | undefined) =>
   (p?.documents ?? []).filter((d) => !d.starter && !isSeedDocTitle(d.title)).length;
+// Desktop has no account to make, so its first-steps card leaves that step out.
+const DESKTOP_FIRST_STEPS: FirstStepId[] = FIRST_STEPS.filter((s) => s !== "account");
 // An untouched example project (what a brand-new guest gets): safe to replace with
 // the welcome flow's own world.
 const looksLikeFreshExample = (p: Project) =>
@@ -1239,13 +1241,23 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Web: a brand-new guest on the untouched example gets the welcome flow instead
   // (src/WelcomeFlow.tsx), which builds their own world. "restart" = File → Start over.
   const [welcomeMode, setWelcomeMode] = useState<null | "first" | "restart">(null);
+  // Desktop: set right before a brand-new project folder is loaded (launcher Create /
+  // File → Create new project), so its example content gets the welcome every time.
+  const justCreatedVaultRef = useRef(false);
   useEffect(() => {
     if (!project) return;
+    const justCreated = justCreatedVaultRef.current;
+    justCreatedVaultRef.current = false;
+    if (isDesktop && justCreated && looksLikeFreshExample(project)) {
+      setPersonaPromptOpen(false);
+      setWelcomeMode("first");
+      return;
+    }
     if (getPersona()) return;
     if (typeof window !== "undefined" && window.localStorage.getItem("evenstory_persona_asked")) return;
-    if (!isDesktop && looksLikeFreshExample(project)) {
+    if (looksLikeFreshExample(project)) {
       setWelcomeMode("first");
-      track("welcome_shown");
+      if (!isDesktop) track("welcome_shown");
       return;
     }
     setPersonaPromptOpen(true);
@@ -1276,10 +1288,45 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   /** ---------- Welcome flow, first steps, start over ---------- */
-  // Replace the open (web) project with a new one, keeping its identity and row, and
-  // land on `openDocId` in a single pane. Saves straight away.
+  // Replace the open project with a new one, keeping its identity and row (web) or
+  // folder (desktop), and land on `openDocId` in a single pane. Saves straight away.
   const replaceOpenProject = (next: Project, openDocId: string) => {
     const current = projectRef.current;
+    if (isDesktop) {
+      // Only ever called on an untouched example (no assets), so just its derived files go:
+      // its .md / .json move to the Trash first, then the folder takes the world's name.
+      const prev = current;
+      const rowId0 = projectRowId;
+      const normalizedD = normalizeLoadedProject(next);
+      normalizedD.id = prev?.id ?? normalizedD.id;
+      normalizedD.name = next.name;
+      setProject(normalizedD);
+      setIsDirty(true);
+      commitSplit(null); commitOtherPage(null); setDualTool(null); setFocusView("doc");
+      setActiveDatasetId(null); setRecordPage(null); setAssetBrowserCol(null);
+      setShowAssetsTree(!!normalizedD.view?.uiShowAssetsTree);
+      setShowDialogueTree(!!normalizedD.view?.uiShowDialogueTree);
+      setActiveDocId(openDocId);
+      setActiveCollectionId(normalizedD.collections[0]?.id ?? "");
+      void (async () => {
+        if (prev) {
+          for (const d of prev.documents) {
+            await platform.trashVaultPath(`documents/${docVaultSegments(d.folderPath, d.title).join("/")}.md`).catch(() => {});
+          }
+          for (const c of prev.collections) {
+            await platform.trashVaultPath(`tables/${colVaultSegments(c.folderPath, c.name).join("/")}.json`).catch(() => {});
+          }
+        }
+        let rowId = rowId0 ?? undefined;
+        if (prev?.name !== normalizedD.name) {
+          const newPath = await renameVaultFolder(normalizedD.name).catch(() => null);
+          if (newPath && newPath !== rowId) { rowId = newPath; setProjectRowId(newPath); }
+          setRecentVaults(getRecentVaults());
+        }
+        await saveProjectToSupabase(normalizedD, rowId);
+      })();
+      return;
+    }
     const normalized = normalizeLoadedProject(next);
     normalized.id = current?.id ?? normalized.id;
     normalized.name = next.name;
@@ -1334,6 +1381,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setFirstSteps((st) => (st ? { ...st, done: { ...(st.done ?? {}), ...Object.fromEntries(newly.map((s) => [s, true])) } } : st));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstStepsDone]);
+  // Desktop opens the map in its own window (worldMapOpen stays false), so it ticks here.
+  const markMapStep = () => { if (firstSteps && !firstSteps.map) setFirstSteps((st) => (st ? { ...st, map: true } : st)); };
   useEffect(() => { if (worldMapOpen && firstSteps && !firstSteps.map) setFirstSteps((st) => (st ? { ...st, map: true } : st)); }, [worldMapOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finishWelcome = (answers: StarterAnswers) => {
@@ -4938,6 +4987,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       } else {
         resolved = opts?.create ? await createVaultFolder() : await pickVaultFolder();
         if (!resolved) return;
+        if (opts?.create) justCreatedVaultRef.current = true;
       }
       setNeedsVaultPicker(false);
       setLoadingInit(true);
@@ -4983,6 +5033,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try {
       const chosen = await createVaultFolder();
       if (!chosen) return;
+      justCreatedVaultRef.current = true;
       setLoadingInit(true);
       await loadOrCreateProject(userId ?? "local");
       setRecentVaults(getRecentVaults());
@@ -9513,7 +9564,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     toggleConditions: () => setShowDialogueTree((v) => !v),
     cycleTheme: () => cycleTheme(),
     openTimeline: () => { trackFeature("timeline"); openTimelineWindow(); },
-    openWorldMap: () => { trackFeature("world_map"); openWorldMapWindow(); },
+    openWorldMap: () => { trackFeature("world_map"); markMapStep(); openWorldMapWindow(); },
   };
   const nativeMenuActionsRef = useRef(nativeMenuActions);
   nativeMenuActionsRef.current = nativeMenuActions;
@@ -11498,6 +11549,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       {!welcomeMode && firstSteps && firstStepsDone && (
         <FirstStepsCard
           done={firstStepsDone}
+          steps={isDesktop ? DESKTOP_FIRST_STEPS : undefined}
           onAccount={isGuest && onRequestSignup ? () => { track("account_prompt_accepted", { reason: "first_steps" }); onRequestSignup(); } : undefined}
           onDismiss={() => { track("first_steps_dismissed"); setFirstSteps(() => null); }}
         />
@@ -12367,7 +12419,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         // Web: Alt+click opens it beside instead of full width.
                         if (!isDesktop && e.altKey) { openBeside({ kind: "tool", tool }); return; }
                         if (tool === "timeline") { trackFeature("timeline"); isDesktop ? openTimelineWindow() : setTimelineVisible(true); }
-                        else { trackFeature("world_map"); isDesktop ? openWorldMapWindow() : setWorldMapOpen(true); }
+                        else { trackFeature("world_map"); if (isDesktop) { markMapStep(); openWorldMapWindow(); } else setWorldMapOpen(true); }
                       }}
                       role="menuitem" className="app-menu-item" data-testid={"tools-open-" + tool}
                     >

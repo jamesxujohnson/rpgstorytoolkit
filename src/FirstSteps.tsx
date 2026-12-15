@@ -15,7 +15,9 @@ export const FirstStepsCard: React.FC<{
   /** Shown instead of the account step's hint when there's nothing to sign up for. */
   onAccount?: () => void;
   onDismiss: () => void;
-}> = ({ done, onAccount, onDismiss }) => {
+  /** Which steps to list (desktop leaves out "account"). */
+  steps?: FirstStepId[];
+}> = ({ done, onAccount, onDismiss, steps = FIRST_STEPS }) => {
   const { t } = useLang();
   const [collapsed, setCollapsed] = React.useState(() => {
     // Phones start with the small pill so the card doesn't cover the page.
@@ -28,9 +30,9 @@ export const FirstStepsCard: React.FC<{
     setCollapsed(v);
     try { localStorage.setItem("rpgst_first_steps_min", v ? "1" : "0"); } catch { /* ignore */ }
   };
-  const n = FIRST_STEPS.filter((s) => done[s]).length;
-  const all = n === FIRST_STEPS.length;
-  const next = FIRST_STEPS.find((s) => !done[s]);
+  const n = steps.filter((s) => done[s]).length;
+  const all = n === steps.length;
+  const next = steps.find((s) => !done[s]);
   // Pulse the bar when a step ticks off.
   const [bump, setBump] = React.useState(0);
   const prevN = React.useRef(n);
@@ -39,8 +41,8 @@ export const FirstStepsCard: React.FC<{
   if (collapsed) {
     return (
       <button type="button" className="fs-pill" onClick={() => setMin(false)} data-testid="first-steps-pill">
-        <span className="fs-ring" style={{ "--p": `${(n / FIRST_STEPS.length) * 100}%` } as React.CSSProperties} aria-hidden />
-        {t("fs.title")} <span className="fs-pill-n">{n}/{FIRST_STEPS.length}</span>
+        <span className="fs-ring" style={{ "--p": `${(n / steps.length) * 100}%` } as React.CSSProperties} aria-hidden />
+        {t("fs.title")} <span className="fs-pill-n">{n}/{steps.length}</span>
       </button>
     );
   }
@@ -49,13 +51,13 @@ export const FirstStepsCard: React.FC<{
     <section className="fs-card" aria-label={t("fs.title")} data-testid="first-steps">
       <div className="fs-head">
         <b>{all ? t("fs.allDone") : t("fs.title")}</b>
-        <span className="fs-count">{t("fs.count").replace("{n}", String(n)).replace("{m}", String(FIRST_STEPS.length))}</span>
+        <span className="fs-count">{t("fs.count").replace("{n}", String(n)).replace("{m}", String(steps.length))}</span>
         <button type="button" className="fs-icon" onClick={() => setMin(true)} aria-label={t("fs.minimise")} title={t("fs.minimise")}>–</button>
         <button type="button" className="fs-icon" onClick={onDismiss} aria-label={t("common.close")} title={t("common.close")}>✕</button>
       </div>
-      <div className="fs-bar"><i key={bump} style={{ width: `${(n / FIRST_STEPS.length) * 100}%` }} /></div>
+      <div className="fs-bar"><i key={bump} style={{ width: `${(n / steps.length) * 100}%` }} /></div>
       <ol className="fs-list">
-        {FIRST_STEPS.map((s) => {
+        {steps.map((s) => {
           const isNext = s === next;
           const body = (
             <>
