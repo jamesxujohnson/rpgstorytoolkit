@@ -1220,6 +1220,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const isRail = sidebarStyle === "rail";
   const sectionOpen = (key: string) => (isRail ? railSection === key : !sideCollapsed[key]);
   const [quickOpen, setQuickOpen] = useState<boolean | "beside">(false);
+  useEffect(() => { if (quickOpen) trackFeature("quick_open", { mode: quickOpen === "beside" ? "beside" : "open" }); }, [quickOpen]);
   const [treeSelection, setTreeSelection] = useState<Set<string>>(new Set());
   const treeAnchorRef = useRef<string | null>(null);
 
@@ -1548,6 +1549,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Click an asset anywhere (gallery, table popover, sidebar tree): open the viewer.
   const openAssetPreview = (collectionId: Id, rowId: Id, key: string) => {
     setAssetPop(null);
+    trackFeature("asset_viewer");
     setAssetViewer({ collectionId, rowId, key });
   };
 
@@ -5868,7 +5870,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const publishOrUpdateWiki = async () => {
     if (!project || !projectRowId || !userId) return;
-    trackFeature("wiki_publish");
+    trackFeature("wiki_publish", { layout: wikiDraftAppearance.layout ?? "classic", palette: wikiDraftAppearance.palette ?? "default" });
 
     setWikiBusy(true);
     setWikiErr(null);
@@ -7658,6 +7660,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // ── Timeline style (section vs line) + line-style (Gantt) data ──────────────
   const setTimelineStyle = (style: "section" | "line") => {
+    trackFeature("timeline_style", { mode: style });
     setProject((prev) => {
       if (!prev) return prev;
       if ((prev.view?.timelineStyle ?? "section") === style) return prev;

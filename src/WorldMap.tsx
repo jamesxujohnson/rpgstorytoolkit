@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { Id, Document, Collection, WorldMapDocPin, WorldMapLabelPin, WorldNameCtx, MapScale, MapTextLabel, MapPinPatch, MapFog, MapFogReveal, MapBorderPoint, MapTravelSpeed } from "./types";
 import { entityLabel } from "./entityLabel";
 import { useLang } from "./i18n";
+import { trackFeature } from "./analytics";
 import { MapIcon, Tip, ToolButton, PickerPopover, MenuItem, type PickerItem } from "./mapUi";
 import { MAP_PIN_ICONS, pinGlyph, MAP_TEXT_SIZES, MAP_TEXT_COLORS, MAP_TEXT_DEFAULT_COLOR, MAP_TEXT_FONT, mapTextFontPx, mapTextHalo, isLightColor as isLightText, travelPresetsFor, fmtTravelDays } from "./mapLabels";
 
@@ -414,6 +415,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
     setTextEditor(null);
     setPinCtxMenu(null);
     if (!fogOn) { onSetFog({ on: true, reveals: fogReveals }); onSave(); }
+    trackFeature("map_fog");
     setFogMode(true);
     startFogDrawing();
   };
@@ -996,6 +998,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
   // Switch to player view: drop every in-progress tool so nothing editable shows.
   const enterPlayerView = () => {
+    trackFeature("map_player_view");
     stopMeasuring();
     setAddMode("none");
     armedRef.current = false;

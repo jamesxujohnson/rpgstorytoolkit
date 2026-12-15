@@ -9,6 +9,7 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { createPortal } from "react-dom";
 import { useLang } from "./i18n";
+import { trackFeature } from "./analytics";
 
 // Baton to prevent the selection listener from clearing state immediately after a link click
 const recentLinkClickBaton = { t: 0 };
@@ -402,9 +403,9 @@ const ToolbarPlugin: React.FC<{ showWikiMarks: boolean }> = ({ showWikiMarks }) 
   const onBold = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "bold");
   const onItalic = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "italic");
   // Redacted = hidden on the public wiki (only the author sees it).
-  const onRedact = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "highlight");
+  const onRedact = () => { trackFeature("redact"); editor.dispatchCommand(FORMAT_TEXT_COMMAND, "highlight"); };
   // Spoiler = blurred on the public wiki until a reader clicks it.
-  const onSpoiler = () => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "capitalize");
+  const onSpoiler = () => { trackFeature("spoiler"); editor.dispatchCommand(FORMAT_TEXT_COMMAND, "capitalize"); };
   const [active, setActive] = React.useState({ bold: false, italic: false, redact: false, spoiler: false, block: "" });
 
   React.useEffect(() => {

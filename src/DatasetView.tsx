@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from "react";
 import { useLang } from "./i18n";
+import { trackFeature } from "./analytics";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -186,7 +187,7 @@ const DatasetView: React.FC<Props> = ({ dataset, collections, onChange, onRename
 
   // ---- Per-device view prefs --------------------------------------------------
   const [viewMode, setViewModeState] = useState<ViewMode>(() => (readLocal("evenstory_cond_view") === "grid" ? "grid" : "script"));
-  const setViewMode = (m: ViewMode) => { setViewModeState(m); writeLocal("evenstory_cond_view", m); };
+  const setViewMode = (m: ViewMode) => { trackFeature("condition_view", { mode: m }); setViewModeState(m); writeLocal("evenstory_cond_view", m); };
   const [jsonOpen, setJsonOpenState] = useState<boolean>(() => readLocal("evenstory_cond_json") === "1");
   const setJsonOpen = (v: boolean) => { setJsonOpenState(v); writeLocal("evenstory_cond_json", v ? "1" : "0"); };
   const groupKeyLs = `evenstory_cond_group_${dataset.id}`;
