@@ -1,5 +1,5 @@
 {
- "meta.title": "RPG Story Toolkit · Worldbuilding, das deine Game Engine lesen kann",
+ "meta.title": "RPG Story Toolkit · Schreib Lore, Werte und Spieldaten, die dein Spiel lesen kann",
  "meta.description": "Worldbuilding für Spieleentwickler, Spielleiter und Autoren. Verknüpfe deine Geschichte mit deinen Spieldaten und speichere sie als einfache Dateien, die deine Engine live liest. Kostenlos testen.",
  "nav.features": "Funktionen",
  "nav.download": "Download",
@@ -19,7 +19,6 @@
  "t4b525de": "Spielleiter",
  "t5f43583": "Autor",
  "t64123a8": "Weltenbauer",
- "t981303b": "Worldbuilding, das deine <em>Game Engine</em> lesen kann.",
  "tb1cbf52": "Schreib deine Geschichte, Lore und Dialoge, leg Charaktere, Gegenstände und Orte als strukturierte Daten an und verknüpfe alles miteinander. Die Desktop-App speichert alles in einem lokalen Ordner mit einfachem Markdown und JSON, das deine Engine live liest. Die Dateien gehören dir, und du kannst jederzeit exportieren.",
  "t7fc409d": "Leite unvergessliche <em>Kampagnen</em>.",
  "t238a8b0": "Halte deine NSCs, Orte und Plot-Hooks als geordnete, verknüpfte Daten fest. Verfolge Sitzungen auf einer Zeitleiste, setze Pins auf deine eigenen Karten und veröffentliche mit einem Klick ein Wiki für deine Spieler. Kein Konto nötig, um loszulegen.",
@@ -310,5 +309,6 @@
  "t1677e86": "Auch fürs Handy gemacht",
  "ta3ff896": "Suche, Vorschau beim Überfahren, Infoboxen und Rückverweise unter „Erwähnt in“, auf jedem Bildschirm und in jeder Sprache.",
  "t0a04631": "Dein Wiki kostenlos veröffentlichen →",
- "t847f713": "&nbsp;·&nbsp; <a href=\"/ai\">Funktioniert mit Claude &amp; ChatGPT</a>"
+ "t847f713": "&nbsp;·&nbsp; <a href=\"/ai\">Funktioniert mit Claude &amp; ChatGPT</a>",
+ "t198fe50": "Schreib Lore, Werte und Spieldaten, die dein <em>Spiel</em> lesen kann."
 }

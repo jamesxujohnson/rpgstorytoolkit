@@ -1,5 +1,5 @@
 {
- "meta.title": "RPG Story Toolkit · Worldbuilding que tu motor de juego puede leer",
+ "meta.title": "RPG Story Toolkit · Escribe lore, estadísticas y datos de juego que tu juego puede leer",
  "meta.description": "Worldbuilding para desarrolladores de juegos, directores de juego y escritores. Enlaza tu historia con los datos de tu juego y guárdala como archivos simples que tu motor lee en vivo. Pruébalo gratis.",
  "nav.features": "Funciones",
  "nav.download": "Descargar",
@@ -19,7 +19,6 @@
  "t4b525de": "Director de juego",
  "t5f43583": "Escritor",
  "t64123a8": "Creador de mundos",
- "t981303b": "Worldbuilding que tu <em>motor de juego</em> puede leer.",
  "tb1cbf52": "Escribe tu historia, tu lore y tus diálogos, define personajes, objetos y lugares como datos estructurados, y conéctalo todo. La app de escritorio guarda todo en una carpeta local de Markdown y JSON simples que tu motor lee en vivo. Los archivos son tuyos y puedes exportarlos cuando quieras.",
  "t7fc409d": "Dirige <em>campañas</em> inolvidables.",
  "t238a8b0": "Guarda tus PNJ, lugares y ganchos de trama como datos organizados y enlazados. Sigue tus sesiones en una línea de tiempo, coloca marcadores en tus propios mapas y publica una wiki para tus jugadores con un clic. No necesitas cuenta para empezar.",
@@ -310,5 +309,6 @@
  "t1677e86": "Pensada también para móviles",
  "ta3ff896": "Búsqueda, vistas previas al pasar el cursor, infoboxes de registros y enlaces «Mencionado en», en cualquier pantalla y en cualquier idioma.",
  "t0a04631": "Publica tu wiki gratis →",
- "t847f713": "&nbsp;·&nbsp; <a href=\"/ai\">Funciona con Claude y ChatGPT</a>"
+ "t847f713": "&nbsp;·&nbsp; <a href=\"/ai\">Funciona con Claude y ChatGPT</a>",
+ "t198fe50": "Escribe lore, estadísticas y datos de juego que tu <em>juego</em> puede leer."
 }
