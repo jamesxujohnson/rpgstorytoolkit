@@ -190,7 +190,7 @@ const AuthScreen: React.FC<{
 
           if (subscribeToUpdates) {
             supabase.functions
-              .invoke("subscribe-newsletter", { body: { email } })
+              .invoke("subscribe-newsletter", { body: { email, list: "toolkit" } })
               .catch(() => {/* non-critical */});
           }
 
@@ -210,7 +210,7 @@ const AuthScreen: React.FC<{
           // Fire-and-forget newsletter subscription (opt-in)
           if (subscribeToUpdates) {
             supabase.functions
-              .invoke("subscribe-newsletter", { body: { email } })
+              .invoke("subscribe-newsletter", { body: { email, list: "toolkit" } })
               .catch(() => {/* silently ignore — non-critical */});
           }
 
@@ -461,7 +461,7 @@ const AuthScreen: React.FC<{
                     }}
                   />
                   <span style={{ fontSize: 12, color: "#bbb", lineHeight: 1.45 }}>
-                    {t("auth.subscribePre")}{" "}<strong style={{ color: "#ddd" }}>Evenrift</strong>{t("auth.subscribePost")}
+                    {t("auth.subscribe")}
                   </span>
                 </label>
               )}
