@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  detectSpriteGrid, framesFromName, findFrameSequences, parseSpriteSheetJson,
+  detectSpriteGrid, framesFromName, findFrameSequences, frameSiblings, buildAssetItems, parseSpriteSheetJson,
   gridRects, effectiveGrid, frameAt, formatBytes, splitFrameNumber,
 } from "../sprite";
 
@@ -71,6 +71,13 @@ describe("frame sequences", () => {
     ]);
     expect(seqs).toHaveLength(1);
     expect(seqs[0]).toMatchObject({ name: "crouch_fire", assetIds: ["1", "2", "3", "10"] });
+  });
+  it("leaves out frames marked Not an animation, and still knows their siblings", () => {
+    const files = ["S_0", "S_1", "S_2", "S_3"].map((n) => ({ ...a(n, `monsters/RHAZ/${n}.png`), sprite: { notSprite: true } }));
+    expect(findFrameSequences(files)).toEqual([]);
+    expect(buildAssetItems(files).map((i) => i.kind)).toEqual(["file", "file", "file", "file"]);
+    expect(frameSiblings(files, "S_2")).toEqual(["S_0", "S_1", "S_2", "S_3"]);
+    expect(frameSiblings([a("p", "x/portrait.png")], "p")).toEqual([]);
   });
   it("needs three frames", () => {
     expect(findFrameSequences([a("1", "x/face1.png"), a("2", "x/face2.png")])).toEqual([]);

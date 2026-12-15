@@ -188,10 +188,14 @@ export interface FrameSequence {
  * and extension into sequences ("run1.png" … "run8.png"). Needs 3+ frames, so a
  * pair like "portrait1 / portrait2" stays two separate pictures.
  */
-export function findFrameSequences(assets: Pick<AssetFile, "id" | "name" | "mime" | "path">[]): FrameSequence[] {
+type SeqAsset = Pick<AssetFile, "id" | "name" | "mime" | "path"> & { sprite?: AssetSpriteSettings };
+
+export function findFrameSequences(assets: SeqAsset[], opts?: { includeMarked?: boolean }): FrameSequence[] {
   const groups = new Map<string, { name: string; items: { id: string; n: number }[] }>();
   for (const a of assets) {
     if (!isImageAsset(a)) continue;
+    // Frames the user marked "Not an animation" stay separate pictures.
+    if (a.sprite?.notSprite && !opts?.includeMarked) continue;
     const s = splitFrameNumber(a.name);
     if (!s) continue;
     const key = `${folderOf(a.path)}|${s.base}|${extOf(a.name)}`;
@@ -249,7 +253,13 @@ export type AssetItem<A extends { id: string } = AssetFile> =
   | { kind: "seq"; key: string; name: string; frames: A[] };
 
 /** The record's assets with each frame sequence collapsed into one item (where its first frame was). */
-export function buildAssetItems<A extends Pick<AssetFile, "id" | "name" | "mime" | "path">>(assets: A[]): AssetItem<A>[] {
+/** The numbered files that would play with `assetId` as one animation if none were
+ *  marked "Not an animation" (3+ files), or [] when it isn't one of them. */
+export function frameSiblings(assets: SeqAsset[], assetId: string): string[] {
+  return findFrameSequences(assets, { includeMarked: true }).find((s) => s.assetIds.includes(assetId))?.assetIds ?? [];
+}
+
+export function buildAssetItems<A extends SeqAsset>(assets: A[]): AssetItem<A>[] {
   const seqs = findFrameSequences(assets);
   const byId = new Map(assets.map((a) => [a.id, a]));
   const inSeq = new Map<string, FrameSequence>();

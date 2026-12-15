@@ -2,6 +2,7 @@ import { createEditor, $getRoot, $isTextNode, $isElementNode, $createTextNode, $
 import { HeadingNode } from "@lexical/rich-text";
 import { HorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
 import { EntityLinkNode, $createEntityLinkNode, $isEntityLinkNode } from "./EntityLinkNode";
+import { chipModeFor } from "./chipText";
 import type { Document as Doc, EntityLink, Id } from "../types";
 
 // Resolve a record's display label (name, id fallback), or null if it's gone.
@@ -151,8 +152,8 @@ export function richContentHasChips(richContent: string | undefined): boolean {
 }
 
 // Convert a legacy document (offset-based entityLinks) into one whose richContent
-// contains EntityLink chips. Single-word spans become `label` chips (track the
-// record); longer spans become `text` chips (keep the author's words).
+// contains EntityLink chips. Spans that are the record's name become `label` chips
+// (track the record); anything else becomes a `text` chip (keeps the author's words).
 export function migrateDocToChips(doc: Doc, labelOf: LabelResolver, colorOf?: (collectionId: Id) => string | undefined): { richContent: string; content: string; entityLinks: EntityLink[] } {
   const editor = getHeadlessEditor();
   loadRichContent(doc.richContent, doc.content);
@@ -164,8 +165,9 @@ export function migrateDocToChips(doc: Doc, labelOf: LabelResolver, colorOf?: (c
       for (const link of links) {
         const covered = content.slice(link.start, link.end);
         const label = labelOf(link.collectionId, link.entityId);
-        const useLabel = isSingleWord(covered);
-        const chipText = useLabel ? (label ?? covered) : covered;
+        // Only text that already is the record's name follows renames (see chipText.ts).
+        const useLabel = label != null && chipModeFor(covered, label) === "label";
+        const chipText = useLabel ? label! : covered;
         wrapRangeAsChip(link.start, link.end, chipText, {
           linkId: link.id,
           collectionId: link.collectionId,

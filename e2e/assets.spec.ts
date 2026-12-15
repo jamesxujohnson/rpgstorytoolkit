@@ -17,7 +17,7 @@ async function makeStrip(page: Page): Promise<Buffer> {
 }
 
 // Give ARIA a sprite strip and a portrait straight in the stored project, then reload.
-async function seedAriaAssets(page: Page, sb: FakeSupabase) {
+async function seedAriaAssets(page: Page, sb: FakeSupabase, extra: string[] = []) {
   await saveNow(page);
   const strip = await makeStrip(page);
   const row = sb.tables.projects[0] as any;
@@ -28,7 +28,7 @@ async function seedAriaAssets(page: Page, sb: FakeSupabase) {
     sb.storage.set(`assets/${p}`, bytes);
     return { id, name, mime: "image/png", size: bytes.length, path: p, createdAt: new Date().toISOString() };
   };
-  aria.assets = [mk("a1", "aria_run.png", strip)];
+  aria.assets = [mk("a1", "aria_run.png", strip), ...extra.map((n, i) => mk(`x${i}`, n, strip))];
   row.updated_at = sb.now();
   await page.reload();
   await expect(page.getByText("Getting started").first()).toBeVisible({ timeout: 30_000 });
@@ -152,4 +152,30 @@ test("sidebar: rename with F2, duplicate, quick open and the icon rail", async (
 
   await saveNow(page);
   await expect.poll(() => sb.savedProject().documents.map((d: any) => d.title)).toEqual(expect.arrayContaining(["Read me first", "Read me first (copy)"]));
+});
+
+test("numbered files that aren't an animation can be split apart and joined again", async ({ page, sb }) => {
+  sb.signInAsPro();
+  await openApp(page);
+  await seedAriaAssets(page, sb, ["S_0.png", "S_1.png", "S_2.png"]);
+  await page.getByText("Characters", { exact: true }).first().click();
+  await page.getByTestId("table-view-assets").click();
+  const browser = page.getByTestId("asset-browser");
+  await expect(browser.getByTestId("asset-tile")).toHaveCount(2); // the strip + one animation
+  await browser.getByTestId("asset-tile").nth(1).click();
+  await expect(page.getByTestId("asset-viewer-canvas")).toHaveAttribute("data-frames", "3");
+
+  await page.getByTestId("asset-not-animation").click();
+  await expect(page.getByTestId("asset-play-as-animation")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(browser.getByTestId("asset-tile")).toHaveCount(4);
+  await saveNow(page);
+  const aria = () => sb.savedProject().collections.flatMap((c: any) => c.rows).find((r: any) => r.values.id === "ARIA");
+  await expect.poll(() => aria().assets.filter((a: any) => a.sprite?.notSprite).length).toBe(3);
+
+  await browser.getByTestId("asset-tile").nth(2).click();
+  await page.getByTestId("asset-play-as-animation").click();
+  await expect(page.getByTestId("asset-viewer-canvas")).toHaveAttribute("data-frames", "3");
+  await page.keyboard.press("Escape");
+  await expect(browser.getByTestId("asset-tile")).toHaveCount(2);
 });

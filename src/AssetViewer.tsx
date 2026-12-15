@@ -7,7 +7,7 @@ import type { AssetFile, AssetSpriteSettings } from "./types";
 import { useLang } from "./i18n";
 import { UiIcon } from "./appMenu";
 import {
-  buildAssetItems, detectSpriteGrid, effectiveGrid, gridRects, frameAt, clampFps, DEFAULT_FPS,
+  buildAssetItems, findFrameSequences, frameSiblings, detectSpriteGrid, effectiveGrid, gridRects, frameAt, clampFps, DEFAULT_FPS,
   isImageAsset, isAudioAsset, isVideoAsset, looksLikePixelArt, formatBytes, parseSpriteSheetJson,
   type AssetItem, type FrameRect, type SpriteGrid,
 } from "./sprite";
@@ -515,6 +515,9 @@ export const AssetViewer: React.FC<AssetActions & {
   const frameW = r.sources[0]?.rect?.w ?? r.w;
   const frameH = r.sources[0]?.rect?.h ?? r.h;
   const setSprite = (patch: Partial<AssetSpriteSettings> | null) => onUpdateSprite(a.id, patch);
+  // Numbered files this one would play with, if the user split them apart earlier.
+  const siblings = isFile ? frameSiblings(assets, a.id) : [];
+  const seqKeyOf = (id: string) => findFrameSequences(assets, { includeMarked: true }).find((sq) => sq.assetIds.includes(id))?.key ?? "";
   const cols = r.grid?.cols ?? 1;
   const rows = r.grid?.rows ?? 1;
 
@@ -608,7 +611,22 @@ export const AssetViewer: React.FC<AssetActions & {
               {IS_DESKTOP && <><br /><span className="av-path">{a.path}</span></>}
             </div>
             {item.kind === "seq" && (
-              <div className="av-det"><UiIcon name="wand" size={15} /><span><b>{t("ag.detSeqTitle").replace("{n}", String(item.frames.length))}</b><br />{t("ag.detSeq")}</span></div>
+              <>
+                <div className="av-det"><UiIcon name="wand" size={15} /><span><b>{t("ag.detSeqTitle").replace("{n}", String(item.frames.length))}</b><br />{t("ag.detSeq")}</span></div>
+                <label className="av-tr"><span>{t("ag.notAnimation")}</span>
+                  <input type="checkbox" className="av-tog" checked={false} data-testid="asset-not-animation"
+                    onChange={() => {
+                      // Split the animation back into pictures; keep showing its first file.
+                      for (const f of item.frames) onUpdateSprite(f.id, { notSprite: true });
+                      onNavigate(item.frames[0].id);
+                    }} /></label>
+              </>
+            )}
+            {isFile && a.sprite?.notSprite && siblings.length >= 3 && (
+              <button type="button" className="av-link" data-testid="asset-play-as-animation"
+                onClick={() => { for (const id of siblings) onUpdateSprite(id, { notSprite: undefined }); onNavigate("seq:" + seqKeyOf(a.id)); }}>
+                {t("ag.playAsAnimation").replace("{n}", String(siblings.length))}
+              </button>
             )}
             {isFile && isImageAsset(a) && (
               <>

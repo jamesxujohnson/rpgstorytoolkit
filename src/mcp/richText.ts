@@ -12,6 +12,7 @@
 //   [visible text](record:Table#RECORD_ID)
 // A link whose text is the record's display name becomes a "label" chip (it follows
 // renames, like a single-word link in the app); any other text stays as written.
+import { chipModeFor } from "../editor/chipText";
 import type { Collection, CollectionRow, EntityLink, Id } from "../types";
 
 // Lexical text format bits.
@@ -137,10 +138,10 @@ export function ensureChips(state: any, content: string, links: EntityLink[], la
   const sorted = [...links].filter((l) => l.end > l.start).sort((a, b) => b.start - a.start);
   for (const l of sorted) {
     const covered = content.slice(l.start, l.end);
-    const single = covered.trim().length > 0 && !/\s/.test(covered.trim());
     const label = labelOf(l.collectionId, l.entityId);
-    wrapRange(state, l.start, l.end, single ? label ?? covered : covered, {
-      linkId: l.id, collectionId: l.collectionId, entityId: l.entityId, linkMode: single ? "label" : "text", color: colorOf(l.collectionId),
+    const useLabel = label != null && chipModeFor(covered, label) === "label";
+    wrapRange(state, l.start, l.end, useLabel ? label! : covered, {
+      linkId: l.id, collectionId: l.collectionId, entityId: l.entityId, linkMode: useLabel ? "label" : "text", color: colorOf(l.collectionId),
     });
   }
   return state;

@@ -36,6 +36,7 @@ import { HeadingNode, $createHeadingNode, $isHeadingNode } from "@lexical/rich-t
 import { $setBlocksType } from "@lexical/selection";
 import { HorizontalRuleNode, INSERT_HORIZONTAL_RULE_COMMAND } from "@lexical/react/LexicalHorizontalRuleNode";
 import { HorizontalRulePlugin } from "@lexical/react/LexicalHorizontalRulePlugin";
+import { growOverLabelOverlap } from "./editor/chipText";
 import { EntityLinkNode, $isEntityLinkNode } from "./editor/EntityLinkNode";
 import { wrapRangeAsChip, collectLinksAndText } from "./editor/linkEngine";
 
@@ -1262,11 +1263,17 @@ const SlashLinkTypeaheadPlugin: React.FC<{
 
       editor.update(() => {
         const replacement = `${it.label || it.entityId}`;
-        const newText = replaceGlobalRange(triggerStart, replaceEnd, replacement);
+        // Swallow neighbouring words the name already contains ("the /Blade" ->
+        // "The Severance Blade", not "the The Severance Blade"), never into a link.
+        const grown = growOverLabelOverlap($getRoot().getTextContent(), triggerStart, replaceEnd, replacement);
+        const overlapsLink = (a: number, b: number) => a < b && existingLinks.some((l) => a < l.end && b > l.start);
+        const from = overlapsLink(grown.start, triggerStart) ? triggerStart : grown.start;
+        const to = overlapsLink(replaceEnd, grown.end) ? replaceEnd : grown.end;
+        const newText = replaceGlobalRange(from, to, replacement);
         if (newText == null) return;
 
-        const start = triggerStart;
-        const end = triggerStart + replacement.length;
+        const start = from;
+        const end = from + replacement.length;
 
         onCreate({
           newText,
@@ -1280,7 +1287,7 @@ const SlashLinkTypeaheadPlugin: React.FC<{
       dismissedSlashPosRef.current = null;
       closeMenu();
     },
-    [editor, closeMenu, onCreate, replaceGlobalRange]
+    [editor, closeMenu, onCreate, replaceGlobalRange, existingLinks]
   );
 
   // Key handling when menu is open

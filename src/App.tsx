@@ -110,9 +110,9 @@ import {
   reconcileDocChips,
   replaceTextInDoc,
   richContentHasChips,
-  isSingleWord,
   type LabelResolver,
 } from "./editor/linkEngine";
+import { chipModeFor } from "./editor/chipText";
 import {
   DEFAULT_DIALOGUE_FIELD_DEFS,
   ensureFieldValues as ensureDialogueFieldValues,
@@ -9403,6 +9403,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
   };
 
+  const linkingRowDisplayId = (collectionId: Id, entityId: Id): string | undefined => {
+    const row = project?.collections.find((c) => c.id === collectionId)?.rows.find((r) => r.id === entityId);
+    const v = row?.values["id"];
+    return v == null || v === "" ? undefined : String(v);
+  };
+
   const saveLink = () => {
     if (!project || !hasActiveEditor || !linkingCollectionId || !linkingEntityId) return;
     const label = labelResolver(linkingCollectionId, linkingEntityId) ?? "";
@@ -9411,14 +9417,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (editingLinkId) {
       // Re-point an existing chip at the chosen record. Relabel only if it was a
       // single-word (label-tracking) span.
+      // Relabel only a chip that was showing its old record's name; a chip with the
+      // author's own words keeps them.
       const existing = activeEditorLinks.find((l) => l.id === editingLinkId);
       const curText = existing ? activeEditorContent.slice(existing.start, existing.end) : "";
+      const oldLabel = existing ? labelResolver(existing.collectionId, existing.entityId) : null;
       linkApiRef.current?.updateLink(editingLinkId, {
         collectionId: linkingCollectionId,
         entityId: linkingEntityId,
         label,
         color,
-        relabel: isSingleWord(curText),
+        relabel: !!label && oldLabel != null && curText === oldLabel,
       });
     } else {
       if (!linkingSelection) return;
@@ -9429,14 +9438,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         setLinkingNotice(t("link.overlap"));
         return;
       }
+      // The selected words stay as written; only a selection that already is the
+      // record's name (or ID) becomes a chip that follows renames.
       const selText = activeEditorContent.slice(linkingSelection.start, linkingSelection.end);
-      const single = isSingleWord(selText);
+      const displayId = linkingRowDisplayId(linkingCollectionId, linkingEntityId);
+      const mode = label ? chipModeFor(selText, label, displayId) : "text";
       trackFirstLink();
-      linkApiRef.current?.wrapRange(linkingSelection.start, linkingSelection.end, single ? (label || selText) : selText, {
+      linkApiRef.current?.wrapRange(linkingSelection.start, linkingSelection.end, mode === "label" ? label : selText, {
         linkId: newLinkId(),
         collectionId: linkingCollectionId,
         entityId: linkingEntityId,
-        linkMode: single ? "label" : "text",
+        linkMode: mode,
         color,
       });
     }

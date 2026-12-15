@@ -30,7 +30,8 @@ import {
   type PointType,
 } from "lexical";
 import { EntityLinkNode, $createEntityLinkNode, $isEntityLinkNode } from "./EntityLinkNode";
-import { collectLinksAndText, isSingleWord, wrapRangeAsChip } from "./linkEngine";
+import { collectLinksAndText, wrapRangeAsChip } from "./linkEngine";
+import { chipModeFor, growOverLabelOverlap } from "./chipText";
 import type { EntityLink, Id } from "../types";
 import { useLang } from "../i18n";
 
@@ -266,8 +267,13 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         const end = sel.anchor.offset + menu.tail;
         const start = end - typed.length;
         if (start < 0) return;
-        const parts = node.splitText(start, end);
-        const target = parts.find((n) => n.getTextContent() === typed);
+        // Swallow neighbouring words the name already contains (inside this text
+        // node only, so never into another chip).
+        const full = node.getTextContent();
+        const g = growOverLabelOverlap(full, start, end, rec.label);
+        const want = full.slice(g.start, g.end);
+        const parts = node.splitText(g.start, g.end);
+        const target = parts.find((n) => n.getTextContent() === want) ?? parts.find((n) => n.getTextContent() === typed);
         if (!target) return;
         const chip = $createEntityLinkNode(rec.label, { ...data, linkMode: "label" });
         target.replace(chip);
@@ -285,8 +291,8 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
       const { start, end } = menu;
       editor.update(() => {
         const text = $getRoot().getTextContent().slice(start, end);
-        const single = isSingleWord(text);
-        wrapRangeAsChip(start, end, single ? rec.label : text, { ...data, linkMode: single ? "label" : "text" });
+        const mode = chipModeFor(text, rec.label, rec.displayId);
+        wrapRangeAsChip(start, end, mode === "label" ? rec.label : text, { ...data, linkMode: mode });
       });
       editor.focus();
     }

@@ -60,3 +60,22 @@ test("the editor toolbar shows the current block and turns a line into a heading
   await expect(toolbar.getByRole("button", { name: "Heading 2" })).toHaveAttribute("aria-pressed", "true");
   await expect(editor(page).locator("h2", { hasText: "This short guide walks" })).toBeVisible();
 });
+
+test("typing / before a word links it without repeating the record's other words", async ({ page, sb }) => {
+  await openApp(page);
+  await page.getByTitle(/new document/i).first().click();
+  await editor(page).click();
+  await page.keyboard.type("She drew the Ember Blade at dawn.");
+  // Caret before "Blade", then "/": the search starts with "Blade"; picking "Ember Blade"
+  // must swallow the "Ember" before it (it used to read "the Ember Ember Blade").
+  for (let i = 0; i < " at dawn.".length + "Blade".length; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("/");
+  await expect(page.locator("[data-slash-menu]").getByText("Ember Blade").first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await saveNow(page);
+
+  const doc = sb.savedProject().documents.find((d: any) => d.content?.startsWith("She drew"));
+  expect(doc.content).toBe("She drew the Ember Blade at dawn.");
+  expect(doc.entityLinks).toHaveLength(1);
+  expect(doc.content.slice(doc.entityLinks[0].start, doc.entityLinks[0].end)).toBe("Ember Blade");
+});
