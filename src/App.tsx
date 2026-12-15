@@ -11343,7 +11343,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           );
                         }
                         const c = row.collection;
-                        const selected = c.id === activeCollectionId && showRightPanel;
+                        // While the table shows its asset browser, the Assets tree marks it, not the Database tree.
+                        const selected = c.id === activeCollectionId && showRightPanel && !showAssetBrowser;
                         return (
                           <TreeRow
                             key={c.id}

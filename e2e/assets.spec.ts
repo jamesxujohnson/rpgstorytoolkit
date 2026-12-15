@@ -104,6 +104,9 @@ test("clicking an Assets table row opens it without expanding; only the chevron 
   const tableRow = page.getByTestId("side-asset-table").first();
   await tableRow.click();
   await expect(page.getByTestId("asset-browser")).toBeVisible();
+  // Only the Assets tree marks the open table; its Database row stays unmarked.
+  await expect(page.locator(".treeRow.is-current")).toHaveCount(1);
+  await expect(tableRow).toHaveClass(/is-current/);
   await expect(page.getByTestId("side-asset-record")).toHaveCount(0);
   await tableRow.locator(".sb-chev-btn").click();
   await expect(page.getByTestId("side-asset-record")).toHaveCount(1);
