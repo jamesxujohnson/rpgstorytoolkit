@@ -507,6 +507,11 @@ export function seedTextFor(lang: string | undefined): SeedText {
   return SEED_TEXTS[lang ?? ''] ?? en;
 }
 
+/** True when a title is one of the example project's own documents (any language). */
+export function isSeedDocTitle(title: string): boolean {
+  return Object.values(SEED_TEXTS).some((t) => t.docs.tutorial === title || t.docs.chapter === title);
+}
+
 /** Whether a language writes right to left (only Arabic among the app's languages). */
 export const isRtlLang = (lang: string | undefined) => lang === 'ar';
 

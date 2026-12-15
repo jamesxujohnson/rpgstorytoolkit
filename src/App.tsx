@@ -132,7 +132,12 @@ import { redactForWiki } from "./wiki/redact";
 import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
 import { LANGS, LanguageSelect, useLang } from "./i18n";
 import { PersonaPrompt } from "./PersonaPrompt";
-import { getPersona, experienceFor, type PersonaId } from "./persona";
+import { WelcomeFlow } from "./WelcomeFlow";
+import { FirstStepsCard, CoachTips, FIRST_STEPS, type FirstStepId } from "./FirstSteps";
+import { StartOverDialog, GuideDialog, type StartOverChoice } from "./StartOverDialog";
+import { createStarterProject, type StarterAnswers } from "./platform/starterProject";
+import { isSeedDocTitle } from "./platform/seedText";
+import { getPersona, setPersona, experienceFor, type PersonaId } from "./persona";
 import { track, trackFeature, trackFirstLink } from "./analytics";
 
 // Shown next to "Save now" in the File menu (the shortcut itself accepts Cmd or Ctrl).
@@ -196,6 +201,19 @@ const archiveActiveWorldMap = (p: Project): { worldMaps: WorldMapEntry[]; active
 
 // Free (non-Pro) plan: number of documents allowed before Pro/account is required.
 const FREE_DOC_LIMIT = 3;
+// Documents the user wrote themselves. The welcome flow's and the example's own
+// documents don't count toward the free limit (they used to fill 2 of the 3 slots).
+const ownDocCount = (p: Project | null | undefined) =>
+  (p?.documents ?? []).filter((d) => !d.starter && !isSeedDocTitle(d.title)).length;
+// An untouched example project (what a brand-new guest gets): safe to replace with
+// the welcome flow's own world.
+const looksLikeFreshExample = (p: Project) =>
+  p.documents.length <= 2 &&
+  p.documents.every((d) => isSeedDocTitle(d.title)) &&
+  p.collections.length <= 3 &&
+  p.collections.reduce((n, c) => n + c.rows.length, 0) <= 7 &&
+  p.collections.every((c) => c.rows.every((r) => !(r.assets?.length))) &&
+  !(p.worldMaps?.length) && !(p as any).view?.worldMapImagePath;
 // Table cells show a truncated description preview; the full text is edited in the record page.
 const DESCRIPTION_PREVIEW_CHARS = 70;
 
@@ -889,6 +907,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [supportSeen, setSupportSeen] = useState(() => {
     try { return localStorage.getItem("breakeven_seen") === "1"; } catch { return false; }
   });
+  // The badge waits for the visitor's second visit, so a first look isn't about money.
+  const [firstSession] = useState(() => {
+    try {
+      if (!localStorage.getItem("rpgst_seen_before")) {
+        localStorage.setItem("rpgst_seen_before", "1");
+        sessionStorage.setItem("rpgst_first_session", "1");
+      }
+      return sessionStorage.getItem("rpgst_first_session") === "1";
+    } catch { return false; }
+  });
   const markSupportSeen = () => {
     setSupportSeen(true);
     try { localStorage.setItem("breakeven_seen", "1"); } catch { /* ignore */ }
@@ -1208,10 +1236,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // First-run persona prompt: asks what the user builds, then tailors the workspace
   // (Developer = Conditions + Assets shown; Storyteller = both hidden).
   const [personaPromptOpen, setPersonaPromptOpen] = useState(false);
+  // Web: a brand-new guest on the untouched example gets the welcome flow instead
+  // (src/WelcomeFlow.tsx), which builds their own world. "restart" = File → Start over.
+  const [welcomeMode, setWelcomeMode] = useState<null | "first" | "restart">(null);
   useEffect(() => {
     if (!project) return;
     if (getPersona()) return;
     if (typeof window !== "undefined" && window.localStorage.getItem("evenstory_persona_asked")) return;
+    if (!isDesktop && looksLikeFreshExample(project)) {
+      setWelcomeMode("first");
+      track("welcome_shown");
+      return;
+    }
     setPersonaPromptOpen(true);
     if (!isDesktop) track("persona_prompt_shown");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1237,6 +1273,143 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setActiveDatasetId(null);
     setRecordPage(null);
     setActiveDocId(project?.documents[0]?.id ?? "");
+  };
+
+  /** ---------- Welcome flow, first steps, start over ---------- */
+  // Replace the open (web) project with a new one, keeping its identity and row, and
+  // land on `openDocId` in a single pane. Saves straight away.
+  const replaceOpenProject = (next: Project, openDocId: string) => {
+    const current = projectRef.current;
+    const normalized = normalizeLoadedProject(next);
+    normalized.id = current?.id ?? normalized.id;
+    normalized.name = next.name;
+    setProject(normalized);
+    setIsDirty(true);
+    commitSplit(null);
+    commitOtherPage(null);
+    setDualTool(null);
+    setFocusView("doc");
+    setActiveDatasetId(null);
+    setRecordPage(null);
+    setAssetBrowserCol(null);
+    setShowAssetsTree(!!normalized.view?.uiShowAssetsTree);
+    setShowDialogueTree(!!normalized.view?.uiShowDialogueTree);
+    setActiveDocId(openDocId);
+    setActiveCollectionId(normalized.collections[0]?.id ?? "");
+    void saveProjectToSupabase(normalized);
+  };
+
+  // First-steps card: on after the welcome flow (per browser). `links` = how many
+  // record links the project had when it started, so "link a word" means a new one.
+  type FirstStepsState = { on: boolean; links: number; page?: boolean; map?: boolean; tipsDone?: boolean; done?: Partial<Record<FirstStepId, boolean>> };
+  const [firstSteps, setFirstStepsState] = useState<FirstStepsState | null>(() => {
+    try { const v = JSON.parse(localStorage.getItem("rpgst_first_steps") || "null"); return v && v.on ? v : null; } catch { return null; }
+  });
+  const setFirstSteps = (fn: (s: FirstStepsState | null) => FirstStepsState | null) => {
+    setFirstStepsState((prev) => {
+      const next = fn(prev);
+      try { localStorage.setItem("rpgst_first_steps", JSON.stringify(next ?? { on: false })); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const countLinks = (p: Project | null) => (p?.documents ?? []).reduce((n, d) => n + (d.entityLinks?.length ?? 0), 0);
+  const firstStepsDone: Record<FirstStepId, boolean> | null = useMemo(() => {
+    if (!firstSteps || !project) return null;
+    return {
+      world: true,
+      records: project.collections.reduce((n, c) => n + c.rows.length, 0) > 0,
+      link: countLinks(project) > firstSteps.links || !!firstSteps.done?.link,
+      page: !!firstSteps.page,
+      map: !!firstSteps.map,
+      account: !isGuest,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstSteps, project, isGuest]);
+  // Remember steps once done (so deleting the link doesn't untick it) and count them.
+  useEffect(() => {
+    if (!firstStepsDone || !firstSteps) return;
+    const newly = FIRST_STEPS.filter((s) => firstStepsDone[s] && !firstSteps.done?.[s]);
+    if (!newly.length) return;
+    if (!isDesktop) newly.forEach((s) => track("first_step", { step: s }));
+    setFirstSteps((st) => (st ? { ...st, done: { ...(st.done ?? {}), ...Object.fromEntries(newly.map((s) => [s, true])) } } : st));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstStepsDone]);
+  useEffect(() => { if (worldMapOpen && firstSteps && !firstSteps.map) setFirstSteps((st) => (st ? { ...st, map: true } : st)); }, [worldMapOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const finishWelcome = (answers: StarterAnswers) => {
+    const { project: next, mainDocId } = createStarterProject(answers, lang);
+    if (answers.kind !== "blank") {
+      setPersona(answers.kind);
+      track("persona_selected", { persona: answers.kind, from: "welcome" });
+    }
+    try { localStorage.setItem("evenstory_persona_asked", "1"); } catch { /* ignore */ }
+    track("welcome_done", {
+      kind: answers.kind,
+      mode: welcomeMode ?? "first",
+      filled: [answers.world, answers.premise, answers.setting, answers.character, answers.place].filter((v) => v && v.trim()).length,
+    });
+    setWelcomeMode(null);
+    replaceOpenProject(next, mainDocId);
+    if (answers.kind !== "blank") setFirstSteps(() => ({ on: true, links: countLinks(next), tipsDone: false }));
+    if (isGuest) setGuestNudge((g) => (g === "hidden" ? "shown" : g));
+  };
+  const leaveWelcomeForExample = () => {
+    try { localStorage.setItem("evenstory_persona_asked", "1"); } catch { /* ignore */ }
+    track("welcome_explore", { mode: welcomeMode ?? "first" });
+    const wasRestart = welcomeMode === "restart";
+    setWelcomeMode(null);
+    if (wasRestart) {
+      const ex = createSeedProject(undefined, "developer", lang);
+      replaceOpenProject(ex, ex.documents[0]?.id ?? "");
+    } else {
+      // Same landing as before the welcome existed: the example's guide, one pane.
+      commitSplit(null); commitOtherPage(null); setDualTool(null); setFocusView("doc");
+      setActiveDatasetId(null); setRecordPage(null);
+      setActiveDocId(project?.documents[0]?.id ?? "");
+    }
+  };
+
+  const [startOverOpen, setStartOverOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  // Guests and free accounts have one project, so Start over replaces it; Pro makes a new one.
+  const startOverReplaces = !profile?.is_pro;
+  const chooseStartOver = async (c: StartOverChoice) => {
+    setStartOverOpen(false);
+    track("start_over", { choice: c, replaces: startOverReplaces });
+    if (!startOverReplaces) {
+      if (!userId) return;
+      if (isDirty && !(await saveBeforeLeaving())) return;
+      setLoadingInit(true);
+      try {
+        const fresh = c === "example" ? createSeedProject(undefined, undefined, lang) : createStarterProject({ kind: "blank" }, lang).project;
+        const result = await platform.createProject(userId, fresh);
+        applyLoadedProject(result.project, result.rowId, userId);
+        setWebProjects(await platform.listProjects(userId));
+      } catch (e: any) {
+        appModal.alert(e?.message ?? t("alert.createProjectFailed"), { title: t("so.title") });
+      } finally {
+        setLoadingInit(false);
+      }
+      if (c === "own") setWelcomeMode("restart");
+      return;
+    }
+    if (c === "own") { setWelcomeMode("restart"); return; }
+    setFirstSteps(() => null);
+    if (c === "blank") {
+      const { project: next, mainDocId } = createStarterProject({ kind: "blank" }, lang);
+      replaceOpenProject(next, mainDocId);
+    } else {
+      const ex = createSeedProject(undefined, undefined, lang);
+      replaceOpenProject(ex, ex.documents[0]?.id ?? "");
+    }
+  };
+  const welcomeBlank = () => {
+    try { localStorage.setItem("evenstory_persona_asked", "1"); } catch { /* ignore */ }
+    track("welcome_blank", { mode: welcomeMode ?? "first" });
+    setWelcomeMode(null);
+    setFirstSteps(() => null);
+    const { project: next, mainDocId } = createStarterProject({ kind: "blank" }, lang);
+    replaceOpenProject(next, mainDocId);
   };
   const assetUploadInputRef = useRef<HTMLInputElement | null>(null);
   const pendingUploadTargetRef = useRef<{ colId: Id; rowId: Id } | null>(null);
@@ -1620,6 +1793,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [otherPage, setOtherPage] = useState<PageRef | null>(null);
   // focusView = what the single pane shows when nothing is open beside.
   const [focusView, setFocusViewRaw] = useState<"doc" | "collection" | "dataset">("doc");
+  // Phones (≤700px): no side panel; the sidebar opens as a drawer from the top bar.
+  const [isPhone, setIsPhone] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 700px)").matches);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(max-width: 700px)");
+    if (!mq) return;
+    const on = () => setIsPhone(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
   // What the data slot shows (table vs condition), kept apart from focusView so opening
   // a document doesn't flip a condition shown beside it back to its table.
   const [dataView, setDataView] = useState<"collection" | "dataset">("collection");
@@ -1690,6 +1873,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [activeDatasetId, setActiveDatasetId] = useState<Id | null>(null);
   // When set, the primary editor slot shows a record "as a page" instead of a document.
   const [recordPage, setRecordPage] = useState<{ collectionId: Id; rowId: Id } | null>(null);
+  // Picking something in the drawer closes it.
+  useEffect(() => { setDrawerOpen(false); }, [activeDocId, activeCollectionId, recordPage, focusView]);
+  // First steps: opening a record as a page ticks that step.
+  useEffect(() => { if (recordPage && firstSteps && !firstSteps.page) setFirstSteps((st) => (st ? { ...st, page: true } : st)); }, [recordPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Warm signed URLs for every image asset of the open record page (for the carousel).
   useEffect(() => {
@@ -2124,7 +2311,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // Free plan caps document count; Pro is unlimited. (Desktop has no Pro gate.)
   const atFreeDocLimit =
-    !isDesktop && !profile?.is_pro && (project?.documents.length ?? 0) >= FREE_DOC_LIMIT;
+    !isDesktop && !profile?.is_pro && ownDocCount(project) >= FREE_DOC_LIMIT;
 
   // Sidebar section header: click to collapse; actions show on hover / focus. The
   // explanation that used to sit behind an "i" badge is the header's tooltip now.
@@ -6210,9 +6397,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const addDocument = (folderPath: string[] = []) => {
     if (!project || !profile) return;
 
-    if (!profile.is_pro && project.documents.length >= FREE_DOC_LIMIT) {
+    if (!isDesktop && !profile.is_pro && ownDocCount(project) >= FREE_DOC_LIMIT) {
       if (isGuest) {
-        promptCreateAccount(t("gate.moreDocs"), "doc_limit");
+        promptCreateAccount(t("gate.moreDocsNamed").replace("{name}", project.name || t("wf.yourWorld")), "doc_limit");
       } else {
         // Don't dead-end on an alert: offer the upgrade right here.
         track("upgrade_prompt_shown", { reason: "doc_limit" });
@@ -6254,8 +6441,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!project || !profile) return;
     const src = project.documents.find((d) => d.id === id);
     if (!src) return;
-    if (!profile.is_pro && project.documents.length >= FREE_DOC_LIMIT) { addDocument(); return; }
-    const copy: Doc = { ...structuredClone(src), id: `doc_${Date.now()}`, title: t("side.copyOf").replace("{name}", src.title) };
+    if (!isDesktop && !profile.is_pro && ownDocCount(project) >= FREE_DOC_LIMIT) { addDocument(); return; }
+    const copy: Doc = { ...structuredClone(src), starter: undefined, id: `doc_${Date.now()}`, title: t("side.copyOf").replace("{name}", src.title) };
     setProject((prev) => {
       if (!prev) return prev;
       const i = prev.documents.findIndex((d) => d.id === id);
@@ -10868,9 +11055,467 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
 
+  // The sidebar (trees, search, rail). Rendered in the left panel, or in a drawer on phones.
+  const renderSidebar = () => (
+                  <div className={"sb-wrap" + (isRail ? " is-rail" : "")}>
+                  {isRail && (
+                    <nav className="sb-rail" aria-label={t("side.sections")} data-testid="sidebar-rail">
+                      {([
+                        ["docs", "file", t("nav.documents"), project?.documents.length ?? 0],
+                        ["db", "table", t("nav.database"), project?.collections.length ?? 0],
+                        ["assets", "image", t("nav.assets"), assetFileCount],
+                        ["conds", "conditions", t("nav.conditions"), datasetCount],
+                      ] as [string, React.ComponentProps<typeof UiIcon>["name"], string, number][]).map(([key, icon, label, n]) => (
+                        <button key={key} type="button" className={"sb-rail-btn" + (railSection === key ? " is-on" : "")}
+                          aria-pressed={railSection === key} aria-label={label} data-testid={"rail-" + key}
+                          onClick={() => setRailSection(key)}>
+                          <UiIcon name={icon} size={19} />
+                          <span className="sb-rail-tip">{label} <b>{n}</b></span>
+                        </button>
+                      ))}
+                      <span style={{ flex: 1 }} />
+                      <button type="button" className="sb-rail-btn" aria-label={t("qo.placeholder")} onClick={() => setQuickOpen(true)} data-testid="rail-search">
+                        <UiIcon name="search" size={18} />
+                        <span className="sb-rail-tip">{t("qo.placeholder")} <b>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</b></span>
+                      </button>
+                    </nav>
+                  )}
+                  <div
+                    className="sb-body"
+                    style={{
+                      height: "100%",
+                      padding: "12px",
+                      boxSizing: "border-box",
+                      overflowY: "auto",
+                      overflowX: "hidden",
+                    }}
+                  >
+                    {!isRail && (
+                    <button type="button" className="sb-search" onClick={() => setQuickOpen(true)} data-testid="quick-open-button">
+                      <UiIcon name="search" size={15} />
+                      <span>{t("qo.placeholder")}</span>
+                      <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+                    </button>
+                    )}
+
+                    {renderSideHead("docs", t("nav.documents"), t("side.aboutDocsBody"), project?.documents.length ?? 0, (
+                      <>
+                        <button type="button" className="sb-ib" onClick={() => addDocument()} disabled={atFreeDocLimit}
+                          title={atFreeDocLimit ? (isGuest ? t("side.docLimitGuest") : t("side.docLimitFree")).replace("{n}", String(FREE_DOC_LIMIT)) : t("side.newDocument")}
+                          aria-label={t("side.newDocument")}>
+                          <IconNewNote />
+                        </button>
+                        <button type="button" className="sb-ib" onClick={() => addFolder("doc", [])} title={t("side.newFolder")} aria-label={t("side.newFolder")}>
+                          <IconNewFolder />
+                        </button>
+                      </>
+                    ))}
+
+                    {sectionOpen("docs") && (<>
+                    <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragStart={handleDocTreeDragStart} onDragEnd={handleDocTreeDragEnd} onDragCancel={() => setDragLabel(null)}>
+                    <TreeRootDroppable id="doc-root">
+                      {documentTreeRows.map((row) => {
+                        if (row.kind === "folder") {
+                          const pathKey = row.path.join("/");
+                          return (
+                            <TreeRow
+                              key={"f:" + pathKey}
+                              dragId={"docfolder:" + pathKey}
+                              dropId={"docfolder:" + pathKey}
+                              selected={treeSelection.has("docfolder:" + pathKey)}
+                              onClick={(e) => {
+                                if (handleTreeRowClick(e, "doc", "docfolder:" + pathKey)) return;
+                                setCollapsedDocumentGroups((prev) => ({ ...prev, [pathKey]: !prev[pathKey] }));
+                              }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "doc", targetType: "folder", path: row.path });
+                              }}
+                              onDoubleClick={() => setInlineRename({ kind: "docfolder", id: pathKey })}
+                              onRenameKey={() => setInlineRename({ kind: "docfolder", id: pathKey })}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6,
+                                paddingInlineStart: 6 + row.depth * 14,
+                                paddingInlineEnd: 4,
+                                height: 28,
+                                cursor: "pointer",
+                                borderRadius: 6,
+                                color: "var(--text-2)",
+                                background: treeSelection.has("docfolder:" + pathKey) ? "var(--bg-row-sel)" : undefined,
+                              }}
+                            >
+                              <span className="sb-chev-sm">{row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}</span>
+                              <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
+                              {inlineRename?.kind === "docfolder" && inlineRename.id === pathKey
+                                ? <InlineRename value={row.name} onDone={(v) => { setInlineRename(null); if (v) void renameFolder("doc", row.path, v); }} />
+                                : <span className="sb-name sb-folder-name">{row.name}</span>}
+                              <span className="sb-count">{row.count}</span>
+                              <button type="button" className="sb-more" title={t("side.newDocInFolder")} aria-label={t("side.newDocInFolder")}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => { e.stopPropagation(); addDocument(row.path); }}>
+                                <UiIcon name="plus" size={14} />
+                              </button>
+                            </TreeRow>
+                          );
+                        }
+                        const d = row.doc;
+                        const selected = (d.id === activeDocId && showMiddlePanel && !showRecordPage) || (splitKinds.includes("page2") && !!otherPage && "docId" in otherPage && otherPage.docId === d.id);
+                        return (
+                          <TreeRow
+                            key={d.id}
+                            dragId={"docitem:" + d.id}
+                            selected={treeSelection.has("docitem:" + d.id)}
+                            onClick={(e) => {
+                              if (e.altKey) { openBeside({ kind: "doc", id: d.id }); return; }
+                              if (handleTreeRowClick(e, "doc", "docitem:" + d.id)) return;
+                              if (focusOtherPageIfShowing({ docId: d.id })) return;
+                              setActiveDocId(d.id);
+                              setFocusView("doc");
+                              setRecordPage(null); // selecting a document returns from a record page
+                            }}
+                            onContextMenu={(e) => { e.preventDefault(); setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "doc", targetType: "item", id: d.id }); }}
+                            current={selected}
+                            onDoubleClick={() => setInlineRename({ kind: "doc", id: d.id })}
+                            onRenameKey={() => setInlineRename({ kind: "doc", id: d.id })}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 6,
+                              paddingInlineStart: 6 + row.depth * 14 + 16,
+                              paddingInlineEnd: 4,
+                              height: 28,
+                              cursor: "pointer",
+                              borderRadius: 6,
+                              background: treeSelection.has("docitem:" + d.id) ? "var(--bg-row-sel)" : undefined,
+                            }}
+                          >
+                            <span style={{ display: "flex", opacity: 0.55, flexShrink: 0 }}><IconFile /></span>
+                            {inlineRename?.kind === "doc" && inlineRename.id === d.id
+                              ? <InlineRename value={d.title} onDone={(v) => { setInlineRename(null); if (v) void renameDocument(d.id, v); }} />
+                              : <span className="sb-name">{d.title}</span>}
+                            {wikiIsPublished && publicDocIdSet.has(d.id) && (
+                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
+                            )}
+                            <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTreeCtxMenu({ x: r.left, y: r.bottom, kind: "doc", targetType: "item", id: d.id }); }}>
+                              <UiIcon name="more" size={15} />
+                            </button>
+                          </TreeRow>
+                        );
+                      })}
+                    </TreeRootDroppable>
+                    <DragOverlay dropAnimation={null}>
+                      {dragLabel && (
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 6, background: "var(--bg-elevated)", border: "1px solid var(--accent)", boxShadow: "0 6px 16px var(--overlay-3)", fontSize: 13, fontWeight: 600, color: "var(--text)", cursor: "grabbing" }}>
+                          <span>{dragLabel.icon}</span>
+                          <span style={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dragLabel.text}</span>
+                        </div>
+                      )}
+                    </DragOverlay>
+                    </DndContext>
+                    </>)}
+
+                    {renderSideHead("db", t("nav.database"), t("side.aboutDbBody"), project?.collections.length ?? 0, (
+                      <>
+                        <button type="button" className="sb-ib" onClick={() => addCollection()} title={t("side.newTable")} aria-label={t("side.newTable")}>
+                          <IconNewCollection />
+                        </button>
+                        <button type="button" className="sb-ib" onClick={() => addFolder("col", [])} title={t("side.newFolder")} aria-label={t("side.newFolder")}>
+                          <IconNewFolder />
+                        </button>
+                      </>
+                    ))}
+
+                    {sectionOpen("db") && (<>
+                    <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragStart={handleColTreeDragStart} onDragEnd={handleColTreeDragEnd} onDragCancel={() => setDragLabel(null)}>
+                    <TreeRootDroppable id="col-root">
+                      {collectionTreeRows.map((row) => {
+                        if (row.kind === "folder") {
+                          const pathKey = row.path.join("/");
+                          return (
+                            <TreeRow
+                              key={"f:" + pathKey}
+                              dragId={"colfolder:" + pathKey}
+                              dropId={"colfolder:" + pathKey}
+                              selected={treeSelection.has("colfolder:" + pathKey)}
+                              onClick={(e) => {
+                                if (handleTreeRowClick(e, "col", "colfolder:" + pathKey)) return;
+                                setCollapsedCollectionGroups((prev) => ({ ...prev, [pathKey]: !prev[pathKey] }));
+                              }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "col", targetType: "folder", path: row.path });
+                              }}
+                              onDoubleClick={() => setInlineRename({ kind: "colfolder", id: pathKey })}
+                              onRenameKey={() => setInlineRename({ kind: "colfolder", id: pathKey })}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6,
+                                paddingInlineStart: 6 + row.depth * 14,
+                                paddingInlineEnd: 4,
+                                height: 28,
+                                cursor: "pointer",
+                                borderRadius: 6,
+                                color: "var(--text-2)",
+                                background: treeSelection.has("colfolder:" + pathKey) ? "var(--bg-row-sel)" : undefined,
+                              }}
+                            >
+                              <span className="sb-chev-sm">{row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}</span>
+                              <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
+                              {inlineRename?.kind === "colfolder" && inlineRename.id === pathKey
+                                ? <InlineRename value={row.name} onDone={(v) => { setInlineRename(null); if (v) void renameFolder("col", row.path, v); }} />
+                                : <span className="sb-name sb-folder-name">{row.name}</span>}
+                              <span className="sb-count">{row.count}</span>
+                              <button type="button" className="sb-more" title={t("side.newTableInFolder")} aria-label={t("side.newTableInFolder")}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => { e.stopPropagation(); addCollection(row.path); }}>
+                                <UiIcon name="plus" size={14} />
+                              </button>
+                            </TreeRow>
+                          );
+                        }
+                        const c = row.collection;
+                        const selected = c.id === activeCollectionId && showRightPanel;
+                        return (
+                          <TreeRow
+                            key={c.id}
+                            dragId={"colitem:" + c.id}
+                            selected={treeSelection.has("colitem:" + c.id)}
+                            onClick={(e) => {
+                              if (e.altKey) { openBeside({ kind: "table", id: c.id }); return; }
+                              if (handleTreeRowClick(e, "col", "colitem:" + c.id)) return;
+                              setAssetBrowserCol(null);
+                              setActiveCollectionId(c.id);
+                              setFocusView("collection");
+                            }}
+                            onContextMenu={(e) => { e.preventDefault(); setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "col", targetType: "item", id: c.id }); }}
+                            current={selected}
+                            onDoubleClick={() => setInlineRename({ kind: "col", id: c.id })}
+                            onRenameKey={() => setInlineRename({ kind: "col", id: c.id })}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 7,
+                              paddingInlineStart: 6 + row.depth * 14 + 16,
+                              paddingInlineEnd: 4,
+                              height: 28,
+                              cursor: "pointer",
+                              borderRadius: 6,
+                              background: treeSelection.has("colitem:" + c.id) ? "var(--bg-row-sel)" : undefined,
+                            }}
+                          >
+                            <span style={{ width: 9, height: 9, borderRadius: 999, background: c.color, flexShrink: 0 }} />
+                            {inlineRename?.kind === "col" && inlineRename.id === c.id
+                              ? <InlineRename value={c.name} onDone={(v) => { setInlineRename(null); if (v) void renameCollection(c.id, v); }} />
+                              : <span className="sb-name">{c.name}</span>}
+                            <span className="sb-count" title={t("side.recordCount").replace("{n}", String(c.rows.length))}>{c.rows.length}</span>
+                            {wikiIsPublished && publicCollectionIdSet.has(c.id) && (
+                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid rgba(79,140,255,0.35)", background: "rgba(79,140,255,0.12)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
+                            )}
+                            <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTreeCtxMenu({ x: r.left, y: r.bottom, kind: "col", targetType: "item", id: c.id }); }}>
+                              <UiIcon name="more" size={15} />
+                            </button>
+                          </TreeRow>
+                        );
+                      })}
+                    </TreeRootDroppable>
+                    <DragOverlay dropAnimation={null}>
+                      {dragLabel && (
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 6, background: "var(--bg-elevated)", border: "1px solid var(--accent)", boxShadow: "0 6px 16px var(--overlay-3)", fontSize: 13, fontWeight: 600, color: "var(--text)", cursor: "grabbing" }}>
+                          <span>{dragLabel.icon}</span>
+                          <span style={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dragLabel.text}</span>
+                        </div>
+                      )}
+                    </DragOverlay>
+                    </DndContext>
+                    </>)}
+
+                    {(showAssetsTree || isRail) && (
+                      <>
+                        {renderSideHead("assets", t("nav.assets"), t("side.aboutAssetsBody"), assetFileCount, null)}
+
+                        {sectionOpen("assets") && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                          {assetsTreeRows.length === 0 && (
+                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noAssets")}</div>
+                          )}
+                          {assetsTreeRows.map((row) => {
+                            if (row.kind === "collection") {
+                              const key = `col:${row.colId}`;
+                              const color = project?.collections.find((c) => c.id === row.colId)?.color;
+                              return (
+                                <div key={key} className={"treeRow" + (showAssetBrowser && assetBrowserCol === row.colId ? " is-current" : "")} role="button" tabIndex={0}
+                                  data-testid="side-asset-table" title={t("ab.openTip")}
+                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "table", id: row.colId, assets: true }); else openAssetBrowser(row.colId); }}
+                                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAssetBrowser(row.colId); } }}
+                                  style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 6, paddingInlineEnd: 6, height: 28, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
+                                  <button type="button" className="sb-chev-btn sb-chev-sm" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}
+                                    onClick={(e) => { e.stopPropagation(); setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) })); }}>
+                                    {row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}
+                                  </button>
+                                  <span style={{ width: 9, height: 9, borderRadius: 999, background: color, flexShrink: 0 }} />
+                                  <span className="sb-name">{row.name}</span>
+                                  <span className="sb-count">{row.count}</span>
+                                </div>
+                              );
+                            }
+                            if (row.kind === "entity") {
+                              const key = `ent:${row.colId}:${row.rowId}`;
+                              const ent = project?.collections.find((c) => c.id === row.colId)?.rows.find((r) => r.id === row.rowId);
+                              const icon = ent?.assets?.find((x) => x.id === ent.profileAssetId) ?? ent?.assets?.find((x) => (x.mime || "").startsWith("image/"));
+                              const isCurrent = recordPage?.collectionId === row.colId && recordPage?.rowId === row.rowId && showRecordPage;
+                              return (
+                                <div key={key} className={"treeRow" + (isCurrent ? " is-current" : "")} role="button" tabIndex={0} data-testid="side-asset-record"
+                                  onClick={() => openRecordPage(row.colId, row.rowId)}
+                                  onKeyDown={(e) => { if (e.key === "Enter") openRecordPage(row.colId, row.rowId); }}
+                                  onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: e.clientX, y: e.clientY }); }}
+                                  onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); e.currentTarget.classList.add("is-drop"); } }}
+                                  onDragLeave={(e) => e.currentTarget.classList.remove("is-drop")}
+                                  onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("is-drop"); if (e.dataTransfer.files?.length) void addAssetsToEntity(row.colId, row.rowId, e.dataTransfer.files); }}
+                                  title={t("side.assetRecordTip")}
+                                  style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 20, paddingInlineEnd: 4, height: 30, cursor: "pointer", borderRadius: 6 }}>
+                                  <button type="button" className="sb-chev-btn" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}
+                                    onClick={(e) => { e.stopPropagation(); setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) })); }}>
+                                    {row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}
+                                  </button>
+                                  {icon
+                                    ? <AssetThumb item={{ kind: "file", key: icon.id, asset: icon }} getUrl={assetUrlFor} size={20} radius={5} checker={false} />
+                                    : <span style={{ opacity: 0.5, display: "flex", width: 20, justifyContent: "center" }}><IconFile /></span>}
+                                  <span className="sb-name" style={{ fontWeight: 600 }}>{row.label}</span>
+                                  <span className="sb-count">{row.count}</span>
+                                  <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")} data-assetkebab
+                                    onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: r.left, y: r.bottom }); }}>
+                                    <UiIcon name="more" size={15} />
+                                  </button>
+                                </div>
+                              );
+                            }
+                            // file row
+                            const a = row.asset;
+                            return (
+                              <div key={a.id} className="treeRow" role="button" tabIndex={0} data-testid="side-asset-file"
+                                onClick={() => openAssetPreview(row.colId, row.rowId, a.id)}
+                                onKeyDown={(e) => { if (e.key === "Enter") openAssetPreview(row.colId, row.rowId, a.id); }}
+                                onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: e.clientX, y: e.clientY }); }}
+                                title={a.name}
+                                style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 44, paddingInlineEnd: 4, height: 28, borderRadius: 6, cursor: "pointer" }}>
+                                <AssetThumb item={{ kind: "file", key: a.id, asset: a }} getUrl={assetUrlFor} size={18} radius={4} checker={false} />
+                                <span className="sb-name" dir="auto" style={{ fontSize: 12.5, color: "var(--text-2)" }}>{a.name}</span>
+                                <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")} data-assetkebab
+                                  onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: r.left, y: r.bottom }); }}>
+                                  <UiIcon name="more" size={15} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>}
+                      </>
+                    )}
+
+                    {(showDialogueTree || isRail) && (
+                      <>
+                        {renderSideHead("conds", t("nav.conditions"), t("side.aboutCondsBody"), datasetCount, (
+                          <button type="button" className="sb-ib" onClick={addDataset} title={t("dlg.newCondition")} aria-label={t("dlg.newCondition")}>
+                            <IconNewDataset />
+                          </button>
+                        ))}
+
+                        {sectionOpen("conds") && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                          {datasetTreeRows.length === 0 && (
+                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noConds")}</div>
+                          )}
+                          {datasetTreeRows.map((row) => {
+                            if (row.kind === "leaf") {
+                              return (
+                                <div key={row.key} className="treeRow"
+                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "condition", id: row.datasetId }); else openDataset(row.datasetId); }}
+                                  title={row.text}
+                                  style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6 + row.depth * 14 + 4, paddingRight: 6, minHeight: 24, borderRadius: 6, cursor: "pointer" }}>
+                                  <span style={{ opacity: 0.4, flexShrink: 0 }}>›</span>
+                                  <span style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0, opacity: 0.7 }}>{row.text}</span>
+                                </div>
+                              );
+                            }
+                            if (row.kind === "dataset") {
+                              const selected = activeDatasetId === row.datasetId && rightShowsDataset;
+                              return (
+                                <div key={"ds:" + row.datasetId} className="treeRow"
+                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "condition", id: row.datasetId }); else openDataset(row.datasetId); }}
+                                  onContextMenu={(e) => { e.preventDefault(); renameDataset(row.datasetId); }}
+                                  title={t("side.openCondTip")}
+                                  style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6, paddingRight: 6, height: 26, cursor: "pointer", borderRadius: 6, color: "var(--text)", background: selected ? "var(--bg-row-sel)" : undefined }}>
+                                  <span
+                                    onClick={(e) => { e.stopPropagation(); setCollapsedDialogueGroups((p) => ({ ...p, ["ds:" + row.datasetId]: !(p["ds:" + row.datasetId] ?? true) })); }}
+                                    style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}
+                                  >{row.collapsed ? "▸" : "▾"}</span>
+                                  <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconChat /></span>
+                                  <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{row.name}</span>
+                                  <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div key={"g:" + row.key} className="treeRow"
+                                onClick={() => setCollapsedDialogueGroups((p) => ({ ...p, [row.key]: !(p[row.key] ?? true) }))}
+                                style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6 + row.depth * 14, paddingRight: 6, height: 26, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
+                                <span style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}>{row.collapsed ? "▸" : "▾"}</span>
+                                <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
+                                <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                                  {row.fieldLabel && (
+                                    <span style={{ opacity: 0.5, fontWeight: 500 }}>{row.fieldLabel}: </span>
+                                  )}
+                                  {row.label}
+                                </span>
+                                <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
+                              </div>
+                            );
+                          })}
+                        </div>}
+                      </>
+                    )}
+                  </div>
+                  </div>
+  );
+
   return (
     <div style={{ height: "100vh", width: "100vw", fontFamily: "system-ui", backgroundColor: "var(--bg)", color: "var(--text)" }}>
       {personaPromptOpen && <PersonaPrompt onDone={handlePersonaDone} />}
+      {welcomeMode && (
+        <WelcomeFlow
+          mode={welcomeMode}
+          onDone={finishWelcome}
+          onExplore={leaveWelcomeForExample}
+          onBlank={welcomeBlank}
+          onCancel={welcomeMode === "restart" ? () => setWelcomeMode(null) : undefined}
+          onSignIn={isGuest && onRequestSignup ? () => { track("welcome_sign_in"); onRequestSignup(); } : undefined}
+        />
+      )}
+      {!welcomeMode && firstSteps && firstStepsDone && (
+        <FirstStepsCard
+          done={firstStepsDone}
+          onAccount={isGuest && onRequestSignup ? () => { track("account_prompt_accepted", { reason: "first_steps" }); onRequestSignup(); } : undefined}
+          onDismiss={() => { track("first_steps_dismissed"); setFirstSteps(() => null); }}
+        />
+      )}
+      {!welcomeMode && firstSteps && !firstSteps.tipsDone && !isPhone && (
+        <CoachTips
+          tips={[
+            { selector: "[data-entity-link]", title: t("ct.linkTitle"), body: t("ct.linkBody") },
+            { selector: '[data-testid="side-head-db"]', title: t("ct.dbTitle"), body: t("ct.dbBody") },
+            { selector: '[data-tour="tools"]', title: t("ct.toolsTitle"), body: t("ct.toolsBody") },
+          ]}
+          onDone={() => setFirstSteps((st) => (st ? { ...st, tipsDone: true } : st))}
+        />
+      )}
+      {startOverOpen && project && (
+        <StartOverDialog projectName={project.name} replaces={startOverReplaces} onChoose={(c) => void chooseStartOver(c)} onClose={() => setStartOverOpen(false)} />
+      )}
+      {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
 
       {/* Offline indicator (fixed; doesn't affect layout) */}
       {isOffline && (
@@ -10954,6 +11599,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       {/* Top bar */}
       <div
+        className="app-topbar"
         style={{
           height: 44,
           borderBottom: "1px solid var(--border-2)",
@@ -10965,7 +11611,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           boxSizing: "border-box",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+          {isPhone && (
+            <button type="button" className="m-burger" onClick={() => setDrawerOpen((v) => !v)} aria-label={t("side.openDrawer")} aria-expanded={drawerOpen} data-testid="phone-drawer-btn">
+              <UiIcon name="sidebar" />
+            </button>
+          )}
           {/* Profile button */}
           <div ref={profileMenuRef} data-topmenu="profile" style={{ position: "relative", marginInlineEnd: 6 }}>
             <button
@@ -11014,7 +11665,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             </button>
 
             {/* Notification badge for free web users (clears once they open the menu) */}
-            {!isDesktop && !profile?.is_pro && !supportSeen && (
+            {!isDesktop && !profile?.is_pro && !supportSeen && !firstSession && (
               <span
                 aria-hidden
                 style={{
@@ -11305,6 +11956,23 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     <UiIcon name="plus" />{t("file.newProject")}{!profile?.is_pro && <span className="app-menu-badge">Pro</span>}
                   </button>
                 )}
+                {!isDesktop && (
+                  <button
+                    type="button"
+                    onClick={() => { setFileMenuOpen(false); setStartOverOpen(true); }}
+                    role="menuitem" className="app-menu-item"
+                    data-testid="file-start-over"
+                  >
+                    <UiIcon name="refresh" />{t("file.startOver")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { setFileMenuOpen(false); setGuideOpen(true); }}
+                  role="menuitem" className="app-menu-item"
+                >
+                  <UiIcon name="help" />{t("file.guide")}
+                </button>
 
                 <button
                   type="button"
@@ -11680,7 +12348,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
           {/* Tools menu */}
           <div ref={toolsMenuRef} data-topmenu="tools" style={{ position: "relative" }}>
-            <button {...topMenuTriggerProps("tools", toolsMenuOpen)}>
+            <button {...topMenuTriggerProps("tools", toolsMenuOpen)} data-tour="tools">
               {t("menu.tools")}
               <UiIcon name="chevronDown" size={12} className="topbar-chev" />
             </button>
@@ -11994,19 +12662,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           </div>
 
           {!isDesktop && isGuest && guestNudge === "shown" && (
-            <div
-              title={t("guest.saveChipTitle")}
-              style={{ display: "flex", alignItems: "center", gap: 2, border: "1px solid var(--accent)", backgroundColor: "var(--accent-bg-2)", borderRadius: 999, padding: "2px 4px 2px 10px", fontSize: 12, whiteSpace: "nowrap" }}
-            >
+            <div className="guest-chip" title={t("guest.saveChipTitle")} data-testid="guest-chip">
               <button
                 type="button"
                 onClick={() => {
                   track("account_prompt_accepted", { reason: "save_nudge" });
                   onRequestSignup?.();
                 }}
-                style={{ border: "none", background: "transparent", color: "var(--accent-text)", cursor: "pointer", fontSize: 12, fontWeight: 700, padding: 0 }}
+                className="guest-chip-go"
               >
-                {t("guest.saveChip")}
+                <UiIcon name="cloud" size={13} />{t("guest.keepSafe")}
               </button>
               <button
                 type="button"
@@ -12016,7 +12681,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   setGuestNudge("dismissed");
                   try { sessionStorage.setItem("rpgst_save_nudge", "dismissed"); } catch { /* storage unavailable */ }
                 }}
-                style={{ border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 12, padding: "0 4px", lineHeight: 1 }}
+                className="guest-chip-x"
               >
                 ✕
               </button>
@@ -13759,432 +14424,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             onLayout={(sizes) => { if (!splitRef.current && sizes.length === 2) setPanelSizes(sizes); }}
           >
             {/* LEFT */}
-            {showLeftPanel && (
+            {showLeftPanel && !isPhone && (
               <>
                 <Panel id="left-panel" order={1} defaultSize={panelSizes[0] ?? 20} minSize={16}>
-                  <div className={"sb-wrap" + (isRail ? " is-rail" : "")}>
-                  {isRail && (
-                    <nav className="sb-rail" aria-label={t("side.sections")} data-testid="sidebar-rail">
-                      {([
-                        ["docs", "file", t("nav.documents"), project?.documents.length ?? 0],
-                        ["db", "table", t("nav.database"), project?.collections.length ?? 0],
-                        ["assets", "image", t("nav.assets"), assetFileCount],
-                        ["conds", "conditions", t("nav.conditions"), datasetCount],
-                      ] as [string, React.ComponentProps<typeof UiIcon>["name"], string, number][]).map(([key, icon, label, n]) => (
-                        <button key={key} type="button" className={"sb-rail-btn" + (railSection === key ? " is-on" : "")}
-                          aria-pressed={railSection === key} aria-label={label} data-testid={"rail-" + key}
-                          onClick={() => setRailSection(key)}>
-                          <UiIcon name={icon} size={19} />
-                          <span className="sb-rail-tip">{label} <b>{n}</b></span>
-                        </button>
-                      ))}
-                      <span style={{ flex: 1 }} />
-                      <button type="button" className="sb-rail-btn" aria-label={t("qo.placeholder")} onClick={() => setQuickOpen(true)} data-testid="rail-search">
-                        <UiIcon name="search" size={18} />
-                        <span className="sb-rail-tip">{t("qo.placeholder")} <b>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</b></span>
-                      </button>
-                    </nav>
-                  )}
-                  <div
-                    className="sb-body"
-                    style={{
-                      height: "100%",
-                      padding: "12px",
-                      boxSizing: "border-box",
-                      overflowY: "auto",
-                      overflowX: "hidden",
-                    }}
-                  >
-                    {!isRail && (
-                    <button type="button" className="sb-search" onClick={() => setQuickOpen(true)} data-testid="quick-open-button">
-                      <UiIcon name="search" size={15} />
-                      <span>{t("qo.placeholder")}</span>
-                      <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
-                    </button>
-                    )}
-
-                    {renderSideHead("docs", t("nav.documents"), t("side.aboutDocsBody"), project?.documents.length ?? 0, (
-                      <>
-                        <button type="button" className="sb-ib" onClick={() => addDocument()} disabled={atFreeDocLimit}
-                          title={atFreeDocLimit ? (isGuest ? t("side.docLimitGuest") : t("side.docLimitFree")).replace("{n}", String(FREE_DOC_LIMIT)) : t("side.newDocument")}
-                          aria-label={t("side.newDocument")}>
-                          <IconNewNote />
-                        </button>
-                        <button type="button" className="sb-ib" onClick={() => addFolder("doc", [])} title={t("side.newFolder")} aria-label={t("side.newFolder")}>
-                          <IconNewFolder />
-                        </button>
-                      </>
-                    ))}
-
-                    {sectionOpen("docs") && (<>
-                    <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragStart={handleDocTreeDragStart} onDragEnd={handleDocTreeDragEnd} onDragCancel={() => setDragLabel(null)}>
-                    <TreeRootDroppable id="doc-root">
-                      {documentTreeRows.map((row) => {
-                        if (row.kind === "folder") {
-                          const pathKey = row.path.join("/");
-                          return (
-                            <TreeRow
-                              key={"f:" + pathKey}
-                              dragId={"docfolder:" + pathKey}
-                              dropId={"docfolder:" + pathKey}
-                              selected={treeSelection.has("docfolder:" + pathKey)}
-                              onClick={(e) => {
-                                if (handleTreeRowClick(e, "doc", "docfolder:" + pathKey)) return;
-                                setCollapsedDocumentGroups((prev) => ({ ...prev, [pathKey]: !prev[pathKey] }));
-                              }}
-                              onContextMenu={(e) => {
-                                e.preventDefault();
-                                setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "doc", targetType: "folder", path: row.path });
-                              }}
-                              onDoubleClick={() => setInlineRename({ kind: "docfolder", id: pathKey })}
-                              onRenameKey={() => setInlineRename({ kind: "docfolder", id: pathKey })}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 6,
-                                paddingInlineStart: 6 + row.depth * 14,
-                                paddingInlineEnd: 4,
-                                height: 28,
-                                cursor: "pointer",
-                                borderRadius: 6,
-                                color: "var(--text-2)",
-                                background: treeSelection.has("docfolder:" + pathKey) ? "var(--bg-row-sel)" : undefined,
-                              }}
-                            >
-                              <span className="sb-chev-sm">{row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}</span>
-                              <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
-                              {inlineRename?.kind === "docfolder" && inlineRename.id === pathKey
-                                ? <InlineRename value={row.name} onDone={(v) => { setInlineRename(null); if (v) void renameFolder("doc", row.path, v); }} />
-                                : <span className="sb-name sb-folder-name">{row.name}</span>}
-                              <span className="sb-count">{row.count}</span>
-                              <button type="button" className="sb-more" title={t("side.newDocInFolder")} aria-label={t("side.newDocInFolder")}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => { e.stopPropagation(); addDocument(row.path); }}>
-                                <UiIcon name="plus" size={14} />
-                              </button>
-                            </TreeRow>
-                          );
-                        }
-                        const d = row.doc;
-                        const selected = (d.id === activeDocId && showMiddlePanel && !showRecordPage) || (splitKinds.includes("page2") && !!otherPage && "docId" in otherPage && otherPage.docId === d.id);
-                        return (
-                          <TreeRow
-                            key={d.id}
-                            dragId={"docitem:" + d.id}
-                            selected={treeSelection.has("docitem:" + d.id)}
-                            onClick={(e) => {
-                              if (e.altKey) { openBeside({ kind: "doc", id: d.id }); return; }
-                              if (handleTreeRowClick(e, "doc", "docitem:" + d.id)) return;
-                              if (focusOtherPageIfShowing({ docId: d.id })) return;
-                              setActiveDocId(d.id);
-                              setFocusView("doc");
-                              setRecordPage(null); // selecting a document returns from a record page
-                            }}
-                            onContextMenu={(e) => { e.preventDefault(); setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "doc", targetType: "item", id: d.id }); }}
-                            current={selected}
-                            onDoubleClick={() => setInlineRename({ kind: "doc", id: d.id })}
-                            onRenameKey={() => setInlineRename({ kind: "doc", id: d.id })}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 6,
-                              paddingInlineStart: 6 + row.depth * 14 + 16,
-                              paddingInlineEnd: 4,
-                              height: 28,
-                              cursor: "pointer",
-                              borderRadius: 6,
-                              background: treeSelection.has("docitem:" + d.id) ? "var(--bg-row-sel)" : undefined,
-                            }}
-                          >
-                            <span style={{ display: "flex", opacity: 0.55, flexShrink: 0 }}><IconFile /></span>
-                            {inlineRename?.kind === "doc" && inlineRename.id === d.id
-                              ? <InlineRename value={d.title} onDone={(v) => { setInlineRename(null); if (v) void renameDocument(d.id, v); }} />
-                              : <span className="sb-name">{d.title}</span>}
-                            {wikiIsPublished && publicDocIdSet.has(d.id) && (
-                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
-                            )}
-                            <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")}
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTreeCtxMenu({ x: r.left, y: r.bottom, kind: "doc", targetType: "item", id: d.id }); }}>
-                              <UiIcon name="more" size={15} />
-                            </button>
-                          </TreeRow>
-                        );
-                      })}
-                    </TreeRootDroppable>
-                    <DragOverlay dropAnimation={null}>
-                      {dragLabel && (
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 6, background: "var(--bg-elevated)", border: "1px solid var(--accent)", boxShadow: "0 6px 16px var(--overlay-3)", fontSize: 13, fontWeight: 600, color: "var(--text)", cursor: "grabbing" }}>
-                          <span>{dragLabel.icon}</span>
-                          <span style={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dragLabel.text}</span>
-                        </div>
-                      )}
-                    </DragOverlay>
-                    </DndContext>
-                    </>)}
-
-                    {renderSideHead("db", t("nav.database"), t("side.aboutDbBody"), project?.collections.length ?? 0, (
-                      <>
-                        <button type="button" className="sb-ib" onClick={() => addCollection()} title={t("side.newTable")} aria-label={t("side.newTable")}>
-                          <IconNewCollection />
-                        </button>
-                        <button type="button" className="sb-ib" onClick={() => addFolder("col", [])} title={t("side.newFolder")} aria-label={t("side.newFolder")}>
-                          <IconNewFolder />
-                        </button>
-                      </>
-                    ))}
-
-                    {sectionOpen("db") && (<>
-                    <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragStart={handleColTreeDragStart} onDragEnd={handleColTreeDragEnd} onDragCancel={() => setDragLabel(null)}>
-                    <TreeRootDroppable id="col-root">
-                      {collectionTreeRows.map((row) => {
-                        if (row.kind === "folder") {
-                          const pathKey = row.path.join("/");
-                          return (
-                            <TreeRow
-                              key={"f:" + pathKey}
-                              dragId={"colfolder:" + pathKey}
-                              dropId={"colfolder:" + pathKey}
-                              selected={treeSelection.has("colfolder:" + pathKey)}
-                              onClick={(e) => {
-                                if (handleTreeRowClick(e, "col", "colfolder:" + pathKey)) return;
-                                setCollapsedCollectionGroups((prev) => ({ ...prev, [pathKey]: !prev[pathKey] }));
-                              }}
-                              onContextMenu={(e) => {
-                                e.preventDefault();
-                                setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "col", targetType: "folder", path: row.path });
-                              }}
-                              onDoubleClick={() => setInlineRename({ kind: "colfolder", id: pathKey })}
-                              onRenameKey={() => setInlineRename({ kind: "colfolder", id: pathKey })}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 6,
-                                paddingInlineStart: 6 + row.depth * 14,
-                                paddingInlineEnd: 4,
-                                height: 28,
-                                cursor: "pointer",
-                                borderRadius: 6,
-                                color: "var(--text-2)",
-                                background: treeSelection.has("colfolder:" + pathKey) ? "var(--bg-row-sel)" : undefined,
-                              }}
-                            >
-                              <span className="sb-chev-sm">{row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}</span>
-                              <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
-                              {inlineRename?.kind === "colfolder" && inlineRename.id === pathKey
-                                ? <InlineRename value={row.name} onDone={(v) => { setInlineRename(null); if (v) void renameFolder("col", row.path, v); }} />
-                                : <span className="sb-name sb-folder-name">{row.name}</span>}
-                              <span className="sb-count">{row.count}</span>
-                              <button type="button" className="sb-more" title={t("side.newTableInFolder")} aria-label={t("side.newTableInFolder")}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => { e.stopPropagation(); addCollection(row.path); }}>
-                                <UiIcon name="plus" size={14} />
-                              </button>
-                            </TreeRow>
-                          );
-                        }
-                        const c = row.collection;
-                        const selected = c.id === activeCollectionId && showRightPanel;
-                        return (
-                          <TreeRow
-                            key={c.id}
-                            dragId={"colitem:" + c.id}
-                            selected={treeSelection.has("colitem:" + c.id)}
-                            onClick={(e) => {
-                              if (e.altKey) { openBeside({ kind: "table", id: c.id }); return; }
-                              if (handleTreeRowClick(e, "col", "colitem:" + c.id)) return;
-                              setAssetBrowserCol(null);
-                              setActiveCollectionId(c.id);
-                              setFocusView("collection");
-                            }}
-                            onContextMenu={(e) => { e.preventDefault(); setTreeCtxMenu({ x: e.clientX, y: e.clientY, kind: "col", targetType: "item", id: c.id }); }}
-                            current={selected}
-                            onDoubleClick={() => setInlineRename({ kind: "col", id: c.id })}
-                            onRenameKey={() => setInlineRename({ kind: "col", id: c.id })}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 7,
-                              paddingInlineStart: 6 + row.depth * 14 + 16,
-                              paddingInlineEnd: 4,
-                              height: 28,
-                              cursor: "pointer",
-                              borderRadius: 6,
-                              background: treeSelection.has("colitem:" + c.id) ? "var(--bg-row-sel)" : undefined,
-                            }}
-                          >
-                            <span style={{ width: 9, height: 9, borderRadius: 999, background: c.color, flexShrink: 0 }} />
-                            {inlineRename?.kind === "col" && inlineRename.id === c.id
-                              ? <InlineRename value={c.name} onDone={(v) => { setInlineRename(null); if (v) void renameCollection(c.id, v); }} />
-                              : <span className="sb-name">{c.name}</span>}
-                            <span className="sb-count" title={t("side.recordCount").replace("{n}", String(c.rows.length))}>{c.rows.length}</span>
-                            {wikiIsPublished && publicCollectionIdSet.has(c.id) && (
-                              <span style={{ flexShrink: 0, borderRadius: 999, border: "1px solid rgba(79,140,255,0.35)", background: "rgba(79,140,255,0.12)", color: "var(--accent-text)", padding: "1px 6px", fontSize: 9, fontWeight: 800 }} title={t("side.publicTip")}>{t("side.public")}</span>
-                            )}
-                            <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")}
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTreeCtxMenu({ x: r.left, y: r.bottom, kind: "col", targetType: "item", id: c.id }); }}>
-                              <UiIcon name="more" size={15} />
-                            </button>
-                          </TreeRow>
-                        );
-                      })}
-                    </TreeRootDroppable>
-                    <DragOverlay dropAnimation={null}>
-                      {dragLabel && (
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 6, background: "var(--bg-elevated)", border: "1px solid var(--accent)", boxShadow: "0 6px 16px var(--overlay-3)", fontSize: 13, fontWeight: 600, color: "var(--text)", cursor: "grabbing" }}>
-                          <span>{dragLabel.icon}</span>
-                          <span style={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dragLabel.text}</span>
-                        </div>
-                      )}
-                    </DragOverlay>
-                    </DndContext>
-                    </>)}
-
-                    {(showAssetsTree || isRail) && (
-                      <>
-                        {renderSideHead("assets", t("nav.assets"), t("side.aboutAssetsBody"), assetFileCount, null)}
-
-                        {sectionOpen("assets") && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                          {assetsTreeRows.length === 0 && (
-                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noAssets")}</div>
-                          )}
-                          {assetsTreeRows.map((row) => {
-                            if (row.kind === "collection") {
-                              const key = `col:${row.colId}`;
-                              const color = project?.collections.find((c) => c.id === row.colId)?.color;
-                              return (
-                                <div key={key} className={"treeRow" + (showAssetBrowser && assetBrowserCol === row.colId ? " is-current" : "")} role="button" tabIndex={0}
-                                  data-testid="side-asset-table" title={t("ab.openTip")}
-                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "table", id: row.colId, assets: true }); else openAssetBrowser(row.colId); }}
-                                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAssetBrowser(row.colId); } }}
-                                  style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 6, paddingInlineEnd: 6, height: 28, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
-                                  <button type="button" className="sb-chev-btn sb-chev-sm" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}
-                                    onClick={(e) => { e.stopPropagation(); setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) })); }}>
-                                    {row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}
-                                  </button>
-                                  <span style={{ width: 9, height: 9, borderRadius: 999, background: color, flexShrink: 0 }} />
-                                  <span className="sb-name">{row.name}</span>
-                                  <span className="sb-count">{row.count}</span>
-                                </div>
-                              );
-                            }
-                            if (row.kind === "entity") {
-                              const key = `ent:${row.colId}:${row.rowId}`;
-                              const ent = project?.collections.find((c) => c.id === row.colId)?.rows.find((r) => r.id === row.rowId);
-                              const icon = ent?.assets?.find((x) => x.id === ent.profileAssetId) ?? ent?.assets?.find((x) => (x.mime || "").startsWith("image/"));
-                              const isCurrent = recordPage?.collectionId === row.colId && recordPage?.rowId === row.rowId && showRecordPage;
-                              return (
-                                <div key={key} className={"treeRow" + (isCurrent ? " is-current" : "")} role="button" tabIndex={0} data-testid="side-asset-record"
-                                  onClick={() => openRecordPage(row.colId, row.rowId)}
-                                  onKeyDown={(e) => { if (e.key === "Enter") openRecordPage(row.colId, row.rowId); }}
-                                  onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: e.clientX, y: e.clientY }); }}
-                                  onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); e.currentTarget.classList.add("is-drop"); } }}
-                                  onDragLeave={(e) => e.currentTarget.classList.remove("is-drop")}
-                                  onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("is-drop"); if (e.dataTransfer.files?.length) void addAssetsToEntity(row.colId, row.rowId, e.dataTransfer.files); }}
-                                  title={t("side.assetRecordTip")}
-                                  style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 20, paddingInlineEnd: 4, height: 30, cursor: "pointer", borderRadius: 6 }}>
-                                  <button type="button" className="sb-chev-btn" aria-label={row.collapsed ? t("side.showFiles") : t("side.hideFiles")}
-                                    onClick={(e) => { e.stopPropagation(); setCollapsedAssetGroups((p) => ({ ...p, [key]: !(p[key] ?? true) })); }}>
-                                    {row.collapsed ? <UiIcon name="chevronRight" size={12} className="flip-rtl" /> : <UiIcon name="chevronDown" size={12} />}
-                                  </button>
-                                  {icon
-                                    ? <AssetThumb item={{ kind: "file", key: icon.id, asset: icon }} getUrl={assetUrlFor} size={20} radius={5} checker={false} />
-                                    : <span style={{ opacity: 0.5, display: "flex", width: 20, justifyContent: "center" }}><IconFile /></span>}
-                                  <span className="sb-name" style={{ fontWeight: 600 }}>{row.label}</span>
-                                  <span className="sb-count">{row.count}</span>
-                                  <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")} data-assetkebab
-                                    onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "entity", colId: row.colId, rowId: row.rowId, x: r.left, y: r.bottom }); }}>
-                                    <UiIcon name="more" size={15} />
-                                  </button>
-                                </div>
-                              );
-                            }
-                            // file row
-                            const a = row.asset;
-                            return (
-                              <div key={a.id} className="treeRow" role="button" tabIndex={0} data-testid="side-asset-file"
-                                onClick={() => openAssetPreview(row.colId, row.rowId, a.id)}
-                                onKeyDown={(e) => { if (e.key === "Enter") openAssetPreview(row.colId, row.rowId, a.id); }}
-                                onContextMenu={(e) => { e.preventDefault(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: e.clientX, y: e.clientY }); }}
-                                title={a.name}
-                                style={{ display: "flex", alignItems: "center", gap: 7, paddingInlineStart: 44, paddingInlineEnd: 4, height: 28, borderRadius: 6, cursor: "pointer" }}>
-                                <AssetThumb item={{ kind: "file", key: a.id, asset: a }} getUrl={assetUrlFor} size={18} radius={4} checker={false} />
-                                <span className="sb-name" dir="auto" style={{ fontSize: 12.5, color: "var(--text-2)" }}>{a.name}</span>
-                                <button type="button" className="sb-more" title={t("common.actions")} aria-label={t("common.actions")} data-assetkebab
-                                  onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setAssetCtxMenu({ kind: "asset", colId: row.colId, rowId: row.rowId, assetId: a.id, x: r.left, y: r.bottom }); }}>
-                                  <UiIcon name="more" size={15} />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>}
-                      </>
-                    )}
-
-                    {(showDialogueTree || isRail) && (
-                      <>
-                        {renderSideHead("conds", t("nav.conditions"), t("side.aboutCondsBody"), datasetCount, (
-                          <button type="button" className="sb-ib" onClick={addDataset} title={t("dlg.newCondition")} aria-label={t("dlg.newCondition")}>
-                            <IconNewDataset />
-                          </button>
-                        ))}
-
-                        {sectionOpen("conds") && <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                          {datasetTreeRows.length === 0 && (
-                            <div style={{ fontSize: 12, opacity: 0.55, padding: "4px 6px" }}>{t("side.noConds")}</div>
-                          )}
-                          {datasetTreeRows.map((row) => {
-                            if (row.kind === "leaf") {
-                              return (
-                                <div key={row.key} className="treeRow"
-                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "condition", id: row.datasetId }); else openDataset(row.datasetId); }}
-                                  title={row.text}
-                                  style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6 + row.depth * 14 + 4, paddingRight: 6, minHeight: 24, borderRadius: 6, cursor: "pointer" }}>
-                                  <span style={{ opacity: 0.4, flexShrink: 0 }}>›</span>
-                                  <span style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0, opacity: 0.7 }}>{row.text}</span>
-                                </div>
-                              );
-                            }
-                            if (row.kind === "dataset") {
-                              const selected = activeDatasetId === row.datasetId && rightShowsDataset;
-                              return (
-                                <div key={"ds:" + row.datasetId} className="treeRow"
-                                  onClick={(e) => { if (e.altKey) openBeside({ kind: "condition", id: row.datasetId }); else openDataset(row.datasetId); }}
-                                  onContextMenu={(e) => { e.preventDefault(); renameDataset(row.datasetId); }}
-                                  title={t("side.openCondTip")}
-                                  style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6, paddingRight: 6, height: 26, cursor: "pointer", borderRadius: 6, color: "var(--text)", background: selected ? "var(--bg-row-sel)" : undefined }}>
-                                  <span
-                                    onClick={(e) => { e.stopPropagation(); setCollapsedDialogueGroups((p) => ({ ...p, ["ds:" + row.datasetId]: !(p["ds:" + row.datasetId] ?? true) })); }}
-                                    style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}
-                                  >{row.collapsed ? "▸" : "▾"}</span>
-                                  <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconChat /></span>
-                                  <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{row.name}</span>
-                                  <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
-                                </div>
-                              );
-                            }
-                            return (
-                              <div key={"g:" + row.key} className="treeRow"
-                                onClick={() => setCollapsedDialogueGroups((p) => ({ ...p, [row.key]: !(p[row.key] ?? true) }))}
-                                style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 6 + row.depth * 14, paddingRight: 6, height: 26, cursor: "pointer", borderRadius: 6, color: "var(--text-2)" }}>
-                                <span style={{ fontSize: 10, opacity: 0.7, width: 10, flexShrink: 0 }}>{row.collapsed ? "▸" : "▾"}</span>
-                                <span style={{ display: "flex", opacity: 0.6, flexShrink: 0 }}><IconFolder /></span>
-                                <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
-                                  {row.fieldLabel && (
-                                    <span style={{ opacity: 0.5, fontWeight: 500 }}>{row.fieldLabel}: </span>
-                                  )}
-                                  {row.label}
-                                </span>
-                                <span style={{ fontSize: 11, opacity: 0.5, flexShrink: 0 }}>{row.count}</span>
-                              </div>
-                            );
-                          })}
-                        </div>}
-                      </>
-                    )}
-                  </div>
-                  </div>
+                  {renderSidebar()}
                 </Panel>
 
                 <PanelResizeHandle className="resize-handle" />
@@ -14194,6 +14437,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             {renderPanes()}
           </PanelGroup>
         </div>
+
+        {/* Phones: the sidebar slides in over the page */}
+        {isPhone && (
+          <div className={"m-drawer-scrim" + (drawerOpen ? " is-open" : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) setDrawerOpen(false); }} aria-hidden={!drawerOpen}>
+            <div className="m-drawer" data-testid="phone-drawer">{drawerOpen && renderSidebar()}</div>
+          </div>
+        )}
 
         {/* Hidden file input for uploading assets to an entity from the Assets tree */}
         <input

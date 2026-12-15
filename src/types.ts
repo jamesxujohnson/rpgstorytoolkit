@@ -113,6 +113,9 @@ export interface Document {
 
   entityLinks: EntityLink[];
   timelinePos?: number; // ✅ NEW (integer slot on timeline)
+  // Made by the app for a new project (welcome flow / example), not written by the
+  // user: doesn't count toward the free plan's document limit.
+  starter?: boolean;
 }
 
 // ── Datasets ───────────────────────────────────────────────────────────────

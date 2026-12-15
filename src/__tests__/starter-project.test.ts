@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { createStarterProject, starterRecordId } from '../platform/starterProject';
+
+const linked = (p: ReturnType<typeof createStarterProject>) => {
+  const doc = p.project.documents.find((d) => d.id === p.mainDocId)!;
+  return doc.entityLinks.map((l) => doc.content.slice(l.start, l.end));
+};
+
+describe('welcome flow starter project', () => {
+  const base = {
+    world: 'Ashenreach',
+    premise: 'A drowned kingdom where the tide gods have gone silent.',
+    setting: 'Dark fantasy',
+    character: 'Mara Vell',
+    characterWho: 'A smuggler with a debt',
+    place: 'Saltmere',
+    placeKind: 'Half-sunken port city',
+  };
+
+  it('links the typed character and place in the first chapter, in every language', () => {
+    for (const lang of ['en', 'zh', 'es', 'de', 'pt', 'hi', 'ar', 'ja']) {
+      const r = createStarterProject({ kind: 'video-games', ...base }, lang);
+      expect(linked(r).sort(), lang).toEqual(['Mara Vell', 'Saltmere']);
+      const doc = r.project.documents.find((d) => d.id === r.mainDocId)!;
+      expect(JSON.parse(doc.richContent!).root.children.length).toBeGreaterThan(1);
+    }
+  });
+
+  it('names the project after the world and adds the records', () => {
+    const r = createStarterProject({ kind: 'tabletop', ...base }, 'en');
+    expect(r.project.name).toBe('Ashenreach');
+    expect(r.project.collections.map((c) => c.name)).toEqual(['NPCs', 'Locations', 'Factions']);
+    expect(r.project.collections[0].rows[0].values).toMatchObject({ id: 'MARA_VELL', name: 'Mara Vell', role: 'A smuggler with a debt' });
+    expect(r.project.collections[1].rows[0].values).toMatchObject({ id: 'SALTMERE', type: 'Half-sunken port city' });
+    expect(r.project.documents.map((d) => d.title)).toEqual(['Session 1', 'World notes']);
+    expect(r.project.documents.every((d) => d.starter)).toBe(true);
+    expect(r.project.datasets).toEqual([]);
+  });
+
+  it('works with only a place, only a character, or nothing', () => {
+    expect(linked(createStarterProject({ kind: 'books', place: 'Saltmere' }))).toEqual(['Saltmere']);
+    expect(linked(createStarterProject({ kind: 'books', character: 'Mara' }))).toEqual(['Mara']);
+    const empty = createStarterProject({ kind: 'fun' });
+    expect(linked(empty)).toEqual([]);
+    expect(empty.project.collections.every((c) => c.rows.length === 0)).toBe(true);
+  });
+
+  it('a blank project is one empty document and two empty tables', () => {
+    const r = createStarterProject({ kind: 'blank', ...base });
+    expect(r.project.documents).toHaveLength(1);
+    expect(r.project.collections.map((c) => c.rows.length)).toEqual([0, 0]);
+    expect(r.project.name).toBe('Ashenreach');
+  });
+
+  it('record IDs stay ASCII', () => {
+    expect(starterRecordId('Élodie d’Arc', 'X')).toBe('ELODIE_D_ARC');
+    expect(starterRecordId('角色', 'CHARACTER_1')).toBe('CHARACTER_1');
+  });
+});

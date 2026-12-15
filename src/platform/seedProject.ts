@@ -6,7 +6,7 @@ import { currentSeedLang, isRtlLang, seedTextFor, type SeedBlock } from './seedT
 export const DEFAULT_PROJECT_NAME = 'My Story';
 
 // ── Lexical rich-text helpers (kept tiny + dependency-free) ─────────────────
-type Dir = 'ltr' | 'rtl';
+export type Dir = 'ltr' | 'rtl';
 const txt = (text: string, bold = false) => ({
   type: 'text',
   text,
@@ -44,7 +44,7 @@ const boldRuns = (s: string) =>
 
 // Builds a rich doc + its plain-text mirror. Lexical joins blocks with "\n\n",
 // so `content` matches what the editor would derive and link offsets line up.
-function buildDoc(dir: Dir, blocks: SeedBlock[]) {
+export function buildDoc(dir: Dir, blocks: SeedBlock[]) {
   const nodes: object[] = [];
   const plain: string[] = [];
   for (const b of blocks) {
@@ -124,6 +124,7 @@ export function createSeedProject(
         content: tutorial.content,
         richContent: tutorial.rich,
         entityLinks: [],
+        starter: true,
       },
       {
         // No colon in the title: a "Folder: Name" colon would be parsed into a
@@ -134,6 +135,7 @@ export function createSeedProject(
         content: chapter.content,
         richContent: chapter.rich,
         entityLinks: chapterEntityLinks,
+        starter: true,
       },
     ],
     collections: [
