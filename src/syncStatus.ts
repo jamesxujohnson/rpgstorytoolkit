@@ -32,8 +32,9 @@ export interface SyncPillInput {
 export function syncPillState(s: SyncPillInput): SyncPillState {
   if (s.syncing) return "syncing";
   if (s.reviewCount > 0) return "review";
-  if (!s.linked) return "local";
+  // Offline wins over "only on this computer": it's the one thing worth knowing then.
   if (s.offline) return "offline";
+  if (!s.linked) return "local";
   if (!s.signedIn) return "signin";
   if (!s.pro) return "upgrade";
   if (s.webNewer && s.localUnpushed) return "both";

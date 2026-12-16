@@ -14,6 +14,7 @@ const pill = (o: Partial<Parameters<typeof syncPillState>[0]>) =>
 describe("sync status pill", () => {
   it("names each situation once, most urgent first", () => {
     expect(pill({ linked: false })).toBe("local");
+    expect(pill({ linked: false, offline: true })).toBe("offline");
     expect(pill({})).toBe("synced");
     expect(pill({ localUnpushed: true })).toBe("pending");
     expect(pill({ webNewer: true })).toBe("web");

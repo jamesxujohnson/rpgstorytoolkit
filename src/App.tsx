@@ -929,6 +929,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Per-recent-vault sync status (desktop switcher labels).
   const [vaultSyncStatus, setVaultSyncStatus] = useState<Record<string, boolean>>({});
   const [isOffline, setIsOffline] = useState(typeof navigator !== "undefined" && !navigator.onLine);
+  const syncMetaRef = useRef(syncMeta);
+  syncMetaRef.current = syncMeta;
   // True when the linked web project has been updated more recently than our last sync.
   const [webHasNewer, setWebHasNewer] = useState(false);
   // Web: dismissed the "also on desktop" notice (per project, this browser session).
@@ -4141,15 +4143,31 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   }, [projectSwitcherOpen]);
 
   // Track online/offline so we can warn before anything that needs the network.
+  // Coming back online says so (and what catches up); web also saves what was kept here.
+  const wentOfflineRef = useRef(typeof navigator !== "undefined" && !navigator.onLine);
   useEffect(() => {
-    const update = () => setIsOffline(!navigator.onLine);
+    const update = () => {
+      const off = !navigator.onLine;
+      setIsOffline(off);
+      if (off) { wentOfflineRef.current = true; return; }
+      if (!wentOfflineRef.current) return;
+      wentOfflineRef.current = false;
+      if (!isDesktop && dirtyRef.current) scheduleAutoSave();
+      const linked = isDesktop && !!syncMetaRef.current;
+      showSyncToast({
+        tone: "ok",
+        title: t("sp.backOnline"),
+        body: isDesktop ? (linked ? t("sp.backOnlineSync") : undefined) : (dirtyRef.current ? t("sp.backOnlineSave") : undefined),
+      });
+    };
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     return () => {
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t, projectRowId]);
 
   // Web: a "?upgrade=1" deep link (e.g. from the desktop upgrade prompt) opens
   // the profile modal so the user can go Pro.
@@ -5923,6 +5941,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       autoSaveTimerRef.current = null;
 
       if (!dirtyRef.current) return;
+      // Web offline: a save can't reach the server. Keep the changes here and save on
+      // reconnect (see the "online" effect) instead of showing "Save failed" each time.
+      if (!isDesktop && typeof navigator !== "undefined" && !navigator.onLine) return;
 
       // If a save is already happening, defer once.
       if (savingRef.current) {
@@ -9983,7 +10004,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   })();
   // Web: the pill shows only for projects that are also on the desktop app, or with
   // something to review (an AI assistant's edit kept twice).
-  const showSyncPill = isDesktop ? !!project : !!project && !isGuest && (!!project.desktopSync?.at || reviewItems.length > 0);
+  // Offline it always shows (web too), so there's one place that says so and what still works.
+  const showSyncPill = isDesktop ? !!project : !!project && (isOffline || (!isGuest && (!!project.desktopSync?.at || reviewItems.length > 0)));
   const syncPanelNode = showSyncPill && project ? (
     <SyncPanel
       platform={isDesktop ? "desktop" : "web"}
@@ -10019,7 +10041,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       onUpgrade={() => void platform.openExternal("https://app.rpgstorytoolkit.com/?upgrade=1")}
       onCreateAccount={() => void platform.openExternal("https://app.rpgstorytoolkit.com/?auth=signup")}
       desktopAt={project.desktopSync?.at ?? null}
-      webSavedLabel={lastSavedAt ? t("sp.savedAt").replace("{time}", new Date(lastSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : t("sp.webSavedAuto")}
+      unsaved={isDirty}
+      webSavedLabel={isOffline && isDirty ? t("sp.offlineUnsaved") : lastSavedAt ? t("sp.savedAt").replace("{time}", new Date(lastSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : t("sp.webSavedAuto")}
       onGetDesktop={() => void platform.openExternal("https://rpgstorytoolkit.com/#download")}
     />
   ) : null;
@@ -12177,33 +12200,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           </div>
         );
       })()}
-
-      {/* Offline indicator (web; desktop says it in the sync pill). Fixed, no layout. */}
-      {isOffline && !isDesktop && (
-        <div
-          title={t("offline.webTip")}
-          style={{
-            position: "fixed",
-            bottom: 14,
-            insetInlineStart: 14,
-            zIndex: 300,
-            background: "var(--danger-bg, #5a1f1f)",
-            color: "var(--danger-text, #ffd7d7)",
-            border: "1px solid var(--danger-border-2, #7a2a2a)",
-            borderRadius: 999,
-            fontSize: 12,
-            fontWeight: 700,
-            padding: "6px 12px",
-            boxShadow: "0 6px 18px var(--overlay-3)",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <span style={{ width: 8, height: 8, borderRadius: 999, background: "currentColor", opacity: 0.8 }} />
-          {t("sync.offline")}
-        </div>
-      )}
 
       {/* Desktop sign-in modal (also reachable in-app via the profile menu / sync chip) */}
       {signInModalNode}

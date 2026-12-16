@@ -26,6 +26,8 @@ export interface SyncPanelProps {
   progress: { done: number; total: number } | null;
   lastSyncedAt: string | null;
   reviewCount: number;
+  // Web: changes kept in this tab that haven't reached the server yet (offline).
+  unsaved?: boolean;
   activity: SyncActivity[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -62,7 +64,7 @@ function Spinner() {
   return <span className="sp-spin" aria-hidden />;
 }
 
-export function SyncPill(props: { state: SyncPillState; platform: "desktop" | "web"; progress: SyncPanelProps["progress"]; lastSyncedAt: string | null; reviewCount: number; desktopAt?: string | null; open: boolean; onClick: () => void }) {
+export function SyncPill(props: { state: SyncPillState; platform: "desktop" | "web"; progress: SyncPanelProps["progress"]; lastSyncedAt: string | null; reviewCount: number; desktopAt?: string | null; unsaved?: boolean; open: boolean; onClick: () => void }) {
   const { t } = useLang();
   const ago = useAgo();
   const { state, progress } = props;
@@ -85,7 +87,8 @@ export function SyncPill(props: { state: SyncPillState; platform: "desktop" | "w
       break;
     case "offline":
       icon = <UiIcon name="cloudOff" size={14} />;
-      label = t("sp.offline");
+      label = props.platform === "web" && props.unsaved ? t("sp.offlineNotSaved") : t("sp.offline");
+      tone = "is-off";
       break;
     case "signin":
       icon = <UiIcon name="user" size={14} />;
@@ -216,9 +219,19 @@ export function SyncPanel(props: SyncPanelProps) {
       <div className="sp-actions">
         <button type="button" className="sp-link" onClick={props.onCreateAccount}>{t("sp.createAccount")}</button>
         <span className="sp-grow" />
-        <button type="submit" className="sp-btn is-primary" disabled={busy || !email || !password}>{busy ? t("signin.signingIn") : cta}</button>
+        <button type="submit" className="sp-btn is-primary" disabled={busy || !email || !password || s === "offline"}>{busy ? t("signin.signingIn") : cta}</button>
       </div>
     </form>
+  );
+
+  const offlineNote = s === "offline" && (
+    <div className="sp-note is-off" data-testid="sync-offline-note">
+      <UiIcon name="cloudOff" size={15} />
+      <span>
+        <b>{t("sp.offlineTitle")}</b>{" "}
+        {!desktop ? (props.unsaved ? t("sp.offlineWebUnsaved") : t("sp.offlineWeb")) : linked ? t("sp.offlineDesktopLinked") : t("sp.offlineDesktop")}
+      </span>
+    </div>
   );
 
   let body: React.ReactNode;
@@ -233,6 +246,7 @@ export function SyncPanel(props: SyncPanelProps) {
             <div className="sp-sub">{t("sp.onSub")}</div>
           </div>
         </div>
+        {offlineNote}
         <ul className="sp-ben">
           <li>{t("sp.ben1")}</li>
           <li>{t("sp.ben2")}</li>
@@ -245,7 +259,7 @@ export function SyncPanel(props: SyncPanelProps) {
             <div className="sp-actions">
               <span className="sp-line">{t("sp.signedInAs").replace("{email}", props.signedInEmail!)}</span>
               <span className="sp-grow" />
-              <button type="button" className="sp-btn is-primary" data-testid="sync-turn-on" onClick={props.onTurnOn}>{t("sp.turnOn")}</button>
+              <button type="button" className="sp-btn is-primary" data-testid="sync-turn-on" disabled={s === "offline"} onClick={props.onTurnOn}>{t("sp.turnOn")}</button>
             </div>
           )}
           {signedIn && !props.isPro && (
@@ -280,9 +294,10 @@ export function SyncPanel(props: SyncPanelProps) {
         <div className="sp-hd">
           <div>
             <h3>{desktop ? t("sp.title") : t("sp.webTitle")}</h3>
-            <div className="sp-sub">{desktop ? t("sp.sub") : t("sp.webSub")}</div>
+            <div className="sp-sub">{desktop ? t("sp.sub") : props.desktopAt ? t("sp.webSub") : t("sp.webSubPlain")}</div>
           </div>
         </div>
+        {offlineNote}
         {props.reviewCount > 0 && (
           <div className="sp-note" data-testid="sync-review-note">
             <UiIcon name="alert" size={15} />
@@ -321,7 +336,7 @@ export function SyncPanel(props: SyncPanelProps) {
           </>
         ) : (
           <>
-            <Row icon="globe" title={t("sp.browser")} ok lines={[props.webSavedLabel]} />
+            <Row icon="globe" title={t("sp.browser")} ok={!props.unsaved} lines={[props.webSavedLabel]} />
             <Row
               icon="laptop"
               title={t("sp.desktopApp")}
@@ -373,6 +388,7 @@ export function SyncPanel(props: SyncPanelProps) {
         lastSyncedAt={props.lastSyncedAt}
         reviewCount={props.reviewCount}
         desktopAt={props.desktopAt}
+        unsaved={props.unsaved}
         open={props.open}
         onClick={() => props.onOpenChange(!props.open)}
       />

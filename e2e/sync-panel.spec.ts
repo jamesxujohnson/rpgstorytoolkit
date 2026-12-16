@@ -74,3 +74,35 @@ test("desktop: turn sync on from the pill, then review an item edited in two pla
   await expect(page.getByText("Getting started on the web").first()).toBeVisible();
   await expect(page.getByText(/\(web copy\)/)).toHaveCount(0);
 });
+
+test("desktop: offline shows in the pill and the panel, and says when it's back", async ({ page, sb, context }) => {
+  sb.signInAsPro();
+  await openDesktopExample(page);
+  await context.setOffline(true);
+  await expect(pill(page)).toHaveAttribute("data-state", "offline");
+  await pill(page).click();
+  await expect(page.getByTestId("sync-offline-note")).toContainText("Everything keeps working");
+  await page.keyboard.press("Escape");
+  await context.setOffline(false);
+  await expect(pill(page)).toHaveAttribute("data-state", "local");
+  await expect(page.getByTestId("sync-toast")).toContainText("Back online");
+});
+
+test("web: offline keeps changes in the tab and saves them when the connection is back", async ({ page, sb, context }) => {
+  await page.goto("/");
+  await expect(page.getByText("Getting started").first()).toBeVisible({ timeout: 30_000 });
+  await expect(pill(page)).toHaveCount(0);
+  await context.setOffline(true);
+  await expect(pill(page)).toHaveAttribute("data-state", "offline");
+  await page.locator('[contenteditable="true"]').first().click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Written offline.");
+  await expect(pill(page)).toContainText("not saved yet", { timeout: 10000 });
+  await pill(page).click();
+  await expect(page.getByTestId("sync-offline-note")).toContainText("Don't close it");
+  await page.keyboard.press("Escape");
+  await context.setOffline(false);
+  await expect(page.getByTestId("sync-toast")).toContainText("Back online");
+  await expect.poll(() => JSON.stringify(sb.savedProject() ?? {}), { timeout: 15000 }).toContain("Written offline.");
+  await expect(pill(page)).toHaveCount(0);
+});
