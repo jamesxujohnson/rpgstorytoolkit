@@ -326,5 +326,8 @@
  "ref.title": "Convide um dev de jogos, ganhe um ano de Pro",
  "ref.body": "Toda conta tem um link de convite (menu do perfil → Convidar um dev de jogos). Seu amigo ganha 20% de desconto no primeiro pagamento do Pro. Depois que ele pagar um ano, ou três meses, você ganha um ano inteiro de Pro grátis. Já é Pro? Vem como crédito para os próximos pagamentos.",
  "ref.banner": "Um dev de jogos convidou você: <b>20% de desconto</b> no primeiro pagamento do Pro.",
- "ref.bannerCta": "Aproveitar"
+ "ref.bannerCta": "Aproveitar",
+ "aff.landingLine": "Faz vídeos, lives ou cursos sobre desenvolvimento de jogos? <a href=\"https://app.rpgstorytoolkit.com/affiliates\">Entre no programa de afiliados</a> e ganhe 30% de cada pagamento por 12 meses.",
+ "via.banner": "Você veio pelo link de um criador: <b>20% de desconto</b> no primeiro pagamento Pro.",
+ "aff.footer": "Afiliados"
 }

@@ -326,5 +326,8 @@
  "ref.title": "Game-Dev einladen, ein Jahr Pro bekommen",
  "ref.body": "Jedes Konto hat einen Einladungslink (Profilmenü → Game-Dev einladen). Deine Freunde bekommen 20 % Rabatt auf ihre erste Pro-Zahlung. Sobald sie ein Jahr oder drei Monate bezahlt haben, bekommst du ein ganzes Jahr Pro gratis. Schon Pro? Dann kommt es als Guthaben für deine nächsten Zahlungen.",
  "ref.banner": "Ein Game-Dev hat dich eingeladen: <b>20 % Rabatt</b> auf deine erste Pro-Zahlung.",
- "ref.bannerCta": "Einlösen"
+ "ref.bannerCta": "Einlösen",
+ "aff.landingLine": "Du machst Videos, Streams oder Kurse über Spieleentwicklung? <a href=\"https://app.rpgstorytoolkit.com/affiliates\">Werde Partner</a> und verdiene 12 Monate lang 30 % jeder Zahlung.",
+ "via.banner": "Du kommst über den Link eines Creators: <b>20 % Rabatt</b> auf deine erste Pro-Zahlung.",
+ "aff.footer": "Partnerprogramm"
 }

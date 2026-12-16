@@ -52,6 +52,12 @@ export class FakeSupabase {
   // The `referrals` edge function ("Invite a game dev").
   referral = { code: "ABCD2345", invited: 0, waiting: 0, earned: 0, max: 10, freeUntil: null as string | null, creditCents: 0, invitedBy: false };
   referralClaims: string[] = [];
+  // The `affiliates` edge function (creator affiliate programme).
+  affiliate: any = null;
+  affiliateIsAdmin = false;
+  affiliateClaims: string[] = [];
+  affiliateClicks: string[] = [];
+  affiliateCalls: Array<{ action: string; [k: string]: unknown }> = [];
 
   // A signed-in Pro account instead of a fresh guest (guests can't upload,
   // make maps or publish a wiki).
@@ -138,6 +144,36 @@ export class FakeSupabase {
       }
       const r = this.referral;
       return this.json(route, 200, { ...r, link: `https://rpgstorytoolkit.com/?ref=${r.code}` });
+    }
+
+    if (path === "/functions/v1/affiliates" && method === "POST") {
+      const body = req.postDataJSON?.() ?? {};
+      this.affiliateCalls.push(body);
+      if (body.action === "click") { this.affiliateClicks.push(String(body.code)); return this.json(route, 200, { ok: true }); }
+      if (this.user.is_anonymous) return this.json(route, 403, { error: "account_required" });
+      const rules = { rateBps: 3000, months: 12, holdDays: 30, cookieDays: 60, minPayout: 2000, currency: "gbp" };
+      switch (body.action) {
+        case "status":
+          return this.json(route, 200, { isAdmin: this.affiliateIsAdmin, email: this.user.email, rules, affiliate: this.affiliate });
+        case "check_code":
+          return this.json(route, 200, body.code === "taken-code" ? { ok: false, reason: "taken" } : { ok: true });
+        case "apply":
+          this.affiliate = {
+            status: "pending", code: body.code, name: body.name, channelUrl: body.channelUrl, otherLinks: body.otherLinks || null,
+            platforms: body.platforms ?? [], audience: body.audience || null, country: body.country, pitch: body.pitch || null,
+            payoutMethod: ["US", "GB", "DE", "FR", "CA"].includes(body.country) ? "stripe" : "manual", payoutEmail: null,
+            createdAt: "2026-12-16T10:00:00Z", decidedAt: null, link: `https://rpgstorytoolkit.com/?via=${body.code}`,
+          };
+          return this.json(route, 200, { ok: true });
+        case "claim":
+          this.affiliateClaims.push(String(body.code));
+          this.referral.invitedBy = true; // the real `referrals` function counts creator links too
+          return this.json(route, 200, { ok: true });
+        case "admin_list":
+          return this.json(route, 200, { affiliates: [] });
+        default:
+          return this.json(route, 200, { ok: true });
+      }
     }
 
     // ── Edge functions (checkout, newsletter, …): not exercised here ──

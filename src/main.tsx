@@ -9,10 +9,13 @@ import { WorldMapWindow } from "./WorldMapWindow";
 import { isWorldMapView } from "./platform/worldMapWindow";
 import { UpdateBanner } from "./UpdateBanner";
 import { captureReferralFromUrl } from "./referral";
+import { captureAffiliateFromUrl } from "./affiliate";
 import "./index.css";
 
 // An invite link (?ref=CODE) is remembered until there's an account to attach it to.
 captureReferralFromUrl();
+// A creator's link (?via=CODE, affiliate programme) counts for 60 days.
+captureAffiliateFromUrl();
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 

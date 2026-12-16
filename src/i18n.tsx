@@ -3,6 +3,7 @@
 // Arabic). Translations are a curated set; anything missing falls back to English, so
 // the UI keeps working as keys get filled in over time.
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { AFF_TEXT } from "./affiliateText";
 
 export interface LangDef {
   code: string;
@@ -11626,6 +11627,12 @@ const ja: Dict = {
 };
 
 const DICTS: Record<string, Dict> = { en, zh, es, de, pt, hi, ar, ja };
+
+// The affiliate page's strings live in their own file; merged in place so the
+// English fallback in t() finds them too.
+for (const [code, extra] of Object.entries(AFF_TEXT)) {
+  if (DICTS[code]) Object.assign(DICTS[code], extra);
+}
 
 export function detectInitialLang(): string {
   if (typeof window === "undefined") return "en";

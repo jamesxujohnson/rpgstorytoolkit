@@ -162,6 +162,7 @@ import { getPersona, setPersona, experienceFor, type PersonaId } from "./persona
 import { track, trackFeature, trackFirstLink } from "./analytics";
 import { ReferralDialog } from "./ReferralDialog";
 import { claimPendingReferral, fetchReferralStats } from "./referral";
+import { claimPendingAffiliate } from "./affiliate";
 
 // Shown next to "Save now" in the File menu (the shortcut itself accepts Cmd or Ctrl).
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -981,10 +982,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   useEffect(() => {
     if (!referralAccountId) return;
     let cancelled = false;
-    claimPendingReferral().then((res) => {
-      if (cancelled || !res) return;
+    // An invite from a friend first; a creator's link (affiliate programme)
+    // only when there was no invite (the server allows one or the other).
+    claimPendingReferral().then(async (res) => {
+      if (cancelled) return;
       if (res === "ok") {
         track("referral_claimed");
+        setInviteDiscount(true);
+        return;
+      }
+      const aff = await claimPendingAffiliate();
+      if (!cancelled && aff === "ok") {
+        track("affiliate_claimed");
         setInviteDiscount(true);
       }
     });

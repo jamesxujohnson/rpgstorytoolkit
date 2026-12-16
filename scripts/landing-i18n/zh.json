@@ -326,5 +326,8 @@
  "ref.title": "邀请游戏开发者，获得一年 Pro",
  "ref.body": "每个账户都有一个邀请链接（个人菜单 → 邀请游戏开发者）。你的朋友首次支付 Pro 时享受 8 折优惠。在他们支付一年，或三个月的费用后，你将免费获得一整年 Pro。已经是 Pro？奖励会以余额形式抵扣你接下来的付款。",
  "ref.banner": "一位游戏开发者邀请了你：首次 Pro 付款<b>享 8 折</b>。",
- "ref.bannerCta": "领取"
+ "ref.bannerCta": "领取",
+ "aff.landingLine": "制作游戏开发视频、直播或课程？<a href=\"https://app.rpgstorytoolkit.com/affiliates\">加入联盟计划</a>，在 12 个月内赚取每笔付款的 30%。",
+ "via.banner": "你通过创作者的链接而来：首次 Pro 付款<b>享 8 折</b>。",
+ "aff.footer": "联盟计划"
 }

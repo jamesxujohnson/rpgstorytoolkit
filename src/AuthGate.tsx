@@ -8,6 +8,7 @@ import { useLang, LanguageSelect } from "./i18n";
 import { PersonaPicker } from "./PersonaPrompt";
 import { getPersona, setPersona, type PersonaId } from "./persona";
 import { OAuthConsent } from "./OAuthConsent";
+const AffiliatesPage = React.lazy(() => import("./AffiliatesPage"));
 import { track } from "./analytics";
 import { isAutomatedVisitor } from "./automatedVisitor";
 
@@ -845,6 +846,15 @@ export const AuthGate: React.FC = () => {
 
   // AI app connection approval (remote MCP OAuth); handles its own sign-in.
   if (isWikiRoute && window.location.pathname.replace(/\/+$/, "") === "/oauth/consent") return <OAuthConsent />;
+
+  // Affiliate programme for creators (public page + their dashboard); handles its own sign-in.
+  if (isWikiRoute && /^\/affiliates(\/admin)?\/?$/.test(window.location.pathname)) {
+    return (
+      <React.Suspense fallback={<div className="app-splash"><img className="app-splash-logo" src="/rpgst_logo.png" alt="" /><div className="app-splash-bar" /></div>}>
+        <AffiliatesPage />
+      </React.Suspense>
+    );
+  }
 
   // ✅ Public wiki bypasses auth
   if (isWikiRoute) return <PublicWiki />;
