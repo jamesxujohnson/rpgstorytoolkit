@@ -233,6 +233,10 @@ async function writeExtraFormats(fs: VaultFs, vault: string, project: Project): 
     if (p.startsWith('unity/') && !p.endsWith('.meta') && (await fs.exists(abs + '.meta'))) {
       await fs.deleteFile(abs + '.meta').catch(() => {});
     }
+    // Godot 4.4+ makes a .uid beside every script.
+    if (p.endsWith('.gd') && (await fs.exists(abs + '.uid'))) {
+      await fs.deleteFile(abs + '.uid').catch(() => {});
+    }
   }
   if (stale.length) {
     for (const folder of new Set(stale.map((p) => p.split('/')[0]))) {

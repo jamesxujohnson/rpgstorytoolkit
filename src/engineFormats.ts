@@ -517,7 +517,8 @@ export function rpgMakerPlugin(folder: string): string {
   };
   window.$rpgst = rpgst;
 
-  const fail = (src) => DataManager._errors.push({ name: "$rpgst", src, url: base + src });
+  // MZ shows load errors on screen; MV has no DataManager._errors, so it logs instead.
+  const fail = (src) => DataManager._errors ? DataManager._errors.push({ name: "$rpgst", src, url: base + src }) : console.error("RPGST_Data: could not load " + base + src);
   const load = (src, done) => {
     const xhr = new XMLHttpRequest();
     xhr.open("GET", base + src);
@@ -606,6 +607,9 @@ const inkEscape = (s: string) =>
     .replace(/<(?=[>-])/g, "\\<")
     .replace(/^(\s*)([*+\-=~(])/, "$1\\$2");
 const tagSafe = (s: string) => String(s).replace(/[#\n\r\]\[]/g, " ").trim();
+// An ink tag runs to the end of the line and, since ink 1.1, can hold {logic}: escape
+// braces, pipes, backslashes and comment starts so a name like "{x}" stays text.
+const inkTag = (s: string) => inkEscape(tagSafe(s)).replace(/^\\(?=[*+\-=~(])/, "");
 
 export function conditionInk(project: Project, ds: Dataset): string {
   const { fields, rows } = datasetRows(project, ds);
@@ -624,9 +628,9 @@ export function conditionInk(project: Project, ds: Dataset): string {
     for (const r of sc.rows) {
       const res = r.result ?? {};
       const tags: string[] = [];
-      if (r.subject) tags.push(`speaker:${tagSafe(r.subject.record)}`);
+      if (r.subject) tags.push(`speaker:${inkTag(r.subject.record)}`);
       if (res.kind === "value") tags.push("kind:value", `type:${res.type}`);
-      if (res.kind === "column") tags.push("kind:column", `table:${tagSafe(res.collection)}`, `record:${tagSafe(res.record)}`, `field:${tagSafe(res.field)}`, `type:${res.type}`);
+      if (res.kind === "column") tags.push("kind:column", `table:${inkTag(res.collection)}`, `record:${inkTag(res.record)}`, `field:${inkTag(res.field)}`, `type:${res.type}`);
       const tagStr = tags.map((t) => ` #${t}`).join("");
       const lines = String(res.value ?? "").split(/\r?\n/);
       for (const line of lines) if (line.trim()) out.push(inkEscape(line) + tagStr);
@@ -637,9 +641,14 @@ export function conditionInk(project: Project, ds: Dataset): string {
 }
 
 const yarnEscape = (s: string) => s.replace(/[\\{}[\]<>#/]/g, (c) => "\\" + c);
+// A command argument. Yarn Spinner reads {braces} inside a command as an expression and
+// ">" as the end of it, even inside quotes (backslash escapes aren't allowed there), so
+// those characters go in as string-literal expressions: {"{"}. Checked with YarnSpinner 3.3.
 const yarnArg = (v: unknown) => {
-  const s = String(v ?? "");
-  return /^[A-Za-z0-9_.\-]+$/.test(s) ? s : `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  const s = String(v ?? "").replace(/[\r\n]+/g, " ");
+  if (/^[A-Za-z0-9_.\-]+$/.test(s)) return s;
+  const body = s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[{}>]/g, (c) => `{"${c}"}`);
+  return `"${body}"`;
 };
 
 export function conditionYarn(project: Project, ds: Dataset): string {
