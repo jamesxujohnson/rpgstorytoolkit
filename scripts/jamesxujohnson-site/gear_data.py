@@ -43,10 +43,10 @@ SECTIONS = ('soft', 'desk', 'film')
 FAVOURITES = [('rpgst', 'b_rpgst'), ('osmo', 'b_osmo'), ('wacom', 'b_wacom'), ('monitor', 'b_monitor')]
 # Numbered dots on the desk photo (assets/img/gear/desk-2026.webp, 4:3, new photo 16 Dec 2026): item key, left %, top % of the
 # whole photo. The page maps top to the 3:2 crop on wide screens (object-position 50% 30%) and uses it as is on phones (4:3).
-HOTSPOTS = [('monitor', 47.6, 24.8), ('mac', 71.6, 31.7), ('ugreen', 59.9, 48.9), ('teleprompter', 13.4, 29.8), ('yeti', 80.4, 32.7), ('kinto', 74.0, 40.7), ('mx', 80.7, 52.1), ('keychron', 67.0, 58.5), ('xppen', 50.3, 62.7), ('trackpad', 46.5, 67.8), ('mat', 35.0, 71.4), ('maidsite', 41.7, 82.3), ('backpack', 73.3, 85.3)]
+HOTSPOTS = [('monitor', 47.6, 24.8), ('mac', 71.6, 31.7), ('ugreen', 59.9, 48.9), ('wacom', 51.3, 56.1), ('teleprompter', 13.4, 29.8), ('yeti', 80.4, 32.7), ('kinto', 74.0, 40.7), ('mx', 80.7, 52.1), ('keychron', 67.0, 58.5), ('xppen', 50.3, 62.7), ('trackpad', 46.5, 67.8), ('mat', 35.0, 71.4), ('maidsite', 41.7, 82.3), ('backpack', 73.3, 85.3), ('djimic', 87.6, 45.6), ('osmo', 93.2, 46.4)]
 # "My desk over the years" card: photos (assets/img/gear/h-*.webp, 640x360) in date order, shown over the
 # desk set-up video (desk-history.mp4). One photo per year (James, 16 Dec 2026); he adds missing years later. Window area in the film photo (h-x2) is blurred.
-HISTORY = [('2016', '2016'), ('2018', '2018'), ('2020', '2020'), ('2023', '2023'), ('2024a', '2024'), ('x2', '2025'), ('2026', '2026')]
+HISTORY = [('2015', '2015'), ('2016', '2016'), ('2018', '2018'), ('2023', '2023'), ('2024a', '2024'), ('x2', '2025'), ('2026', '2026')]
 
 G = {
 'en': dict(
