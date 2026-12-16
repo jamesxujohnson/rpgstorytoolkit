@@ -245,6 +245,8 @@ def english():
 
 def persona_copy(src):
     m = re.search(r'const PERSONA_COPY = (\{.*?\n    \});', src, re.S)
+    if not m:  # the persona-specific Features copy was removed on 16 Dec 2026
+        return {}
     body = m.group(1)
     out = {}
     for pm in re.finditer(r'\n      (\w+): \{(.*?)\n      \}', body, re.S):
