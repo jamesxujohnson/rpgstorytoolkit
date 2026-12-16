@@ -63,9 +63,10 @@ FAQ = [
     ('release', 'When is it coming out?',
      "No release date yet. It'll be announced on the newsletter first, so sign up above to hear the moment it's set."),
     ('ai', 'Is any of it made with AI?',
-     "Not the art, story or music. Every sprite, animation and background is drawn and animated by hand, the story and "
-     "dialogue are written by me, and the music is human-made too. For transparency: I do use AI as a coding assistant. "
-     "I was programming long before AI tools existed, and I use them to help with the code, like a lot of devs do now."),
+     "Not the art, story or music. I draw all the art myself: every sprite, animation and background is drawn and "
+     "animated by hand. I write the story and dialogue too. The music will be a mix of my own tracks and pieces by other "
+     "real human artists. For transparency: I do use AI as a coding assistant. I was programming long before AI tools "
+     "existed, and I use them to help with the code, like a lot of devs do now."),
     ('price', 'How much will it cost?',
      "I'm a solo indie dev funding this out of pocket, but I don't plan to price it too high. Expect something in the "
      "$9–$15 USD range."),

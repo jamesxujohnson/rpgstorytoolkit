@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 H=sg-evenrift
 R=www/evenrift.com/public_html
 KEY=646628b74f024c5af1c2ef2606d9532a
-BASES="8bd28daeb055af515912b4b8f84ab30d284acb951d6de88fd65f8caba5a4420c a5446ebf933bf1a2f4e1e7700066502e6e198a1b45b9abe4e0a0f737b234e4d0 ef7047f44690d1d338a43bcff3b2d0a5eb6d827d41250c624119fec180cde0b9"
+BASES="be3e068e9ec23f50115f231604a38985e5d308851388294efa67cd4285e416e9 3a9462116dce517db14f94651ace32c5193e4997d6fe0ca6c8e2143e0574ff2b 8bd28daeb055af515912b4b8f84ab30d284acb951d6de88fd65f8caba5a4420c a5446ebf933bf1a2f4e1e7700066502e6e198a1b45b9abe4e0a0f737b234e4d0 ef7047f44690d1d338a43bcff3b2d0a5eb6d827d41250c624119fec180cde0b9"
 # The hero clip lives on the Mac only: a seamless ping-pong loop (17.9 s) cut from
 # footage/devlog/gameplay_2026-12-08.mp4 at 4:21.5-4:30.5, letterbox cropped, exact 2:1 / 4:1 downscale.
 V=~/evenrift-site-work/hero-video
