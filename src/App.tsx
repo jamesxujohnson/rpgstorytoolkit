@@ -46,6 +46,7 @@ import { AssetGallery, AssetViewer, AssetStack, AssetThumb } from "./AssetViewer
 import { QuickOpen, type QuickItem } from "./QuickOpen";
 import { AssetBrowser } from "./AssetBrowser";
 import { AiConnectDialog } from "./AiConnectDialog";
+import { AiConnectMenu } from "./AiConnectMenu";
 import Timeline from "./Timeline";
 import WorldMap from "./WorldMap";
 import { supabase } from "./supabaseClient";
@@ -12934,6 +12935,22 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           )}
           {saveMessage && <div style={{ fontSize: 12, opacity: 0.8 }}>{saveMessage}</div>}
         </div>
+        <AiConnectMenu
+          isDesktop={isDesktop}
+          isPro={!!profile?.is_pro || (isDesktop && syncIsPro)}
+          synced={!!syncMeta}
+          canConnect={() => isDesktop || requireAccount("connect an AI assistant")}
+          openExternal={(url) => void platform.openExternal(url)}
+          onUpgrade={() => {
+            if (isDesktop) void platform.openExternal("https://app.rpgstorytoolkit.com/?upgrade=1");
+            else goPro();
+          }}
+          onSyncToWeb={() => void syncExistingToWeb()}
+          onMore={() => {
+            if (!isDesktop && !requireAccount("connect an AI assistant")) return;
+            setAiConnectOpen(true);
+          }}
+        />
       </div>
 
       {/* Profile modal */}
