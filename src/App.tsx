@@ -700,7 +700,12 @@ const TreeRow: React.FC<{
       {...drag.listeners}
       onClick={onClick}
       onContextMenu={onContextMenu}
-      onDoubleClick={onDoubleClick}
+      // Rename only from a double-click on the name: quick clicks on the chevron, icon,
+      // count or + would otherwise read as a double-click and open the rename box.
+      onDoubleClick={onDoubleClick && ((e) => {
+        if (!(e.target as HTMLElement).closest?.(".sb-name")) return;
+        onDoubleClick(e);
+      })}
       onKeyDown={(e) => {
         if (e.key === "F2" && onRenameKey) { e.preventDefault(); onRenameKey(); return; }
         (drag.listeners as any)?.onKeyDown?.(e);

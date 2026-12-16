@@ -260,3 +260,16 @@ test("a 3D model gets a preview with orbit tools, stats and its animation", asyn
   await browser.getByTestId("asset-tile").filter({ hasText: "statue.blend" }).click();
   await expect(page.getByTestId("m3-unsupported")).toBeVisible();
 });
+
+test("sidebar: quick clicks on a folder chevron only toggle, double-click on the name renames", async ({ page }) => {
+  await openApp(page);
+  const folder = page.locator(".treeRow").filter({ has: page.locator(".sb-folder-name") }).first();
+  await folder.locator(".sb-chev-sm").dblclick();
+  await expect(page.getByTestId("sidebar-rename")).toHaveCount(0);
+  await folder.locator(".sb-count").dblclick();
+  await expect(page.getByTestId("sidebar-rename")).toHaveCount(0);
+  await folder.locator(".sb-folder-name").dblclick();
+  await expect(page.getByTestId("sidebar-rename")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("sidebar-rename")).toHaveCount(0);
+});
