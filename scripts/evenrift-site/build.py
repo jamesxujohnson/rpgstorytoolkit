@@ -304,8 +304,14 @@ def faq_html():
 def jsonld():
     game = {
         "@context": "https://schema.org", "@type": "VideoGame", "name": "Evenrift", "url": "https://evenrift.com/",
-        "description": "A hand-animated, narrative-driven pixel sidescroller RPG by solo indie developer James Xu-Johnson.",
-        "image": "https://evenrift.com/og-image.jpg", "genre": ["RPG", "Sidescroller", "Pixel art"], "gamePlatform": "PC",
+        "description": ("An upcoming hand-animated, narrative-driven pixel art sidescroller RPG by solo indie developer "
+                        "James Xu-Johnson. Three siblings travel the fantasy world of Evenra in an old jeep. In development "
+                        "for PC, made in Godot, with no AI art."),
+        "image": "https://evenrift.com/og-image.jpg",
+        "genre": ["Role-playing game", "Adventure", "Side-scroller", "Pixel art", "Fantasy", "Story rich"],
+        "keywords": ("upcoming pixel RPG, indie RPG, narrative RPG, story-driven RPG, pixel art sidescroller, "
+                     "hand-animated pixel art, fantasy road trip, siblings, solo developer, Godot, no AI art"),
+        "gamePlatform": "PC", "applicationCategory": "Game",
         "author": {"@type": "Person", "name": "James Xu-Johnson", "url": ME},
         "publisher": {"@type": "Person", "name": "James Xu-Johnson", "url": ME},
         "inLanguage": "en",

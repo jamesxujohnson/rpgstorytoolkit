@@ -295,6 +295,35 @@ def set_hreflang(src):
     return src.replace('  <link rel="canonical"', block + '\n  <link rel="canonical"', 1)
 
 
+FAQ_LD = re.compile(r'  <!-- faq-jsonld -->.*?<!-- /faq-jsonld -->\n', re.S)
+
+
+def faq_jsonld(html_src):
+    """FAQPage structured data built from the page's own visible FAQ, so it is always in step
+    with the text (and in the page's language). Search engines and AI answer engines read it."""
+    import html as H
+    def plain(frag):
+        frag = re.sub(r'<span class="qmark"></span>', '', frag)
+        return re.sub(r'\s+', ' ', H.unescape(re.sub(r'<[^>]+>', '', frag))).strip()
+    sec = re.search(r'<section class="faq" id="faq">(.*?)</section>', html_src, re.S)
+    items = []
+    if sec:
+        for chunk in sec.group(1).split('<div class="faq-item')[1:]:
+            q = re.search(r'<button class="faq-q"[^>]*>(.*?)</button>', chunk, re.S)
+            a = (re.search(r'<div class="faq-text"[^>]*>(.*?)</div>', chunk, re.S)
+                 or re.search(r'<div class="faq-a-inner[^"]*"[^>]*>(.*?)</div>', chunk, re.S))
+            if q and a:
+                items.append({'@type': 'Question', 'name': plain(q.group(1)),
+                              'acceptedAnswer': {'@type': 'Answer', 'text': plain(a.group(1))}})
+    lang = (re.search(r'<html lang="([^"]+)"', html_src) or [None, 'en'])[1]
+    data = {'@context': 'https://schema.org', '@type': 'FAQPage', 'inLanguage': lang, 'mainEntity': items}
+    body = json.dumps(data, ensure_ascii=False, indent=1).replace('</', '<\\/')
+    block = '  <!-- faq-jsonld -->\n  <script type="application/ld+json">\n%s\n  </script>\n  <!-- /faq-jsonld -->\n' % body
+    if FAQ_LD.search(html_src):
+        return FAQ_LD.sub(lambda m: block, html_src, count=1)
+    return html_src.replace('</head>', block + '</head>', 1)
+
+
 def js_str(s):
     return "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
@@ -346,6 +375,7 @@ def build_lang(code, src, elems, en):
                       '<!-- GENERATED from landing/index.html by scripts/landing-i18n/build.py; do not edit -->', 1)
     # Screenshots of the app in this language (landing/img/wiki/<code>-<layout>.webp).
     out = out.replace('src="/img/wiki/en-', 'src="/img/wiki/%s-' % code)
+    out = faq_jsonld(out)
     write(os.path.join(LANDING, code, 'index.html'), out)
     return len(out.encode('utf-8'))
 
@@ -369,7 +399,7 @@ def write_sitemap():
 
 def cmd_build():
     src = read(SRC)
-    src2 = set_hreflang(src)
+    src2 = faq_jsonld(set_hreflang(src))
     if src2 != src:
         write(SRC, src2)
     src, elems, en = english()
