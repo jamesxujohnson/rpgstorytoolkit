@@ -13,7 +13,7 @@
 // edits. Items changed on one side take that side. Items changed on both sides keep
 // both versions (the web one as a "(web copy)") so nothing is silently dropped.
 // Pure: no Tauri/Supabase imports.
-import type { Collection, CollectionRow, Dataset, DatasetEntry, Document, Project } from "./types";
+import type { Collection, CollectionRow, Dataset, DatasetEntry, Document, Project, SyncReviewItem } from "./types";
 
 export type MergeConflict = { kind: "document" | "record" | "condition entry"; name: string };
 
@@ -102,12 +102,20 @@ export function mergeProjects(args: {
   webLocal: Project;
   // How the other side's copy of an item edited on both sides is named. Default: the web.
   copy?: { label: string; idSuffix: string };
+  // Where the other side's version came from, for the review list (default: the web).
+  source?: SyncReviewItem["source"];
+  // Clock for the review items (tests).
+  now?: string;
 }): { merged: Project; conflicts: MergeConflict[] } {
   const { baseLocal: b, baseWeb: bw, local: l, webRaw: w, webLocal: wl } = args;
   const copyLabel = args.copy?.label ?? "web copy";
   const copySuffix = args.copy?.idSuffix ?? "WEB";
   const hasBase = !!b && !!bw;
   const conflicts: MergeConflict[] = [];
+  const review: SyncReviewItem[] = [];
+  const source = args.source ?? "web";
+  const when = args.now ?? new Date().toISOString();
+  const addReview = (r: Omit<SyncReviewItem, "id" | "source" | "at">) => review.push({ ...r, id: newId("rev"), source, at: when, copyLabel });
   const at = <K extends keyof Project>(k: K) => ({ b: b?.[k], bw: bw?.[k], l: l[k], w: w[k], wl: wl[k] });
 
   // ── Documents ──
@@ -121,6 +129,7 @@ export function mergeProjects(args: {
       entityLinks: (wd.entityLinks ?? []).map((x) => ({ ...x, docId: id })),
       timelinePos: undefined, // don't double-place it on the timeline
     };
+    addReview({ kind: "document", keepId: ld.id, otherId: id, name: ld.title });
     return [ld, copy];
   });
 
@@ -154,6 +163,7 @@ export function mergeProjects(args: {
       const localAssetIds = new Set((lr.assets ?? []).map((a) => a.id));
       copy.assets = (copy.assets ?? []).filter((a) => !localAssetIds.has(a.id));
       if (copy.profileAssetId && !copy.assets.some((a) => a.id === copy.profileAssetId)) delete copy.profileAssetId;
+      addReview({ kind: "record", keepId: lr.id, otherId: copy.id, collectionId: lc.id, name: `${lc.name} / ${label}` });
       return [lr, copy];
     });
     return [out];
@@ -172,7 +182,9 @@ export function mergeProjects(args: {
       fieldDefs: mergeById(has, { b: db?.fieldDefs, bw: dbw?.fieldDefs, l: ld.fieldDefs, w: dw?.fieldDefs, wl: wd.fieldDefs }, (f) => f.id),
       entries: mergeById<DatasetEntry>(has, { b: db?.entries, bw: dbw?.entries, l: ld.entries, w: dw?.entries, wl: wd.entries }, (e) => e.id, ({ l: le, wl: we }) => {
         conflicts.push({ kind: "condition entry", name: ld.name });
-        return [le, { ...structuredClone(we), id: newId("entry") }];
+        const other = { ...structuredClone(we), id: newId("entry") };
+        addReview({ kind: "entry", keepId: le.id, otherId: other.id, datasetId: ld.id, name: ld.name });
+        return [le, other];
       }),
     }];
   });
@@ -199,7 +211,7 @@ export function mergeProjects(args: {
   }
 
   const handled = new Set([
-    "id", "documents", "collections", "datasets", "documentFolders", "collectionFolders", "view",
+    "id", "documents", "collections", "datasets", "documentFolders", "collectionFolders", "view", "syncReview",
     "timelineLabels", "timelineLine", "worldMapDocPins", "worldMapLabelPins", "worldMapTexts", "worldMaps",
   ]);
   const merged: Record<string, unknown> = {};
@@ -228,5 +240,25 @@ export function mergeProjects(args: {
     ...(timelineLine ? { timelineLine } : {}),
   });
 
-  return { merged: merged as unknown as Project, conflicts };
+  // Review list: both sides' open items (by id) plus this merge's pairs, keeping only
+  // pairs whose two versions are both still there.
+  const reviews = new Map<string, SyncReviewItem>();
+  for (const r of [...(l.syncReview ?? []), ...(wl.syncReview ?? []), ...review]) reviews.set(r.id, r);
+  const out = merged as unknown as Project;
+  const open = [...reviews.values()].filter((r) => reviewPairExists(out, r));
+  if (open.length) out.syncReview = open;
+  return { merged: out, conflicts };
+}
+
+// Whether both versions of a review pair are still in the project.
+export function reviewPairExists(p: Project, r: SyncReviewItem): boolean {
+  if (r.kind === "document") {
+    return p.documents.some((d) => d.id === r.keepId) && p.documents.some((d) => d.id === r.otherId);
+  }
+  if (r.kind === "record") {
+    const c = p.collections.find((x) => x.id === r.collectionId);
+    return !!c && c.rows.some((x) => x.id === r.keepId) && c.rows.some((x) => x.id === r.otherId);
+  }
+  const d = (p.datasets ?? []).find((x) => x.id === r.datasetId);
+  return !!d && d.entries.some((x) => x.id === r.keepId) && d.entries.some((x) => x.id === r.otherId);
 }

@@ -431,9 +431,29 @@ export interface Project {
   // "also on desktop, last synced …".
   desktopSync?: { at: string };
 
+  // Items that were edited in two places (this device and the web, an AI assistant, …).
+  // A merge keeps both versions and lists the pair here until the user picks one in the
+  // review screen (src/SyncReview.tsx). Absent / empty = nothing to review.
+  syncReview?: SyncReviewItem[];
+
   // Which engine files are written into the vault on save (and into the web "Engine
   // files" ZIP). Absent = JSON + Markdown only, as before. See src/engineFormats.ts.
   engineFormats?: EngineFormats;
+}
+
+export interface SyncReviewItem {
+  id: string;
+  kind: "document" | "record" | "entry";
+  // Where the other version came from ("web" | "outside" = an AI assistant or another tab).
+  source: "web" | "outside";
+  // The version that stayed in place, and the copy holding the other version.
+  keepId: Id;
+  otherId: Id;
+  collectionId?: Id; // records
+  datasetId?: Id;    // condition entries
+  name: string;
+  at: string; // ISO time of the merge
+  copyLabel?: string; // what the copy's title / name was suffixed with, e.g. "web copy"
 }
 
 // Engine file formats. "data" formats cover tables and conditions; "dialogue" formats

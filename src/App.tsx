@@ -87,6 +87,9 @@ import {
   type RecentVault,
 } from "./platform";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
+import { SyncPanel, SyncToast, SyncWaysDialog, type SyncToastData, type SyncWay } from "./SyncPanel";
+import { SyncReview } from "./SyncReview";
+import { addActivity, activityStorageKey, openReviews, readActivity, resolveReview, syncPillState, type ReviewChoice, type SyncActivity } from "./syncStatus";
 import { webPlatform, getWebRowVersion, setWebRowVersion, fetchWebProjectRow, fetchWebRowUpdatedAt, WebProjectChangedError } from "./platform/web";
 import { createSeedProject } from "./platform/seedProject";
 import type { ProjectSummary } from "./platform/types";
@@ -147,7 +150,7 @@ import { WelcomeFlow } from "./WelcomeFlow";
 import { FirstStepsCard, CoachTips, FIRST_STEPS, type FirstStepId } from "./FirstSteps";
 import { StartOverDialog, GuideDialog, type StartOverChoice } from "./StartOverDialog";
 import { EngineFilesDialog, type DetectedEngine } from "./EngineFilesDialog";
-import { cleanEngineFormats } from "./engineFormats";
+import { cleanEngineFormats, resolveFormats } from "./engineFormats";
 import type { RmChange, RmConflict } from "./rmDatabase";
 import { writeGameFiles, type VaultFs } from "./platform/vaultFiles";
 import { createStarterProject, type StarterAnswers } from "./platform/starterProject";
@@ -922,7 +925,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // True when the linked web project has been updated more recently than our last sync.
   const [webHasNewer, setWebHasNewer] = useState(false);
   // Web: dismissed the "also on desktop" notice (per project, this browser session).
-  const [desktopNoticeDismissed, setDesktopNoticeDismissed] = useState<Record<string, boolean>>({});
 
   /** ---------- Profile ---------- */
   const [profile, setProfile] = useState<ProfileRow | null>(null);
@@ -1096,6 +1098,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [vaultStatus, setVaultStatus] = useState<Record<string, boolean>>({});
 
   const [saving, setSaving] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  // Sync panel (src/SyncPanel.tsx): pill + "Where this project lives", background syncing,
+  // toasts instead of pop-ups, the review screen and the recent-changes feed.
+  const [syncPanelOpen, setSyncPanelOpen] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncToast, setSyncToast] = useState<SyncToastData | null>(null);
+  const [syncWays, setSyncWays] = useState<string | null>(null); // info line for the "other ways" dialog
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [syncActivity, setSyncActivity] = useState<SyncActivity[]>([]);
+  const turnOnAfterSignInRef = useRef(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   // Guest "save your work" chip (web only). Guests rarely open the profile menu, so
@@ -3524,6 +3536,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       worldMaps: Array.isArray(raw?.worldMaps) ? raw.worldMaps : [],
       ...(Array.isArray(raw?.worldMapTexts) ? { worldMapTexts: raw.worldMapTexts } : {}),
       ...(raw?.desktopSync?.at ? { desktopSync: { at: String(raw.desktopSync.at) } } : {}),
+      // Items edited in two places, waiting for a pick in the review screen (SyncReview.tsx).
+      ...(Array.isArray(raw?.syncReview) && raw.syncReview.some((r: any) => r && r.id && r.keepId && r.otherId)
+        ? { syncReview: raw.syncReview.filter((r: any) => r && r.id && r.keepId && r.otherId) }
+        : {}),
       ...(cleanEngineFormats(raw?.engineFormats) ? { engineFormats: cleanEngineFormats(raw?.engineFormats) } : {}),
     };
 
@@ -3863,6 +3879,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (key !== rmReportKeyRef.current) {
       rmReportKeyRef.current = key;
       setRmReport({ changes: res.changes, conflicts: res.conflicts });
+      for (const c of res.changes) logActivity({ source: "rpgmaker", key: c.kind === "removed" ? "act.rmRemoved" : "act.rmEdited", item: c.item });
+      for (const c of res.conflicts) logActivity({ source: "rpgmaker", key: "act.rmConflict", item: `${c.item} · ${c.field}` });
     }
   };
 
@@ -3896,6 +3914,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       const res = mergeProjects({
         baseLocal: base, baseWeb: base, local: current, webRaw: outside, webLocal: outside,
         copy: { label: "outside edit", idSuffix: "OUTSIDE" },
+        source: "outside",
       });
       next = res.merged;
       conflicts = res.conflicts;
@@ -3904,12 +3923,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     lastSavedJsonRef.current = JSON.stringify(outside);
     setProject(next);
     setIsDirty(JSON.stringify(next) !== lastSavedJsonRef.current);
-    if (conflicts.length) {
-      void appModal.alert(
-        `${t("alert.outsideEditBody")}\n\n${conflicts.map((c) => `• ${c.kind}: ${c.name}`).join("\n")}`,
-        { title: t("alert.outsideEditTitle") }
-      );
-    }
+    // Recent changes: on web a newer desktop push stamp means the desktop app sent it;
+    // anything else came from an AI assistant (or another tab).
+    const fromDesktop = !isDesktop && !!outsideRaw.desktopSync?.at && outsideRaw.desktopSync.at !== current.desktopSync?.at;
+    logActivity(fromDesktop ? { source: "desktop", key: "act.fromDesktop" } : { source: "ai", key: "act.aiEdit" });
+    if (conflicts.length) reportMerge(conflicts, "ai");
     return next;
   };
 
@@ -4242,6 +4260,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setSignInError(e?.message ?? t("alert.signInFailed"));
     } finally {
       setSignInBusy(false);
+    }
+  };
+
+  // Sign-in from the sync panel's own form; returns an error message, or null when signed in.
+  const panelSignIn = async (email: string, password: string): Promise<string | null> => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return t("alert.offlineSignIn");
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) return error.message || t("alert.signInFailed");
+      return null;
+    } catch (e: any) {
+      return e?.message ?? t("alert.signInFailed");
     }
   };
 
@@ -4667,12 +4697,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     !!local && (!meta?.syncedHash || hashString(syncContentString(local)) !== meta.syncedHash);
 
   // Show a freshly synced/merged project, keeping the open document/table if they survived.
-  const adoptSyncedProject = (proj: Project) => {
-    setProject(proj);
-    setActiveDocId((cur) => (proj.documents.some((d) => d.id === cur) ? cur : proj.documents[0]?.id ?? ""));
-    setActiveCollectionId((cur) => (proj.collections.some((c) => c.id === cur) ? cur : proj.collections[0]?.id ?? ""));
+  // `startedFrom` = the project as it was when the sync began. Syncs run in the background
+  // now (no splash), so anything typed meanwhile is folded in on top instead of being lost.
+  const adoptSyncedProject = (proj: Project, startedFrom?: Project | null) => {
+    const current = projectRef.current;
+    let next = proj;
+    if (startedFrom && current && current !== startedFrom && JSON.stringify(current) !== JSON.stringify(startedFrom)) {
+      next = normalizeLoadedProject(mergeProjects({ baseLocal: startedFrom, baseWeb: startedFrom, local: current, webRaw: proj, webLocal: proj }).merged);
+    }
+    setProject(next);
+    setActiveDocId((cur) => (next.documents.some((d) => d.id === cur) ? cur : next.documents[0]?.id ?? ""));
+    setActiveCollectionId((cur) => (next.collections.some((c) => c.id === cur) ? cur : next.collections[0]?.id ?? ""));
     lastSavedJsonRef.current = JSON.stringify(proj);
-    setIsDirty(false);
+    setIsDirty(next !== proj);
   };
 
   // Load the linked web project in both forms: as stored on the web, and localized
@@ -4713,7 +4750,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const { webProject, localized } = await fetchWebProject(webProjectId, accountId);
     const vault = getVaultPath();
     if (vault) await platform.saveProject(vault, localized);
-    adoptSyncedProject(localized);
+    adoptSyncedProject(localized, local);
     void reconcileAssetsFromDisk();
     return { project: localized, webProject };
   };
@@ -4748,7 +4785,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     const vault = getVaultPath();
     if (vault) await platform.saveProject(vault, merged);
-    adoptSyncedProject(merged);
+    adoptSyncedProject(merged, local);
     void reconcileAssetsFromDisk();
 
     const res = await syncPushToWeb(webProjectId, accountId, { incremental: true, project: merged, expectedUpdatedAt: webUpdatedAt });
@@ -4757,12 +4794,30 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     return conflicts;
   };
 
-  const describeConflicts = (conflicts: MergeConflict[]) => {
-    const label = (c: MergeConflict) => (c.kind === "document" ? t("conflict.document") : c.kind === "record" ? t("conflict.record") : t("conflict.conditionEntry"));
-    const lines = conflicts.slice(0, 8).map((c) => `• ${label(c)} ${c.name}`);
-    if (conflicts.length > 8) lines.push(`• ${t("conflict.more").replace("{n}", String(conflicts.length - 8))}`);
-    const head = conflicts.length === 1 ? t("conflict.headOne") : t("conflict.headMany").replace("{n}", String(conflicts.length));
-    return `${head}\n\n${lines.join("\n")}\n\n${t("conflict.review")}`;
+  // ── Sync panel helpers ──
+  const toastSeqRef = useRef(0);
+  const showSyncToast = (d: Omit<SyncToastData, "id">) => setSyncToast({ ...d, id: ++toastSeqRef.current });
+  const logActivity = (e: Omit<SyncActivity, "at"> & { at?: string }) => {
+    const pid = projectRef.current?.id;
+    if (!pid) return;
+    setSyncActivity((list) => {
+      const next = addActivity(list, { at: e.at ?? new Date().toISOString(), ...e } as SyncActivity);
+      try { localStorage.setItem(activityStorageKey(pid), JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  // After a merge: a toast, plus "Review" when something was kept twice.
+  const reportMerge = (conflicts: MergeConflict[], from: "web" | "ai") => {
+    if (conflicts.length) {
+      showSyncToast({
+        tone: "warn",
+        title: from === "web" ? t("sp.toastMerged") : t("sp.toastOutside"),
+        body: (conflicts.length === 1 ? t("sp.toastKeptOne") : t("sp.toastKeptMany").replace("{n}", String(conflicts.length))),
+        review: true,
+      });
+    } else if (from === "web") {
+      showSyncToast({ tone: "ok", title: t("sp.toastMerged"), body: t("sp.toastMergedBody") });
+    }
   };
 
   // File → Restore a backup… (desktop): replace the project with a backup snapshot.
@@ -4803,12 +4858,44 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
   };
 
-  // "Sync now": always ask which direction to sync (the other side is overwritten).
-  const syncNow = async () => {
+  // Runs a sync in the background: the pill spins, the app stays usable (no splash).
+  const syncBusyCountRef = useRef(0);
+  const withSyncBusy = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    syncBusyCountRef.current++;
+    setSyncBusy(true);
+    try {
+      return await fn();
+    } finally {
+      syncBusyCountRef.current = Math.max(0, syncBusyCountRef.current - 1);
+      if (!syncBusyCountRef.current) setSyncBusy(false);
+    }
+  };
+
+  // The line at the top of the "Other ways to sync" dialog.
+  const syncWaysInfo = async (): Promise<string> => {
+    let webUpdated = t("syncdlg.unknown");
+    try {
+      const { data } = await supabase.from("projects").select("updated_at").eq("id", syncMeta!.webProjectId).maybeSingle();
+      if (data?.updated_at) webUpdated = new Date(data.updated_at as string).toLocaleString();
+    } catch { /* ignore */ }
+    const localInfo = isDirty
+      ? t("syncdlg.unsaved")
+      : syncMeta?.lastSyncedAt
+        ? t("syncdlg.lastSynced").replace("{when}", new Date(syncMeta.lastSyncedAt).toLocaleString())
+        : t("syncdlg.notYet");
+    return t("sp.waysInfo").replace("{web}", webUpdated).replace("{local}", localInfo);
+  };
+
+  // "Sync now" (sync panel, File menu, Mac menu bar). With a baseline it simply merges
+  // (that covers every case: only here changed, only the web changed, or both), and says
+  // "up to date" when neither side moved. Without a baseline (older links) it asks which
+  // way, in the "Other ways to sync" dialog. `way` = a choice made in that dialog.
+  const syncNow = async (way?: SyncWay) => {
     setFileMenuOpen(false);
-    if (!syncMeta) return;
-    if (!requireSyncPro()) return;
-    if (syncSession!.user.id !== syncMeta.accountId) {
+    if (!syncMeta) { setSyncPanelOpen(true); return; }
+    if (!requireOnline()) return;
+    if (!syncSession || !syncIsPro) { setSyncPanelOpen(true); return; }
+    if (syncSession.user.id !== syncMeta.accountId) {
       const relink = await appModal.confirm({
         title: t("dlg.differentAccount"),
         message: t("dlg.differentAccountMsg"),
@@ -4818,104 +4905,94 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if (relink) await syncExistingToWeb({ skipConfirm: true });
       return;
     }
-
-    let webUpdated = t("syncdlg.unknown");
-    try {
-      const { data } = await supabase.from("projects").select("updated_at").eq("id", syncMeta.webProjectId).maybeSingle();
-      if (data?.updated_at) webUpdated = new Date(data.updated_at as string).toLocaleString();
-    } catch { /* ignore */ }
-    const localInfo = isDirty
-      ? t("syncdlg.unsaved")
-      : syncMeta.lastSyncedAt
-        ? t("syncdlg.lastSynced").replace("{when}", new Date(syncMeta.lastSyncedAt).toLocaleString())
-        : t("syncdlg.notYet");
-
-    // Merge is the safe default: it keeps changes from both sides. The overwrite
-    // options remain for when you really want one side to win outright.
-    const choice = await appModal.select({
-      title: t("dlg.syncProject"),
-      message: t("syncdlg.message").replace("{web}", webUpdated).replace("{local}", localInfo),
-      options: [
-        { value: "merge", label: t("syncdlg.merge") },
-        { value: "pull", label: t("syncdlg.pull") },
-        { value: "push", label: t("syncdlg.push") },
-      ],
-      defaultValue: "merge",
-      confirmText: t("dlg.sync"),
-    });
-    if (!choice) return;
-
+    if (syncBusyCountRef.current) return;
     const { webProjectId, accountId } = syncMeta;
-    setLoadingInit(true);
-    try {
-      if (choice === "merge") {
-        const conflicts = await syncMergeWithWeb(webProjectId, accountId);
-        await appModal.alert(conflicts.length ? describeConflicts(conflicts) : t("syncdlg.merged"), { title: t("launcher.synced") });
-      } else if (choice === "push") {
-        if (isDirty) await saveProjectToSupabase();
-        // Keep the web copy we're about to replace (project data only; small download).
-        const current = await webPlatform.loadProject(accountId, webProjectId).catch(() => null);
-        if (current) await writeVaultBackup(normalizeLoadedProject(current.project, { keepAssetPaths: true }), "web-before-push");
-        const res = await syncPushToWeb(webProjectId, accountId, { force: true });
-        await stampSynced(webProjectId, accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
-        void syncPublishedWikiSnapshot(res.webProject);
-        await appModal.alert(t("syncdlg.pushed"), { title: t("launcher.synced") });
-      } else {
-        const { project: pulled, webProject } = await syncPullFromWeb(webProjectId, accountId);
-        await stampSynced(webProjectId, accountId, pulled, undefined, webAssetPathsFor(pulled, accountId), null, webProject);
-        await appModal.alert(t("syncdlg.pulled"), { title: t("launcher.synced") });
+    let choice: SyncWay | undefined = way;
+    if (!choice) {
+      if (!(await getVaultSyncBase())) { setSyncPanelOpen(false); setSyncWays(await syncWaysInfo()); return; }
+      if (!isDirty && !localUnpushed) {
+        // Nothing here to send: only sync when the web moved on.
+        let webTs = 0;
+        try {
+          const { data } = await supabase.from("projects").select("updated_at").eq("id", webProjectId).maybeSingle();
+          webTs = data?.updated_at ? new Date(data.updated_at as string).getTime() : 0;
+        } catch { /* ignore */ }
+        const localTs = syncMeta.lastSyncedAt ? new Date(syncMeta.lastSyncedAt).getTime() : 0;
+        if (webTs && webTs <= localTs + 1000) {
+          setWebHasNewer(false);
+          showSyncToast({ tone: "ok", title: t("sp.upToDate") });
+          return;
+        }
       }
-    } catch (e: any) {
-      const msg = e?.message === WEB_CONFLICT
-        ? t("syncdlg.webConflict")
-        : e?.message ?? t("syncdlg.failed");
-      appModal.alert(msg, { title: t("dlg.sync") });
-    } finally {
-      setLoadingInit(false);
+      choice = "merge";
     }
+
+    await withSyncBusy(async () => {
+      try {
+        if (choice === "merge") {
+          const conflicts = await syncMergeWithWeb(webProjectId, accountId);
+          logActivity({ source: "web", key: "act.merged" });
+          if (conflicts.length) logActivity({ source: "web", key: "act.keptTwice", n: conflicts.length });
+          reportMerge(conflicts, "web");
+        } else if (choice === "push") {
+          if (dirtyRef.current) await saveProjectToSupabase();
+          // Keep the web copy we're about to replace (project data only; small download).
+          const current = await webPlatform.loadProject(accountId, webProjectId).catch(() => null);
+          if (current) await writeVaultBackup(normalizeLoadedProject(current.project, { keepAssetPaths: true }), "web-before-push");
+          const res = await syncPushToWeb(webProjectId, accountId, { force: true });
+          await stampSynced(webProjectId, accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
+          void syncPublishedWikiSnapshot(res.webProject);
+          logActivity({ source: "you", key: "act.replacedWeb" });
+          showSyncToast({ tone: "ok", title: t("syncdlg.pushed") });
+        } else {
+          const { project: pulled, webProject } = await syncPullFromWeb(webProjectId, accountId);
+          await stampSynced(webProjectId, accountId, pulled, undefined, webAssetPathsFor(pulled, accountId), null, webProject);
+          logActivity({ source: "web", key: "act.replacedLocal" });
+          showSyncToast({ tone: "ok", title: t("syncdlg.pulled") });
+        }
+      } catch (e: any) {
+        const msg = e?.message === WEB_CONFLICT ? t("syncdlg.webConflict") : e?.message ?? t("syncdlg.failed");
+        if (e?.message === WEB_CONFLICT) setWebHasNewer(true);
+        showSyncToast({ tone: "warn", title: t("syncdlg.failed"), body: msg === t("syncdlg.failed") ? undefined : msg });
+      }
+    });
   };
 
-  // Link an existing local-only project to a NEW web project (first-time sync).
+  // Link an existing local-only project to a NEW web project (first-time sync). From a
+  // menu this just opens the sync panel, which explains it and has the Turn on button;
+  // the panel's button, the wiki and relinking call it with skipConfirm.
   const syncExistingToWeb = async (opts?: { skipConfirm?: boolean; quiet?: boolean }): Promise<boolean> => {
     setFileMenuOpen(false);
+    if (!opts?.skipConfirm) { setSyncPanelOpen(true); return false; }
     if (!requireSyncPro()) return false;
     const uid = syncSession!.user.id;
-    if (!opts?.skipConfirm) {
-      const ok = await appModal.confirm({
-        title: t("dlg.syncToWeb"),
-        message: t("dlg.syncToWebMsg"),
-        confirmText: t("dlg.syncToWeb"),
-        cancelText: t("common.cancel"),
-      });
-      if (!ok) return false;
-    }
-    setLoadingInit(true);
-    try {
-      if (isDirty) await saveProjectToSupabase();
-      const live = projectRef.current ?? project;
-      if (!live) throw new Error(t("alert.noProject"));
-      // Create the web row first to get its id, then push assets + data.
-      const created = await webPlatform.createProject(uid, structuredClone(live) as Project);
-      const clone = structuredClone(live) as Project;
-      clone.id = created.project.id ?? clone.id;
-      clone.desktopSync = { at: new Date().toISOString() };
-      const { uploads, allWebPaths } = rekeyForWeb(clone, uid);
-      for (const u of uploads) {
-        const data = await platform.readAssetBytes(u.oldPath).catch(() => null);
-        if (!data) continue;
-        const file = new File([data as unknown as BlobPart], u.name, { type: u.mime });
-        await webPlatform.uploadAsset(file, u.newPath);
+    return withSyncBusy(async () => {
+      try {
+        if (dirtyRef.current) await saveProjectToSupabase();
+        const live = projectRef.current ?? project;
+        if (!live) throw new Error(t("alert.noProject"));
+        // Create the web row first to get its id, then push assets + data.
+        const created = await webPlatform.createProject(uid, structuredClone(live) as Project);
+        const clone = structuredClone(live) as Project;
+        clone.id = created.project.id ?? clone.id;
+        clone.desktopSync = { at: new Date().toISOString() };
+        const { uploads, allWebPaths } = rekeyForWeb(clone, uid);
+        for (const u of uploads) {
+          const data = await platform.readAssetBytes(u.oldPath).catch(() => null);
+          if (!data) continue;
+          const file = new File([data as unknown as BlobPart], u.name, { type: u.mime });
+          await webPlatform.uploadAsset(file, u.newPath);
+        }
+        await webPlatform.saveProject(created.rowId, clone);
+        await stampSynced(created.rowId, uid, live, undefined, allWebPaths, null, clone);
+        logActivity({ source: "you", key: "act.linked" });
+        if (!opts?.quiet) showSyncToast({ tone: "ok", title: t("syncdlg.nowSynced"), body: t("sp.nowSyncedBody") });
+        return true;
+      } catch (e: any) {
+        showSyncToast({ tone: "warn", title: t("syncdlg.syncProjectFailed"), body: e?.message });
+        return false;
       }
-      await webPlatform.saveProject(created.rowId, clone);
-      await stampSynced(created.rowId, uid, live, undefined, allWebPaths, null, clone);
-      if (!opts?.quiet) await appModal.alert(t("syncdlg.nowSynced"), { title: t("launcher.synced") });
-      return true;
-    } catch (e: any) {
-      appModal.alert(e?.message ?? t("syncdlg.syncProjectFailed"), { title: t("dlg.sync") });
-      return false;
-    } finally {
-      setLoadingInit(false);
-    }
+    });
   };
 
   // ── Auto-sync on save (desktop, Pro) ────────────────────────────────────────
@@ -4954,9 +5031,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
     autoSyncingRef.current = true;
     try {
-      const res = await syncPushToWeb(s.meta.webProjectId, s.meta.accountId, { incremental: true });
-      await stampSynced(s.meta.webProjectId, s.meta.accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
-      void syncPublishedWikiSnapshot(res.webProject);
+      await withSyncBusy(async () => {
+        const res = await syncPushToWeb(s.meta!.webProjectId, s.meta!.accountId, { incremental: true });
+        await stampSynced(s.meta!.webProjectId, s.meta!.accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
+        void syncPublishedWikiSnapshot(res.webProject);
+        logActivity({ source: "you", key: "act.pushed" });
+      });
     } catch (e: any) {
       // WEB_CONFLICT: the web changed since our baseline — leave it for the user to
       // resolve (the chip already flips to "newer on web" / "both changed"). Any other
@@ -4991,13 +5071,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (unpushed && !(await getVaultSyncBase())) return; // "Both changed" → Sync now
     autoSyncingRef.current = true;
     try {
-      if (unpushed) {
-        const conflicts = await syncMergeWithWeb(webProjectId, accountId);
-        if (conflicts.length) void appModal.alert(describeConflicts(conflicts), { title: t("syncdlg.mergedTitle") });
-      } else {
-        const { project: pulled, webProject } = await syncPullFromWeb(webProjectId, accountId);
-        await stampSynced(webProjectId, accountId, pulled, undefined, webAssetPathsFor(pulled, accountId), null, webProject);
-      }
+      await withSyncBusy(async () => {
+        if (unpushed) {
+          const conflicts = await syncMergeWithWeb(webProjectId, accountId);
+          logActivity({ source: "web", key: "act.merged" });
+          if (conflicts.length) {
+            logActivity({ source: "web", key: "act.keptTwice", n: conflicts.length });
+            reportMerge(conflicts, "web");
+          }
+        } else {
+          const { project: pulled, webProject } = await syncPullFromWeb(webProjectId, accountId);
+          await stampSynced(webProjectId, accountId, pulled, undefined, webAssetPathsFor(pulled, accountId), null, webProject);
+          logActivity({ source: "web", key: "act.pulled" });
+        }
+      });
     } catch {
       // Silent: the chip keeps showing the state; the next save/focus/Sync now retries.
       checkWebNewer();
@@ -5768,6 +5855,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setIsDirty(stillDirty);
 
       setSaveMessage(t("status.saved"));
+      setLastSavedAt(new Date().toISOString());
       setTimeout(() => setSaveMessage(null), 2000);
       if (!isDesktop && isGuest && Date.now() - appMountedAtRef.current > 60_000) {
         setGuestNudge((g) => (g === "hidden" ? "shown" : g));
@@ -9834,6 +9922,110 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   }, [project]);
   const localUnpushed = isDesktop && !!syncMeta?.syncedHash && projectHash !== syncMeta.syncedHash;
 
+  // ── Sync panel (pill + "Where this project lives") ──
+  // Recent changes are per device and per project (localStorage).
+  useEffect(() => {
+    setSyncActivity(project?.id ? readActivity(localStorage, project.id) : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id]);
+  // Signed in from the panel's own form to turn sync on: once Pro is confirmed, turn it on.
+  useEffect(() => {
+    if (!turnOnAfterSignInRef.current || !syncSession || syncMeta) return;
+    if (!syncIsPro) return; // the panel shows the upgrade line instead
+    turnOnAfterSignInRef.current = false;
+    void syncExistingToWeb({ skipConfirm: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncSession?.user?.id, syncIsPro, syncMeta]);
+  useEffect(() => { if (!syncPanelOpen) turnOnAfterSignInRef.current = false; }, [syncPanelOpen]);
+
+  const reviewItems = useMemo(() => openReviews(project), [project]);
+  const syncState = syncPillState({
+    linked: isDesktop ? !!syncMeta : true,
+    syncing: syncBusy,
+    reviewCount: reviewItems.length,
+    offline: isOffline,
+    signedIn: isDesktop ? !!syncSession && syncSession.user?.id === syncMeta?.accountId : true,
+    pro: isDesktop ? syncIsPro : true,
+    localUnpushed: isDesktop && localUnpushed,
+    webNewer: isDesktop && webHasNewer,
+  });
+  const ENGINE_FORMAT_NAMES: Record<string, string> = { json: "JSON", csv: "CSV", godot: "Godot", unity: "Unity", rpgmaker: "RPG Maker", ink: "Ink", yarn: "Yarn", md: "Markdown" };
+  const engineFormatNames = (() => {
+    if (!project) return [];
+    const f = resolveFormats(project.engineFormats);
+    const names = [...f.data, ...f.dialogue, ...f.documents].map((x) => ENGINE_FORMAT_NAMES[x] ?? x);
+    if (project.engineFormats?.rmDatabase && Object.keys(project.engineFormats.rmDatabase).length) names.push(t("sp.rmDatabase"));
+    return names;
+  })();
+  // Web: the pill shows only for projects that are also on the desktop app, or with
+  // something to review (an AI assistant's edit kept twice).
+  const showSyncPill = isDesktop ? !!project : !!project && !isGuest && (!!project.desktopSync?.at || reviewItems.length > 0);
+  const syncPanelNode = showSyncPill && project ? (
+    <SyncPanel
+      platform={isDesktop ? "desktop" : "web"}
+      state={syncState}
+      linked={isDesktop ? !!syncMeta : true}
+      progress={null}
+      lastSyncedAt={syncMeta?.lastSyncedAt ?? null}
+      reviewCount={reviewItems.length}
+      activity={syncActivity}
+      open={syncPanelOpen}
+      onOpenChange={setSyncPanelOpen}
+      onReview={() => { setSyncPanelOpen(false); setReviewOpen(true); }}
+      folderPath={getVaultPath() ?? undefined}
+      savedAt={lastSavedAt}
+      autoSync={autoSyncOnSave}
+      onToggleAutoSync={() => nativeMenuActions.autoSync()}
+      engineFormats={engineFormatNames}
+      onEngineSettings={() => { setSyncPanelOpen(false); setEngineFilesOpen(true); }}
+      aiLast={syncActivity.find((a) => a.source === "ai") ?? null}
+      onSyncNow={() => void syncNow()}
+      onOtherWays={async () => { setSyncPanelOpen(false); setSyncWays(await syncWaysInfo()); }}
+      onRestore={() => { setSyncPanelOpen(false); void restoreBackup(); }}
+      onOpenWeb={() => void platform.openExternal("https://app.rpgstorytoolkit.com")}
+      signedInEmail={syncSession?.user?.email ?? null}
+      isPro={syncIsPro}
+      onSignIn={async (email, password) => {
+        if (!syncMeta) turnOnAfterSignInRef.current = true;
+        const err = await panelSignIn(email, password);
+        if (err) turnOnAfterSignInRef.current = false;
+        return err;
+      }}
+      onTurnOn={() => void syncExistingToWeb({ skipConfirm: true })}
+      onUpgrade={() => void platform.openExternal("https://app.rpgstorytoolkit.com/?upgrade=1")}
+      onCreateAccount={() => void platform.openExternal("https://app.rpgstorytoolkit.com/?auth=signup")}
+      desktopAt={project.desktopSync?.at ?? null}
+      webSavedLabel={lastSavedAt ? t("sp.savedAt").replace("{time}", new Date(lastSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : t("sp.webSavedAuto")}
+      onGetDesktop={() => void platform.openExternal("https://rpgstorytoolkit.com/#download")}
+    />
+  ) : null;
+  const syncOverlaysNode = (
+    <>
+      <SyncToast toast={syncToast} onClose={() => setSyncToast(null)} onReview={() => setReviewOpen(true)} />
+      {syncWays !== null && (
+        <SyncWaysDialog
+          info={syncWays}
+          onClose={() => setSyncWays(null)}
+          onChoose={(w) => { setSyncWays(null); void syncNow(w); }}
+        />
+      )}
+      {reviewOpen && project && reviewItems.length > 0 && (
+        <SyncReview
+          project={project}
+          items={reviewItems}
+          platform={isDesktop ? "desktop" : "web"}
+          onClose={() => setReviewOpen(false)}
+          onResolve={(itemId, choice: ReviewChoice) => {
+            const it = reviewItems.find((r) => r.id === itemId);
+            setProject((p) => (p ? resolveReview(p, itemId, choice) : p));
+            setIsDirty(true);
+            if (it) logActivity({ source: "you", key: choice === "both" ? "act.reviewBoth" : "act.reviewed", item: it.name });
+          }}
+        />
+      )}
+    </>
+  );
+
   /** =========================
    *  Render
    *  ========================= */
@@ -11962,14 +12154,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         );
       })()}
 
-      {/* Offline indicator (fixed; doesn't affect layout) */}
-      {isOffline && (
+      {/* Offline indicator (web; desktop says it in the sync pill). Fixed, no layout. */}
+      {isOffline && !isDesktop && (
         <div
-          title={isDesktop ? t("offline.desktopTip") : t("offline.webTip")}
+          title={t("offline.webTip")}
           style={{
             position: "fixed",
             bottom: 14,
-            left: 14,
+            insetInlineStart: 14,
             zIndex: 300,
             background: "var(--danger-bg, #5a1f1f)",
             color: "var(--danger-text, #ffd7d7)",
@@ -11989,58 +12181,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         </div>
       )}
 
-      {/* Web: this project is also synced from the desktop app. Web can't see unsynced
-          desktop work (desktop may be offline), so explain that edits here merge safely. */}
-      {!isDesktop && project?.desktopSync?.at && !desktopNoticeDismissed[project.id] && (() => {
-        let dismissed = false;
-        try { dismissed = sessionStorage.getItem(`desktop_notice_${project.id}`) === "1"; } catch { /* ignore */ }
-        if (dismissed) return null;
-        const mins = Math.max(0, Math.round((Date.now() - new Date(project.desktopSync.at).getTime()) / 60000));
-        const ago = mins < 1 ? t("ago.now") : mins < 60 ? t("ago.min").replace("{n}", String(mins)) : mins < 60 * 24 ? t("ago.hour").replace("{n}", String(Math.round(mins / 60))) : t("ago.day").replace("{n}", String(Math.round(mins / 1440)));
-        const dismiss = () => {
-          try { sessionStorage.setItem(`desktop_notice_${project.id}`, "1"); } catch { /* ignore */ }
-          setDesktopNoticeDismissed((d) => ({ ...d, [project.id]: true }));
-        };
-        return (
-          <div
-            role="status"
-            style={{
-              position: "fixed",
-              bottom: 14,
-              right: 14,
-              zIndex: 300,
-              maxWidth: 340,
-              background: "var(--bg-elevated)",
-              color: "var(--text-2)",
-              border: "1px solid var(--border-3)",
-              borderRadius: 10,
-              fontSize: 12,
-              lineHeight: 1.45,
-              padding: "10px 12px",
-              boxShadow: "0 6px 18px var(--overlay-3)",
-              display: "flex",
-              gap: 10,
-              alignItems: "flex-start",
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{t("desktopNotice.title")}</div>
-              {t("desktopNotice.body").replace("{ago}", ago)}
-            </div>
-            <button
-              type="button"
-              onClick={dismiss}
-              title={t("common.dismiss")}
-              style={{ border: "none", background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 14, padding: 0, lineHeight: 1 }}
-            >
-              ✕
-            </button>
-          </div>
-        );
-      })()}
-
       {/* Desktop sign-in modal (also reachable in-app via the profile menu / sync chip) */}
       {signInModalNode}
+      {syncOverlaysNode}
 
       {/* Top bar */}
       <div
@@ -12551,9 +12694,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       <>
                       <button
                         type="button"
-                        onClick={syncNow}
-                        role="menuitem" className="app-menu-item is-accent"
-                        style={(webHasNewer || localUnpushed) ? { color: "#e8a33d", backgroundColor: "rgba(232,163,61,0.16)" } : undefined}
+                        onClick={() => void syncNow()}
+                        role="menuitem" className="app-menu-item"
                       >
                         <UiIcon name="refresh" style={{ color: "inherit" }} />
                         <span className="app-menu-label">{t("file.syncNow")}</span>
@@ -12894,54 +13036,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               />
             )}
 
-            {/* Sync status chip (desktop) */}
-            {isDesktop && (() => {
-              const attention = localUnpushed || (!!syncSession && webHasNewer);
-              const label = !syncMeta
-                ? t("chip.localOnly")
-                : !syncSession
-                  ? (localUnpushed ? "↑ " + t("chip.linkedChanges") : "☁ " + t("launcher.linked"))
-                  : webHasNewer && localUnpushed
-                    ? "⚠ " + t("chip.bothChanged")
-                    : webHasNewer
-                      ? "⬇ " + t("chip.newerOnWeb")
-                      : localUnpushed
-                        ? "↑ " + t("chip.notSynced")
-                        : "☁ " + t("launcher.synced");
-              const title = !syncMeta
-                ? t("chip.localOnlyTip")
-                : !syncSession
-                  ? (localUnpushed
-                    ? t("chip.linkedChangesTip")
-                    : t("launcher.linkedTip"))
-                  : webHasNewer && localUnpushed
-                    ? t("chip.bothChangedTip")
-                    : webHasNewer
-                      ? t("chip.newerOnWebTip")
-                      : localUnpushed
-                        ? t("chip.notSyncedTip")
-                        : t("chip.syncedTip");
-              return (
-                <button
-                  type="button"
-                  onClick={() => (syncMeta ? syncNow() : syncExistingToWeb())}
-                  title={title}
-                  style={{
-                    border: "1px solid " + (attention ? "#e8a33d" : syncMeta ? "var(--accent)" : "var(--border-3)"),
-                    borderRadius: 999,
-                    background: attention ? "rgba(232,163,61,0.18)" : syncMeta ? "var(--accent-bg-2)" : "transparent",
-                    color: attention ? "#e8a33d" : syncMeta ? "var(--accent-text)" : "var(--text-2)",
-                    cursor: "pointer",
-                    padding: "3px 10px",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })()}
+            {syncPanelNode}
 
             {/* Project switcher — web lists web projects, desktop lists local projects */}
             <div ref={projectSwitcherRef} data-topmenu="project" style={{ position: "relative" }}>
