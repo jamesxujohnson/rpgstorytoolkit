@@ -422,6 +422,11 @@ GEAR_ICONS = {
   'film': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/>',
   'play': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 8.5v7l5.5-3.5z"/>',
   'remote': '<rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="14.5" r="3"/><path d="M10 6.5h.01M14 6.5h.01"/>',
+  'desk': '<path d="M3 8h18M5 8v12M19 8v12M8 8V5h8v3"/><path d="M9 14h6"/>',
+  'usb': '<rect x="7" y="3" width="10" height="7" rx="1.5"/><path d="M12 10v5M7 21v-3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3M12 15v6"/>',
+  'bottle': '<path d="M9 2h6v3H9zM8 5h8l1 3v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8z"/><path d="M7 11h10"/>',
+  'prompter': '<rect x="3" y="4" width="18" height="11" rx="1.5"/><path d="M7 8h10M7 11h6M12 15v3M8 21l4-3 4 3"/>',
+  'bag': '<path d="M6 7a6 6 0 0 1 12 0v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M6 11h12M10 15h4"/>',
   'headphones': '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
 }
 GEAR_HOME_ICON = line_icon('<rect x="2.5" y="4" width="19" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', 20)
@@ -489,7 +494,7 @@ html[data-theme=light] .badge{color:#fffaf1}
 footer{margin-top:56px}
 @media (max-width:900px){.grid{grid-template-columns:repeat(3,1fr)}.feat{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:720px){.gw{padding:0 16px}.hd h1{font-size:34px}.feat{grid-template-columns:repeat(2,1fr);gap:10px}.feat .pc b{font-size:16px}.grid{grid-template-columns:repeat(2,1fr);gap:10px}
- .hero .ph{aspect-ratio:4/3}.dot{width:26px;height:26px;margin:-13px 0 0 -13px}.cap b{font-size:21px}.cap span{display:none}
+ .hero .ph{aspect-ratio:4/3}.hero .dot{top:var(--y)!important}.dot{width:26px;height:26px;margin:-13px 0 0 -13px}.cap b{font-size:21px}.cap span{display:none}
  .hist{position:relative;top:auto;right:auto;width:auto;margin-top:12px}.pc .bd{padding:12px}.pc .nt{font-size:13px}}
 @media (prefers-reduced-motion:reduce){.hist .st img{transition:none}}
 """
@@ -567,7 +572,7 @@ def gear(lang):
     chips = ''.join(f'<button type="button" class="chip" data-f="{f}" aria-pressed="{"true" if f == "all" else "false"}">{esc(lab)}</button>'
                     for f, lab in (('all', g['all_']), ('soft', g['soft']), ('desk', g['desk']), ('film', g['film'])))
     disc = (f'<p class="disc">{esc(g["disc"])} {esc(g["disc_amazon"])}</p>' if AMAZON_TAG else '')
-    dots = ''.join(f'<a class="dot" href="#g-{k}" style="left:{x}%;top:{y}%" aria-label="{esc(by[k][2])}">{n}<span class="tt" dir="ltr">{esc(by[k][2])}</span></a>'
+    dots = ''.join(f'<a class="dot" href="#g-{k}" style="left:{x}%;--y:{y}%;top:calc(var(--y) * 1.125 - 3.75%)" aria-label="{esc(by[k][2])}">{n}<span class="tt" dir="ltr">{esc(by[k][2])}</span></a>'
                    for n, (k, x, y) in enumerate(HOTSPOTS, 1))
     hist_imgs = ''.join(f'<img src="/assets/img/gear/h-{f}.webp" data-y="{y}" alt="" width="640" height="360" loading="lazy" decoding="async">' for f, y in HISTORY)
     hist = (f'<div class="hist" role="group" aria-label="{esc(g["history"])}"><div class="st">'
