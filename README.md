@@ -1,14 +1,16 @@
 # RPG Story Toolkit
 
-**Worldbuilding your game engine can read.**
+![RPG Story Toolkit: your story is game data](public/og-image.png)
 
-A story and worldbuilding tool for game developers, game masters, and writers.
-Write your story, lore, and dialogue, define your characters, items, and
-locations as structured data, link the two together, and visualize it all on a
-timeline and world map.
+**Write lore, stats and game data your game can read.**
+
+A story and game-data tool for game developers. Write your chapters, lore and
+dialogue, keep every character, item and place as a record, link the two as you
+type, and your engine loads it all in its own format: Godot, Unity, Unreal,
+RPG Maker, Ink or Yarn.
 
 - **Web:** [app.rpgstorytoolkit.com](https://app.rpgstorytoolkit.com)
-- **Site & desktop download:** [rpgstorytoolkit.com](https://rpgstorytoolkit.com)
+- **Desktop app for Mac and Windows:** [rpgstorytoolkit.com](https://rpgstorytoolkit.com)
 
 ---
 
@@ -24,29 +26,30 @@ commercial service (see [License](#license)).
 
 ## What it does
 
-- **Write & link** — a clean rich-text editor for story, lore, and dialogue.
-  Highlight any passage and link it to a character, item, or location.
-- **World database** — define tables (characters, items, locations, calendars,
-  anything) with the fields you choose. Your documents reference records
-  directly.
-- **Timeline & world map** — drop documents and records into ordered timeline
-  sections to check continuity, and pin places on your own map images. Pins
-  get icons, colours and private notes, can outline regions, and are listed in
-  a searchable pins panel with layer toggles. Write sea, region and road names
-  straight onto the map in your own size, colour and angle. Measure routes in
-  your own units once you set a map's scale, see how many days the trip takes
-  on foot, on horseback, by ship or at your own speeds, and open a city's own map
-  straight from its pin. Running a game? Mark pins and text as secret and
-  switch to player view to show the map with no tools, no notes and the
-  secrets hidden. Turn on fog of war to keep unexplored parts of the map dark
-  for your players, then reveal areas as the party explores (draw around them
-  or paint them away with a brush), live at the table if you like.
-- **Dialogue pipeline** — author dialogue once, tag it by speaker and scene, and
-  export it as structured, engine-readable JSON.
-- **Publish a wiki** — turn your world into a clean, browsable public wiki in one
-  click, with search, infoboxes, backlinks and search-engine friendly pages.
-  Redact spoilers or hidden lore in your text and readers only ever see a black
-  bar: the real words never leave your project.
+- **Write and link**: a rich-text editor for story, lore and dialogue. Type `/`
+  to link a character, item or place, or create it right there. Rename it once
+  and every chapter follows.
+- **Game database**: tables of records (characters, items, enemies, quests,
+  anything) with the fields you choose and IDs your code can use.
+- **Dialogue and conditions**: write branching dialogue like a script, grouped
+  by act and scene, or check every line in a grid. A line can also set a value
+  or a record's column.
+- **Your engine's own format**: turn on the formats each project needs. Godot
+  resources (`.tres`), Unity ScriptableObjects (`.asset`), CSV for Unreal
+  DataTables, RPG Maker MZ and MV data, and Ink and Yarn dialogue, next to the
+  default JSON and Markdown.
+- **Sprites and 3D models**: drop a sprite sheet, numbered frames or an
+  Aseprite export on a record and watch it play. glTF, FBX, OBJ, COLLADA, STL,
+  PLY and MagicaVoxel models preview in 3D with their animations.
+- **Timeline and world map**: lay the story out on a timeline, pin places on
+  your own map images, write region and road names on the map, and measure
+  routes and travel times once you set a scale.
+- **Publish a wiki**: turn your world into a public wiki in one click, with
+  three layouts, six themes, search and infoboxes. Redact or spoiler-mark lore
+  and the hidden words never leave your project.
+- **AI assistants**: an MCP server lets Claude and other MCP apps read and edit
+  a project with the app's own rules, so links and IDs stay intact. Free with
+  the desktop app, part of Pro on the web.
 
 ## Local-first, engine-readable
 
@@ -55,15 +58,17 @@ whole project as a folder of **plain files on your own computer**:
 
 ```
 your-project/
-  documents/<folder>/<doc>.md        # Markdown, with entity links
+  documents/<folder>/<doc>.md        # Markdown, with record links
   tables/<folder>/<table>.json       # arrays of records
-  dialogue/dialogue.json             # self-describing, keyed by speaker + fields
-  assets/<table>/<recordId>/<file>   # uploaded images and files
+  conditions/<condition>.json        # dialogue and other conditions
+  assets/<table>/<recordId>/...      # each record's files, at any depth
+  godot/ unity/ csv/ rpgmaker/ ink/ yarn/   # the engine formats you turn on
 ```
 
 Your game engine can read these files **live**, with no exporter and no
-copy-paste. Edit a value in the app, save, and it's there on the next run. You
-own the files; nothing locks you in.
+copy-paste. Edit a value in the app, save, and it's there on the next run. If a
+file was changed outside the app, it's backed up before the app replaces it.
+You own the files; nothing locks you in.
 
 ## Two products, one codebase
 
@@ -103,9 +108,12 @@ folder you choose.
 ## Project layout
 
 ```
-src/                 React app (editor, database, timeline, world map, wiki)
+src/                 React app (editor, database, conditions, timeline, world map, wiki)
 src/platform/        web (Supabase) vs desktop (local vault) storage
+src/mcp/             the AI tools (MCP), shared by desktop and web
 src-tauri/           Tauri 2 desktop shell + Rust file commands
+mcp-server/          the local MCP server for the desktop app
+api/                 web endpoints (remote MCP, wiki previews, sitemaps)
 ```
 
 ## Contributing
