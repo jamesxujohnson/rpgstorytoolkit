@@ -8,7 +8,11 @@ import { isTimelineView } from "./platform/timelineWindow";
 import { WorldMapWindow } from "./WorldMapWindow";
 import { isWorldMapView } from "./platform/worldMapWindow";
 import { UpdateBanner } from "./UpdateBanner";
+import { captureReferralFromUrl } from "./referral";
 import "./index.css";
+
+// An invite link (?ref=CODE) is remembered until there's an account to attach it to.
+captureReferralFromUrl();
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 

@@ -49,6 +49,9 @@ export class FakeSupabase {
     created_at: "2026-12-01T00:00:00Z",
   };
   private seq = 0;
+  // The `referrals` edge function ("Invite a game dev").
+  referral = { code: "ABCD2345", invited: 0, waiting: 0, earned: 0, max: 10, freeUntil: null as string | null, creditCents: 0, invitedBy: false };
+  referralClaims: string[] = [];
 
   // A signed-in Pro account instead of a fresh guest (guests can't upload,
   // make maps or publish a wiki).
@@ -123,6 +126,18 @@ export class FakeSupabase {
         return route.fulfill({ status: 200, body: b.length ? b : PLACEHOLDER_IMAGE, headers: { "access-control-allow-origin": "*" } });
       }
       return this.json(route, 200, []);
+    }
+
+    if (path === "/functions/v1/referrals" && method === "POST") {
+      if (this.user.is_anonymous) return this.json(route, 403, { error: "account_required" });
+      const body = req.postDataJSON?.() ?? {};
+      if (body.action === "claim") {
+        this.referralClaims.push(String(body.code));
+        this.referral.invitedBy = true;
+        return this.json(route, 200, { ok: true });
+      }
+      const r = this.referral;
+      return this.json(route, 200, { ...r, link: `https://rpgstorytoolkit.com/?ref=${r.code}` });
     }
 
     // ── Edge functions (checkout, newsletter, …): not exercised here ──

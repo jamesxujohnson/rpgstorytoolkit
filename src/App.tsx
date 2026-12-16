@@ -160,6 +160,8 @@ import { createStarterProject, type StarterAnswers } from "./platform/starterPro
 import { isSeedDocTitle } from "./platform/seedText";
 import { getPersona, setPersona, experienceFor, type PersonaId } from "./persona";
 import { track, trackFeature, trackFirstLink } from "./analytics";
+import { ReferralDialog } from "./ReferralDialog";
+import { claimPendingReferral, fetchReferralStats } from "./referral";
 
 // Shown next to "Save now" in the File menu (the shortcut itself accepts Cmd or Ctrl).
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -966,6 +968,28 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [planPickerOpen, setPlanPickerOpen] = useState(false);
   // "Support development" dialog (profile menu): Pro first, one-off tip second.
   const [supportOpen, setSupportOpen] = useState(false);
+  // Profile menu → Invite a game dev (src/ReferralDialog.tsx).
+  const [referralOpen, setReferralOpen] = useState(false);
+  // Invited by a friend and not yet paid: the plan picker offers 20% off.
+  const [inviteDiscount, setInviteDiscount] = useState(false);
+  const [useInvite, setUseInvite] = useState(true);
+  // An invite link's code (kept by captureReferralFromUrl in main.tsx) is
+  // attached to the account as soon as there is a real one (not a guest).
+  const referralAccountId = isDesktop
+    ? (syncSession && !syncSession.user?.is_anonymous ? syncSession.user?.id ?? null : null)
+    : (!isGuest ? userId : null);
+  useEffect(() => {
+    if (!referralAccountId) return;
+    let cancelled = false;
+    claimPendingReferral().then((res) => {
+      if (cancelled || !res) return;
+      if (res === "ok") {
+        track("referral_claimed");
+        setInviteDiscount(true);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [referralAccountId]);
   const [aiConnectOpen, setAiConnectOpen] = useState(false);
   // File → Engine files… (which engine formats the project writes; src/EngineFilesDialog.tsx)
   const [engineFilesOpen, setEngineFilesOpen] = useState(false);
@@ -6728,6 +6752,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setPickedPlan("yearly");
     setPlanPickerOpen(true);
     track("plan_picker_shown");
+    if (!isGuest) {
+      fetchReferralStats().then((st) => setInviteDiscount(!!st.invitedBy)).catch(() => {});
+    }
   };
 
   const startCheckout = async (plan: "monthly" | "yearly") => {
@@ -6739,9 +6766,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       currency: "USD",
       value: yearly ? 50 : 5,
       items: [{ item_id: yearly ? "pro_yearly" : "pro_monthly", item_name: "RPG Story Toolkit Pro" }],
+      invite: inviteDiscount && useInvite ? "yes" : "no",
     });
     try {
-      const { data, error } = await supabase.functions.invoke("create-checkout", { body: { plan } });
+      const { data, error } = await supabase.functions.invoke("create-checkout", {
+        body: { plan, useInvite: inviteDiscount ? useInvite : undefined },
+      });
       if (error || !data?.url) throw error ?? new Error(t("acct.noCheckoutUrl"));
       window.location.href = data.url;
     } catch {
@@ -12398,6 +12428,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     </button>
                   )}
 
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setReferralOpen(true);
+                      track("referral_opened", { platform: isDesktop ? "desktop" : "web" });
+                    }}
+                    role="menuitem" className="app-menu-item"
+                    data-testid="menu-invite"
+                  >
+                    <UiIcon name="gift" /><span className="app-menu-label">{t("ref.menu")}</span>
+                    <span className="app-menu-badge">{t("ref.menuBadge")}</span>
+                  </button>
+
                   {!(isDesktop ? syncIsPro : profile?.is_pro) && (
                     <button
                       type="button"
@@ -13612,6 +13656,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         />
       )}
 
+      {referralOpen && (
+        <ReferralDialog
+          hasAccount={isDesktop ? !!syncSession && !syncSession.user?.is_anonymous : !isGuest && !!userId}
+          onCreateAccount={() => {
+            setReferralOpen(false);
+            if (isDesktop) setSignInModalOpen(true);
+            else onRequestSignup?.();
+          }}
+          openExternal={(url) => void platform.openExternal(url)}
+          onClose={() => setReferralOpen(false)}
+        />
+      )}
+
       {supportOpen && (
         <div
           style={{ position: "fixed", inset: 0, backgroundColor: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 130, padding: 16 }}
@@ -13731,7 +13788,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 );
               })}
             </div>
-            <div style={{ fontSize: 12, opacity: 0.75, margin: "12px 0" }}>{t("plan.promoHint")}</div>
+            {inviteDiscount && (
+              <label className="pp-invite" data-testid="plan-invite">
+                <input type="checkbox" checked={useInvite} onChange={(e) => setUseInvite(e.target.checked)} />
+                <span>
+                  <b>{t("plan.inviteOn")}</b>
+                  <small>{t("plan.inviteSub")}</small>
+                </span>
+              </label>
+            )}
+            <div style={{ fontSize: 12, opacity: 0.75, margin: "12px 0" }}>
+              {inviteDiscount && useInvite ? t("plan.inviteHint") : t("plan.promoHint")}
+            </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button
                 type="button"
