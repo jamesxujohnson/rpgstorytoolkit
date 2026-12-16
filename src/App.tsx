@@ -78,6 +78,7 @@ import {
   readVaultProject,
   syncAgentRegistry,
   detectVaultEngine,
+  pullVaultRpgMaker,
   type RecentVault,
 } from "./platform";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
@@ -142,6 +143,7 @@ import { FirstStepsCard, CoachTips, FIRST_STEPS, type FirstStepId } from "./Firs
 import { StartOverDialog, GuideDialog, type StartOverChoice } from "./StartOverDialog";
 import { EngineFilesDialog, type DetectedEngine } from "./EngineFilesDialog";
 import { cleanEngineFormats } from "./engineFormats";
+import type { RmChange, RmConflict } from "./rmDatabase";
 import { writeGameFiles, type VaultFs } from "./platform/vaultFiles";
 import { createStarterProject, type StarterAnswers } from "./platform/starterProject";
 import { isSeedDocTitle } from "./platform/seedText";
@@ -951,6 +953,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // File → Engine files… (which engine formats the project writes; src/EngineFilesDialog.tsx)
   const [engineFilesOpen, setEngineFilesOpen] = useState(false);
   const [engineDetected, setEngineDetected] = useState<DetectedEngine | null>(null);
+  // What the last read of RPG Maker's database brought in (desktop, tables synced into it).
+  const [rmReport, setRmReport] = useState<{ changes: RmChange[]; conflicts: RmConflict[] } | null>(null);
+  const rmReportKeyRef = useRef("");
   const [pickedPlan, setPickedPlan] = useState<"monthly" | "yearly">("yearly");
   const [isCancelling, setIsCancelling] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
@@ -3824,9 +3829,40 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setProject((cur) => (cur ? reconcileVaultAssets(cur, files) ?? cur : cur));
   };
 
+  // Desktop: tables synced into RPG Maker's own database (File → Engine files) take the
+  // edits made there (src/rmDatabase.ts decides, value by value, against the last sync).
+  // Runs on opening the vault and whenever the window comes back into focus, i.e. after
+  // the user saved in RPG Maker. The next save writes RPGST's side back.
+  const pullRpgMakerEdits = async (from?: Project) => {
+    const p = from ?? projectRef.current;
+    if (!isDesktop || !getVaultPath() || !p?.engineFormats?.rmDatabase) return;
+    let res;
+    try { res = await pullVaultRpgMaker(p); } catch (e) { console.warn("rpg maker pull:", e); return; }
+    if (!res.patches.length && !res.changes.length && !res.conflicts.length) return;
+    for (const patch of res.patches) updateCollectionCell(patch.collectionId, patch.rowId, patch.fieldId, patch.value);
+    // A description edited in RPG Maker is plain text: it replaces the formatted one.
+    const descs = res.patches.filter((x) => x.fieldId === "description");
+    if (descs.length) {
+      setProject((prev) => prev && {
+        ...prev,
+        collections: prev.collections.map((c) => ({
+          ...c,
+          rows: c.rows.map((r) => (descs.some((d) => d.collectionId === c.id && d.rowId === r.id) ? { ...r, descriptionRich: undefined, descriptionLinks: undefined } : r)),
+        })),
+      });
+    }
+    // Save soon, so the database gets RPGST's side too (kept values, records to add back).
+    setIsDirty(true);
+    const key = JSON.stringify([res.changes, res.conflicts]);
+    if (key !== rmReportKeyRef.current) {
+      rmReportKeyRef.current = key;
+      setRmReport({ changes: res.changes, conflicts: res.conflicts });
+    }
+  };
+
   useEffect(() => {
     if (!isDesktop || !projectRowId) return;
-    const onFocus = () => { void reconcileAssetsFromDisk(); };
+    const onFocus = () => { void reconcileAssetsFromDisk(); void pullRpgMakerEdits(); };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [projectRowId]);
@@ -3957,6 +3993,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setProject(normalized);
     setProjectRowId(rowId);
     if (isDesktop) void reconcileAssetsFromDisk();
+    if (isDesktop) void pullRpgMakerEdits(normalized);
     if (!isDesktop && uid) {
       localStorage.setItem(`web_active_project_${uid}`, rowId);
       platform.listProjects(uid).then(setWebProjects).catch(() => {});
@@ -11846,6 +11883,37 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         <StartOverDialog projectName={project.name} replaces={startOverReplaces} onChoose={(c) => void chooseStartOver(c)} onClose={() => setStartOverOpen(false)} />
       )}
       {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
+
+      {/* What came in from RPG Maker's database (desktop; tables synced into it). */}
+      {rmReport && (() => {
+        const lines: { key: string; text: string; warn?: boolean }[] = [
+          ...rmReport.changes.map((c, i) => ({
+            key: "c" + i,
+            text: c.kind === "removed"
+              ? t("rm.removed").replace("{item}", c.item)
+              : t("rm.edited").replace("{item}", c.item).replace("{fields}", (c.fields ?? []).join(", ")),
+          })),
+          ...rmReport.conflicts.map((c, i) => ({
+            key: "x" + i,
+            warn: true,
+            text: t(c.kind === "stale" ? "rm.stale" : "rm.both").replace("{item}", c.item).replace("{field}", c.field).replace("{ours}", c.ours).replace("{theirs}", c.theirs),
+          })),
+        ];
+        const shown = lines.slice(0, 6);
+        return (
+          <div className="rm-report" role="status" data-testid="rm-report">
+            <div className="rm-report-head">
+              <span className="rm-report-badge" aria-hidden>RM</span>
+              <b>{t("rm.title")}</b>
+              <button type="button" className="rm-report-x" onClick={() => setRmReport(null)} aria-label={t("rm.close")}>✕</button>
+            </div>
+            <ul>
+              {shown.map((l) => <li key={l.key} className={l.warn ? "is-warn" : ""}>{l.text}</li>)}
+              {lines.length > shown.length && <li className="is-more">{t("ef.more").replace("{n}", String(lines.length - shown.length))}</li>}
+            </ul>
+          </div>
+        );
+      })()}
 
       {/* Offline indicator (fixed; doesn't affect layout) */}
       {isOffline && (

@@ -64,3 +64,56 @@ test("desktop: a vault inside a Godot project gets Godot resources in their own 
   expect(files).toContain(`${vault}/godot/rpgst_table.gd`);
   expect(files).toContain(`${vault}/tables/characters.json`);
 });
+
+test("desktop: tables go into RPG Maker's own database and edits made there come back", async ({ page }) => {
+  await installFakeTauri(page);
+  await page.addInitScript(() => {
+    const fs = (window as any).__fs.files;
+    fs["/home/me/game.rmmzproject"] = "RPGMZ 1.8.0";
+    const blank = (id: number) => ({ id, animationId: 0, consumable: true, damage: { critical: false, elementId: 0, formula: "0", type: 0, variance: 20 }, description: "", effects: [], hitType: 0, iconIndex: 0, itypeId: 1, name: "", note: "", occasion: 0, price: 0, repeats: 1, scope: 0, speed: 0, successRate: 100, tpGain: 0 });
+    fs["/home/me/data/Items.json"] = JSON.stringify([null, { ...blank(1), name: "Potion", price: 50 }, blank(2)]);
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Create new project/ }).first().click();
+  await page.getByTestId("welcome-kind-explore").click({ timeout: 20000 });
+  await expect(page.getByText("Getting started").first()).toBeVisible({ timeout: 20000 });
+
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByTestId("menu-engine-files").click();
+  const dlg = page.getByTestId("engine-files");
+  await expect(dlg).toContainText("RPG Maker MZ project found");
+  const rm = dlg.getByTestId("ef-rmdb");
+  // Suggested from the table names: Characters -> Actors, Items -> Items.
+  await expect(rm.getByTestId("ef-rm-Items")).toHaveValue("Items");
+  await expect(rm.getByTestId("ef-rm-Characters")).toHaveValue("Actors");
+  await rm.getByTestId("ef-rm-Characters").selectOption("");
+  await expect(dlg.locator(".ef-side")).toContainText("Items.json");
+  await dlg.getByTestId("ef-save").click();
+  await saveNow(page);
+
+  const readItems = () => page.evaluate(() => JSON.parse((window as any).__fs.files["/home/me/data/Items.json"]));
+  await expect.poll(async () => (await readItems()).length, { timeout: 10000 }).toBe(4);
+  const items = await readItems();
+  expect(items[1]).toMatchObject({ name: "Potion", price: 50, note: "" }); // the game's own item, untouched
+  expect(items[2]).toMatchObject({ id: 2, name: "Ember Blade", note: expect.stringContaining("<rpgst:EMBER_BLADE>") });
+  expect(items[3]).toMatchObject({ id: 3, name: "Traveler's Cloak" });
+
+  // Rename it in RPG Maker, then come back to the app.
+  await page.evaluate(() => {
+    const fs = (window as any).__fs.files;
+    const data = JSON.parse(fs["/home/me/data/Items.json"]);
+    data[2].name = "Emberfall Blade";
+    fs["/home/me/data/Items.json"] = JSON.stringify(data);
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.getByTestId("rm-report")).toContainText("Ember");
+  await expect(page.getByTestId("rm-report")).toContainText("updated from RPG Maker");
+  // The record took the new name, and the next save keeps the database in step.
+  await saveNow(page);
+  await expect.poll(() => page.evaluate(() => {
+    const fs = (window as any).__fs.files;
+    const key = Object.keys(fs).find((k) => k.endsWith("/.evenstory/project.json"))!;
+    return JSON.stringify(JSON.parse(fs[key]).collections).includes("Emberfall Blade");
+  }), { timeout: 10000 }).toBe(true);
+  expect((await readItems())[2].name).toBe("Emberfall Blade");
+});

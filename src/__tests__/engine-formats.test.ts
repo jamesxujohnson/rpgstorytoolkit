@@ -202,7 +202,7 @@ describe("engine formats", () => {
 
   it("finds the Godot project the vault sits in", async () => {
     const fs = memFs({ "/games/evenrift/project.godot": "" });
-    expect(await findEngineRoot(fs, "/games/evenrift/data/story")).toEqual({ engine: "godot", rel: "data/story" });
+    expect(await findEngineRoot(fs, "/games/evenrift/data/story")).toEqual({ engine: "godot", rel: "data/story", dir: "/games/evenrift" });
     const files = buildEngineFiles({ ...seed(), engineFormats: { data: ["csv"] } }, { inGodot: true });
     expect(files.some((f) => f.path.endsWith(".csv.import"))).toBe(true);
     expect(await findEngineRoot(memFs(), "/x/y")).toBeNull();

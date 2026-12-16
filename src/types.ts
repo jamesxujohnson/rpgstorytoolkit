@@ -448,6 +448,9 @@ export interface EngineFormats {
   dialogue?: EngineDialogueFormat[];
   documents?: EngineDocumentFormat[];
   engine?: EngineChoice; // the "I'm making my game in" pick (only a UI hint)
+  // Tables put straight into RPG Maker MZ's own database (collection id -> data/<File>.json),
+  // synced both ways on desktop when the vault is inside an RPG Maker project. src/rmDatabase.ts.
+  rmDatabase?: Record<Id, "Actors" | "Classes" | "Skills" | "Items" | "Weapons" | "Armors" | "Enemies" | "States">;
 }
 
 export type Profile = {

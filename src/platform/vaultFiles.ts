@@ -6,6 +6,7 @@ import type { Project, EntityLink } from '../types';
 import { toSlug, legacyToSlug, docVaultSegments, colVaultSegments } from './slugify';
 import { richContentToMarkdown, type ResolvedLink } from './docMarkdown';
 import { buildDatasetFile } from '../dialogueExport';
+import { pullTable, pushTable, rmStringify, type RmBaseTable, type RmChange, type RmConflict, type RmPatch, type RmDbFile } from '../rmDatabase';
 import { buildCollectionExport, buildEngineFiles, conditionSlugs, resolveFormats, FORMAT_FOLDER, type EngineFile } from '../engineFormats';
 
 export interface VaultFs {
@@ -144,7 +145,7 @@ export async function syncRenames(fs: VaultFs, vault: string, prev: Project, nex
 // Where the vault sits inside a game project, found by walking up from the vault:
 // Godot (project.godot), Unity (ProjectSettings/ProjectVersion.txt) or RPG Maker MZ
 // (game.rmmzproject). `rel` = the vault's path from that project's folder.
-export interface EngineRoot { engine: 'godot' | 'unity' | 'rpgmaker'; rel: string }
+export interface EngineRoot { engine: 'godot' | 'unity' | 'rpgmaker'; rel: string; dir: string }
 export async function findEngineRoot(fs: Pick<VaultFs, 'exists'>, vault: string): Promise<EngineRoot | null> {
   const norm = vault.replace(/\\/g, '/').replace(/\/+$/, '');
   const parts = norm.split('/');
@@ -152,9 +153,9 @@ export async function findEngineRoot(fs: Pick<VaultFs, 'exists'>, vault: string)
     const dir = parts.slice(0, parts.length - up).join('/') || '/';
     const rel = parts.slice(parts.length - up).join('/');
     try {
-      if (await fs.exists(joinPath(dir, 'project.godot'))) return { engine: 'godot', rel };
-      if (await fs.exists(joinPath(dir, 'game.rmmzproject'))) return { engine: 'rpgmaker', rel };
-      if (await fs.exists(joinPath(dir, 'ProjectSettings', 'ProjectVersion.txt'))) return { engine: 'unity', rel };
+      if (await fs.exists(joinPath(dir, 'project.godot'))) return { engine: 'godot', rel, dir };
+      if (await fs.exists(joinPath(dir, 'game.rmmzproject'))) return { engine: 'rpgmaker', rel, dir };
+      if (await fs.exists(joinPath(dir, 'ProjectSettings', 'ProjectVersion.txt'))) return { engine: 'unity', rel, dir };
     } catch { /* unreadable parent: keep walking */ }
     if (parts.length - up <= 1) break;
   }
@@ -319,6 +320,8 @@ export async function writeGameFiles(fs: VaultFs, vault: string, project: Projec
 
   // CSV, Godot, Unity, RPG Maker, Ink, Yarn: each in its own folder.
   await writeExtraFormats(fs, vault, project).catch((e) => console.warn('engine formats:', e));
+  // Tables put straight into RPG Maker's own database (data/*.json).
+  await pushRpgMakerDatabase(fs, vault, project).catch((e) => console.warn('rpg maker database:', e));
 
   // Clean up any empty folders left behind by renames/regroups
   await fs.pruneEmptyDirs(joinPath(vault, "assets")).catch(() => {});
@@ -377,4 +380,100 @@ export async function migrateNonLatinSlugs(fs: VaultFs, vault: string, project: 
     const stale = joinPath(vault, 'documents', `${oldSlug}.md`);
     if (await fs.exists(stale)) await fs.deleteFile(stale).catch(() => {});
   }
+}
+
+
+// ── RPG Maker MZ database (two-way) ─────────────────────────────────────────
+// Tables mapped in File → Engine files go into the RPG Maker project's own data/*.json
+// (pure logic in src/rmDatabase.ts). The sync state lives in .evenstory/rpgmaker-db.json:
+// per table, what each value was in RPGST and in the file at the last sync, plus a hash of
+// each database file as RPGST last left it (a file changed since is backed up before RPGST
+// writes it, to .evenstory/backups/rpgmaker/<time>/).
+const RM_BASE = '.evenstory/rpgmaker-db.json';
+interface RmBaseState { tables: Record<string, RmBaseTable>; hashes: Record<string, string> }
+
+interface RmContext { dataDir: string; map: [string, RmDbFile][]; base: RmBaseState }
+async function rmContext(fs: VaultFs, vault: string, project: Project): Promise<RmContext | null> {
+  const map = Object.entries(project.engineFormats?.rmDatabase ?? {}) as [string, RmDbFile][];
+  if (!map.length) return null;
+  const root = await findEngineRoot(fs, vault).catch(() => null);
+  if (root?.engine !== 'rpgmaker') return null;
+  let base: RmBaseState = { tables: {}, hashes: {} };
+  try {
+    if (await fs.exists(joinPath(vault, RM_BASE))) {
+      const b = JSON.parse(await fs.read(joinPath(vault, RM_BASE)));
+      if (b && typeof b === 'object') base = { tables: b.tables ?? {}, hashes: b.hashes ?? {} };
+    }
+  } catch { /* unreadable: start over (nothing is lost, every value is written again) */ }
+  return { dataDir: joinPath(root.dir, 'data'), map, base };
+}
+
+async function readRmFile(fs: VaultFs, path: string): Promise<{ text: string; data: unknown[] } | null> {
+  try {
+    if (!(await fs.exists(path))) return null;
+    const text = await fs.read(path);
+    const data = JSON.parse(text);
+    return Array.isArray(data) ? { text, data } : null;
+  } catch { return null; } // missing, or caught mid-write by RPG Maker: try again next time
+}
+
+export async function pushRpgMakerDatabase(fs: VaultFs, vault: string, project: Project): Promise<void> {
+  const ctx = await rmContext(fs, vault, project);
+  if (!ctx) return;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  let backedUp = false;
+  const next: RmBaseState = { tables: {}, hashes: { ...ctx.base.hashes } };
+  for (const [cid, file] of ctx.map) {
+    const collection = project.collections.find((c) => c.id === cid);
+    if (!collection) continue;
+    const path = joinPath(ctx.dataDir, `${file}.json`);
+    const disk = await readRmFile(fs, path);
+    if (!disk) { if (ctx.base.tables[cid]) next.tables[cid] = ctx.base.tables[cid]; continue; }
+    const res = pushTable(collection, file, disk.data, ctx.base.tables[cid]);
+    next.tables[cid] = res.base;
+    if (res.changed) {
+      if (ctx.base.hashes[file] !== contentHash(disk.text)) {
+        const dir = joinPath(vault, '.evenstory', 'backups', 'rpgmaker', stamp);
+        await fs.mkdir(dir).catch(() => {});
+        await fs.write(joinPath(dir, `${file}.json`), disk.text).catch(() => {});
+        backedUp = true;
+      }
+      const text = rmStringify(res.data);
+      await fs.write(path, text);
+      next.hashes[file] = contentHash(text);
+    } else next.hashes[file] = contentHash(disk.text);
+  }
+  const before = JSON.stringify(ctx.base);
+  if (JSON.stringify(next) !== before) {
+    await fs.mkdir(joinPath(vault, '.evenstory')).catch(() => {});
+    await fs.write(joinPath(vault, RM_BASE), JSON.stringify(next));
+  }
+  // Keep the newest 10 backup sets.
+  if (backedUp) {
+    try {
+      const dir = joinPath(vault, '.evenstory', 'backups', 'rpgmaker');
+      const sets = (await fs.listDir(dir)).sort();
+      for (const old of sets.slice(0, Math.max(0, sets.length - 10))) await fs.trash(joinPath(dir, old)).catch(() => {});
+    } catch { /* ignore */ }
+  }
+}
+
+// Edits made in RPG Maker since the last sync: cell patches to apply to the project, a change
+// list ({source, item, summary}) and the values edited on both sides (RPGST's are kept).
+export async function pullRpgMakerDatabase(fs: VaultFs, vault: string, project: Project): Promise<{ patches: RmPatch[]; changes: RmChange[]; conflicts: RmConflict[] }> {
+  const out = { patches: [] as RmPatch[], changes: [] as RmChange[], conflicts: [] as RmConflict[] };
+  const ctx = await rmContext(fs, vault, project);
+  if (!ctx) return out;
+  for (const [cid, file] of ctx.map) {
+    const collection = project.collections.find((c) => c.id === cid);
+    const base = ctx.base.tables[cid];
+    if (!collection || !base) continue;
+    const disk = await readRmFile(fs, joinPath(ctx.dataDir, `${file}.json`));
+    if (!disk) continue;
+    const res = pullTable(collection, file, disk.data, base);
+    out.patches.push(...res.patches);
+    out.changes.push(...res.changes);
+    out.conflicts.push(...res.conflicts);
+  }
+  return out;
 }

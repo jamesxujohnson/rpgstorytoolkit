@@ -5,7 +5,7 @@ import type { Project } from '../types';
 import { createSeedProject, DEFAULT_PROJECT_NAME } from './seedProject';
 import { currentSeedLang, seedTextFor } from './seedText';
 import { getExperience } from '../persona';
-import { joinPath, migrateNonLatinSlugs, syncRenames, writeGameFiles, findEngineRoot, type VaultFs, type EngineRoot } from './vaultFiles';
+import { joinPath, migrateNonLatinSlugs, syncRenames, writeGameFiles, findEngineRoot, pullRpgMakerDatabase, type VaultFs, type EngineRoot } from './vaultFiles';
 import { colVaultSegments } from './slugify';
 
 const VAULT_KEY = 'evenstory_vault_path';
@@ -321,6 +321,13 @@ export async function detectVaultEngine(vault?: string): Promise<EngineRoot | nu
   const v = vault ?? getVaultPath();
   if (!v) return null;
   return findEngineRoot(tauriFs, v).catch(() => null);
+}
+
+// Edits made in RPG Maker's database to tables synced into it (File → Engine files).
+export async function pullVaultRpgMaker(project: Project) {
+  const v = getVaultPath();
+  if (!v) return { patches: [], changes: [], conflicts: [] };
+  return pullRpgMakerDatabase(tauriFs, v, project);
 }
 
 // ── Outside edits (the local MCP server) ───────────────────────────────────

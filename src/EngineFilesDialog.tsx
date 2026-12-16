@@ -6,6 +6,7 @@ import {
   DATA_FORMATS, DIALOGUE_FORMATS, FORMAT_FOLDER,
 } from "./engineFormats";
 import { colVaultSegments, docVaultSegments } from "./platform/slugify";
+import { RM_DB_FILES, suggestRmFile, type RmDbFile, type RmDatabaseMap } from "./rmDatabase";
 
 // File → Engine files… : which engine files the project writes (desktop: into the
 // vault on every save; web: into the Engine files ZIP). Picking an engine ticks the
@@ -50,6 +51,19 @@ export const EngineFilesDialog: React.FC<{
   const [dialogue, setDialogue] = React.useState<EngineDialogueFormat[]>(saved.dialogue);
   const [documents, setDocuments] = React.useState<EngineDocumentFormat[]>(saved.documents);
   const [engine, setEngine] = React.useState<EngineChoice | undefined>(project.engineFormats?.engine ?? detected?.engine);
+  const [rmMap, setRmMap] = React.useState<RmDatabaseMap>(project.engineFormats?.rmDatabase ?? {});
+  // RPG Maker database: a guess per table from its name (Characters -> Actors, Items -> Items…),
+  // each file used once. Only offered; nothing is written until Save.
+  const suggestRm = () => setRmMap((cur) => {
+    if (Object.keys(cur).length) return cur;
+    const out: RmDatabaseMap = {};
+    const used = new Set<string>();
+    for (const c of project.collections) {
+      const f = suggestRmFile(c.name);
+      if (f && !used.has(f)) { out[c.id] = f; used.add(f); }
+    }
+    return out;
+  });
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -57,12 +71,15 @@ export const EngineFilesDialog: React.FC<{
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const draft: EngineFormats = { data, dialogue, documents, ...(engine ? { engine } : {}) };
-  const changed = JSON.stringify(resolveFormats(draft)) !== JSON.stringify(saved) || engine !== project.engineFormats?.engine;
+  const rmClean: RmDatabaseMap = Object.fromEntries(Object.entries(rmMap).filter(([cid]) => project.collections.some((c) => c.id === cid)));
+  const draft: EngineFormats = { data, dialogue, documents, ...(engine ? { engine } : {}), ...(Object.keys(rmClean).length ? { rmDatabase: rmClean } : {}) };
+  const changed = JSON.stringify(resolveFormats(draft)) !== JSON.stringify(saved) || engine !== project.engineFormats?.engine
+    || JSON.stringify(rmClean) !== JSON.stringify(project.engineFormats?.rmDatabase ?? {});
 
   const pickEngine = (id: EngineChoice) => {
     if (engine === id) { setEngine(undefined); return; }
     setEngine(id);
+    if (id === "rpgmaker") suggestRm();
     const s = suggestedFormats(id);
     setData((d) => DATA_FORMATS.filter((f) => d.includes(f) || s.data.includes(f)));
     setDialogue((d) => DIALOGUE_FORMATS.filter((f) => d.includes(f) || s.dialogue.includes(f)));
@@ -75,6 +92,7 @@ export const EngineFilesDialog: React.FC<{
     if (!detected || project.engineFormats || suggestedFor.current === detected.engine) return;
     suggestedFor.current = detected.engine;
     setEngine(detected.engine);
+    if (detected.engine === "rpgmaker") suggestRm();
     const s = suggestedFormats(detected.engine);
     setData((d) => DATA_FORMATS.filter((f) => d.includes(f) || s.data.includes(f)));
   }, [detected, project.engineFormats]);
@@ -130,6 +148,7 @@ export const EngineFilesDialog: React.FC<{
     if (items.length > show.length) tree.push({ depth: 2, text: t("ef.more").replace("{n}", String(items.length - show.length)), state: "dim" });
   }
   const nothing = !data.length && !dialogue.length && !documents.length;
+  const showRm = engine === "rpgmaker" || detected?.engine === "rpgmaker" || data.includes("rpgmaker") || Object.keys(rmMap).length > 0;
 
   const hint: React.ReactNode = detected
     ? detected.engine === "godot"
@@ -189,6 +208,40 @@ export const EngineFilesDialog: React.FC<{
             <h4 id="ef-s1">{t("ef.secData")} <span>· {t("ef.secDataSub")}</span></h4>
             <div className="ef-rows">{DATA_FORMATS.map((f) => row(f, data, setData, DATA_FORMATS))}</div>
           </section>
+          {showRm && (
+            <section className="ef-sec" aria-labelledby="ef-s4" data-testid="ef-rmdb">
+              <h4 id="ef-s4">{t("rm.dbTitle")} <span>· {t("rm.dbSub")}</span></h4>
+              <div className="ef-rm">
+                {project.collections.map((c) => {
+                  const cur = rmMap[c.id] ?? "";
+                  const taken = new Set(Object.entries(rmMap).filter(([k]) => k !== c.id).map(([, f]) => f));
+                  return (
+                    <label key={c.id} className="ef-rm-row">
+                      <span className="ef-rm-name">{c.name}</span>
+                      <span className="ef-rm-arrow flip-rtl" aria-hidden>→</span>
+                      <select
+                        value={cur}
+                        data-testid={"ef-rm-" + c.name}
+                        aria-label={t("rm.dbFor").replace("{table}", c.name)}
+                        onChange={(e) => {
+                          const v = e.target.value as RmDbFile | "";
+                          setRmMap((m) => { const n = { ...m }; if (v) n[c.id] = v; else delete n[c.id]; return n; });
+                        }}
+                      >
+                        <option value="">{t("rm.dbNone")}</option>
+                        {RM_DB_FILES.map((f) => <option key={f} value={f} disabled={taken.has(f)}>{f}.json</option>)}
+                      </select>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="ef-how ef-rm-how">{t("rm.dbHow")}</p>
+              {!isDesktop
+                ? <p className="ef-hint is-warn">{t("rm.dbDesktop")}</p>
+                : detected?.engine !== "rpgmaker" && Object.keys(rmClean).length > 0 && <p className="ef-hint is-warn">{t("rm.dbNeedsRm")}</p>}
+              {Object.keys(rmClean).length > 0 && <p className="ef-note"><span aria-hidden>ⓘ</span> <span>{t("rm.dbReopen")}</span></p>}
+            </section>
+          )}
           <section className="ef-sec" aria-labelledby="ef-s2">
             <h4 id="ef-s2">{t("ef.secDialogue")} <span>· {t("ef.secDialogueSub")}</span></h4>
             <div className="ef-rows">{DIALOGUE_FORMATS.map((f) => row(f, dialogue, setDialogue, DIALOGUE_FORMATS))}</div>
@@ -226,6 +279,17 @@ export const EngineFilesDialog: React.FC<{
             ))}
           </div>
           {nothing && <p className="ef-empty">{t("ef.none")}</p>}
+          {Object.keys(rmClean).length > 0 && (
+            <>
+              <h5 className="ef-rm-side">{t("rm.dbSide")}</h5>
+              <div className="ef-tree" dir="ltr">
+                <div className="is-folder">data/</div>
+                {Object.entries(rmClean).map(([cid, f]) => (
+                  <div key={cid} style={{ paddingInlineStart: 14 }}>{f}.json <span className="ef-rm-from">← {project.collections.find((c) => c.id === cid)?.name}</span></div>
+                ))}
+              </div>
+            </>
+          )}
         </aside>
       </div>
     </div>

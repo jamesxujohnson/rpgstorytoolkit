@@ -14,6 +14,7 @@ import type {
 } from "./types";
 import { toSlug, colVaultSegments } from "./platform/slugify";
 import { buildDatasetFile, datasetRows, serializeTextLinks, type DatasetRow } from "./dialogueExport";
+import { cleanRmDatabaseMap } from "./rmDatabase";
 
 export const DATA_FORMATS: EngineDataFormat[] = ["json", "csv", "godot", "unity", "rpgmaker"];
 export const DIALOGUE_FORMATS: EngineDialogueFormat[] = ["ink", "yarn"];
@@ -55,6 +56,8 @@ export function cleanEngineFormats(raw: unknown): EngineFormats | undefined {
   if (dialogue) out.dialogue = dialogue;
   if (documents) out.documents = documents;
   if (typeof r.engine === "string" && (ENGINES as string[]).includes(r.engine)) out.engine = r.engine as EngineChoice;
+  const rm = cleanRmDatabaseMap(r.rmDatabase);
+  if (rm) out.rmDatabase = rm;
   return Object.keys(out).length ? out : undefined;
 }
 

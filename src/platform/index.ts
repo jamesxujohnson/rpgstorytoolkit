@@ -28,6 +28,7 @@ import {
   readVaultProject,
   syncAgentRegistry,
   detectVaultEngine,
+  pullVaultRpgMaker,
   type RecentVault,
   type VaultBackup,
 } from './desktop';
@@ -64,6 +65,7 @@ export {
   readVaultProject,
   syncAgentRegistry,
   detectVaultEngine,
+  pullVaultRpgMaker,
 };
 export type { RecentVault, VaultBackup };
 export type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';
