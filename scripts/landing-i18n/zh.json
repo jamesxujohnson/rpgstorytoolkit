@@ -298,5 +298,14 @@
  "t1d03e77": "你的游戏设定集",
  "t9d493ae": "设定、势力和时间线集中在一处，并与游戏数据关联，让文字和构建永不脱节。",
  "te54a5f3": "给玩家的百科",
- "t9a9701f": "为你的社区和愿望单玩家发布你的世界，剧透在发售前保持隐藏。"
+ "t9a9701f": "为你的社区和愿望单玩家发布你的世界，剧透在发售前保持隐藏。",
+ "hero.dvTitle": "你的故事，就是<em>游戏数据。</em>",
+ "hero.dvWorks": "支持",
+ "hero.aiButton": "连接你的 AI",
+ "hero.aiClaudeSub": "网页版、桌面版和手机上的 Claude",
+ "hero.aiChatgptSub": "作为自定义 MCP 服务器",
+ "hero.aiOther": "Cursor、Claude Code 等",
+ "hero.aiOtherSub": "任何支持 MCP 的应用",
+ "hero.aiLearn": "了解 RPG Story Toolkit MCP",
+ "hero.aiIntro": "让 Claude 或 ChatGPT 撰写设定、填写表格、链接记录。它遵循本应用的规则。"
 }

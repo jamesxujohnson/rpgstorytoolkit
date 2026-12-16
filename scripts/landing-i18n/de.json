@@ -298,5 +298,14 @@
  "t1d03e77": "Die Story-Bibel deines Spiels",
  "t9d493ae": "Lore, Fraktionen und Zeitleiste an einem Ort, verknüpft mit deinen Spieldaten, damit Text und Build nie auseinanderlaufen.",
  "te54a5f3": "Ein Wiki für deine Spieler",
- "t9a9701f": "Veröffentliche deine Welt für deine Community und alle, die dein Spiel auf der Wunschliste haben, mit Spoilern, die bis zum Release verborgen bleiben."
+ "t9a9701f": "Veröffentliche deine Welt für deine Community und alle, die dein Spiel auf der Wunschliste haben, mit Spoilern, die bis zum Release verborgen bleiben.",
+ "hero.dvTitle": "Deine Story sind <em>Spieldaten.</em>",
+ "hero.dvWorks": "Funktioniert mit",
+ "hero.aiButton": "Deine KI verbinden",
+ "hero.aiClaudeSub": "Web, Desktop und Handy",
+ "hero.aiChatgptSub": "Als benutzerdefinierter MCP-Server",
+ "hero.aiOther": "Cursor, Claude Code und mehr",
+ "hero.aiOtherSub": "Jede App mit MCP-Unterstützung",
+ "hero.aiLearn": "Mehr über den MCP von RPG Story Toolkit",
+ "hero.aiIntro": "Lass Claude oder ChatGPT Lore schreiben, Tabellen füllen und Datensätze verlinken. Es hält sich an die Regeln der App."
 }

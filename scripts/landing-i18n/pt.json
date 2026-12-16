@@ -298,5 +298,14 @@
  "t1d03e77": "A bíblia do seu jogo",
  "t9d493ae": "Lore, facções e linha do tempo num só lugar, vinculados aos dados do jogo, para que o texto e a build nunca se desencontrem.",
  "te54a5f3": "Uma wiki para seus jogadores",
- "t9a9701f": "Publique seu mundo para sua comunidade e quem tem o jogo na lista de desejos, com spoilers escondidos até o lançamento."
+ "t9a9701f": "Publique seu mundo para sua comunidade e quem tem o jogo na lista de desejos, com spoilers escondidos até o lançamento.",
+ "hero.dvTitle": "Sua história é <em>dados de jogo.</em>",
+ "hero.dvWorks": "Funciona com",
+ "hero.aiButton": "Conecte sua IA",
+ "hero.aiClaudeSub": "Web, desktop e celular",
+ "hero.aiChatgptSub": "Como servidor MCP personalizado",
+ "hero.aiOther": "Cursor, Claude Code e outros",
+ "hero.aiOtherSub": "Qualquer app compatível com MCP",
+ "hero.aiLearn": "Saiba mais sobre o MCP do RPG Story Toolkit",
+ "hero.aiIntro": "Peça ao Claude ou ao ChatGPT para escrever lore, preencher tabelas e criar links para registros. Ele segue as regras do app."
 }

@@ -298,5 +298,14 @@
  "t1d03e77": "ゲームの設定資料集",
  "t9d493ae": "設定、勢力、年表をひとつの場所に。ゲームデータとリンクしているので、文章とビルドがずれません。",
  "te54a5f3": "プレイヤーのための wiki",
- "t9a9701f": "コミュニティやウィッシュリスト登録者に向けて世界を公開。ネタバレはリリースまで隠せます。"
+ "t9a9701f": "コミュニティやウィッシュリスト登録者に向けて世界を公開。ネタバレはリリースまで隠せます。",
+ "hero.dvTitle": "物語は、<em>ゲームデータだ。</em>",
+ "hero.dvWorks": "対応エンジン",
+ "hero.aiButton": "AI と接続",
+ "hero.aiClaudeSub": "Web・デスクトップ・スマホの Claude",
+ "hero.aiChatgptSub": "カスタム MCP サーバーとして",
+ "hero.aiOther": "Cursor、Claude Code など",
+ "hero.aiOtherSub": "MCP に対応したあらゆるアプリ",
+ "hero.aiLearn": "RPG Story Toolkit の MCP について詳しく",
+ "hero.aiIntro": "Claude や ChatGPT に、設定を書く・テーブルを埋める・レコードをリンクする作業を頼めます。アプリのルールに沿って動きます。"
 }
