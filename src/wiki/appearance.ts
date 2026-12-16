@@ -10,6 +10,8 @@ export type WikiMode = "auto" | "light" | "dark";
 export type WikiPalette = "default" | "parchment" | "midnight" | "forest" | "ember" | "arcane";
 export type WikiFont = "modern" | "classic" | "storybook" | "technical";
 export type WikiRecordsView = "cards" | "list" | "gallery";
+export type WikiCoverFit = "fill" | "fit";
+export type WikiCoverCrop = { x: number; y: number; w: number; h: number };
 
 export interface WikiAppearance {
   layout?: WikiLayout;
@@ -19,7 +21,11 @@ export interface WikiAppearance {
   font?: WikiFont;
   records?: WikiRecordsView;
   coverPath?: string; // storage path (bucket "assets") of a record image
-  coverFocus?: number; // vertical focus of the cover, 0 (top) to 100 (bottom)
+  coverFocus?: number; // vertical focus of the cover, 0 (top) to 100 (bottom); horizontal in "fit"
+  /** "fill" (default) covers the banner; "fit" shows the whole picture on the theme colour (sprites, pixel art). */
+  coverFit?: WikiCoverFit;
+  /** Part of the image to use, as fractions of its size (a sprite sheet's first frame). */
+  coverCrop?: WikiCoverCrop;
   footerText?: string;
 }
 
@@ -27,6 +33,7 @@ export const WIKI_LAYOUTS: WikiLayout[] = ["classic", "magazine", "book"];
 export const WIKI_MODES: WikiMode[] = ["auto", "light", "dark"];
 export const WIKI_PALETTES: WikiPalette[] = ["default", "parchment", "midnight", "forest", "ember", "arcane"];
 export const WIKI_FONTS: WikiFont[] = ["modern", "classic", "storybook", "technical"];
+export const WIKI_COVER_FITS: WikiCoverFit[] = ["fill", "fit"];
 export const WIKI_RECORD_VIEWS: WikiRecordsView[] = ["cards", "list", "gallery"];
 export const ACCENT_SWATCHES = ["#4f8cff", "#7c5cff", "#d946ef", "#e0533d", "#f59e0b", "#5fbf77", "#14b8a6", "#c08a4a"];
 
@@ -36,7 +43,20 @@ const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T):
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Fills defaults and drops anything malformed (settings come from the database). */
-export function normalizeAppearance(raw: unknown): Required<Omit<WikiAppearance, "accent" | "coverPath" | "footerText">> & Pick<WikiAppearance, "accent" | "coverPath" | "footerText"> {
+/** A crop inside the image (fractions, rounded to 1/10000), or undefined when it's missing, malformed or the whole image. */
+export function cleanCoverCrop(raw: unknown): WikiCoverCrop | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const c = raw as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" && isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000 : NaN);
+  const x = n(c.x), y = n(c.y), w = n(c.w), h = n(c.h);
+  if ([x, y, w, h].some((v) => Number.isNaN(v)) || w <= 0 || h <= 0) return undefined;
+  if (x === 0 && y === 0 && w === 1 && h === 1) return undefined;
+  return { x, y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) };
+}
+
+type Normalized = Required<Omit<WikiAppearance, "accent" | "coverPath" | "footerText" | "coverCrop">> & Pick<WikiAppearance, "accent" | "coverPath" | "footerText" | "coverCrop">;
+
+export function normalizeAppearance(raw: unknown): Normalized {
   const a = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const focus = typeof a.coverFocus === "number" && isFinite(a.coverFocus) ? Math.min(100, Math.max(0, Math.round(a.coverFocus))) : 50;
   return {
@@ -46,6 +66,8 @@ export function normalizeAppearance(raw: unknown): Required<Omit<WikiAppearance,
     font: pick(a.font, WIKI_FONTS, "modern"),
     records: pick(a.records, WIKI_RECORD_VIEWS, "cards"),
     coverFocus: focus,
+    coverFit: pick(a.coverFit, WIKI_COVER_FITS, "fill"),
+    coverCrop: cleanCoverCrop(a.coverCrop),
     accent: typeof a.accent === "string" && HEX.test(a.accent) ? a.accent.toLowerCase() : undefined,
     coverPath: typeof a.coverPath === "string" && a.coverPath.trim() ? a.coverPath.trim() : undefined,
     footerText: typeof a.footerText === "string" && a.footerText.trim() ? a.footerText.trim().slice(0, 280) : undefined,
@@ -66,6 +88,8 @@ export function cleanAppearance(a: WikiAppearance | undefined): WikiAppearance |
   if (n.coverPath) {
     out.coverPath = n.coverPath;
     if (n.coverFocus !== 50) out.coverFocus = n.coverFocus;
+    if (n.coverFit !== "fill") out.coverFit = n.coverFit;
+    if (n.coverCrop) out.coverCrop = n.coverCrop;
   }
   if (n.footerText) out.footerText = n.footerText;
   return Object.keys(out).length ? out : undefined;

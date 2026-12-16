@@ -10,7 +10,7 @@ export type UiIconName =
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
   | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check"
   | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid"
-  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine";
+  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine" | "move";
 
 const P: Record<UiIconName, React.ReactNode> = {
   save: (
@@ -137,6 +137,7 @@ const P: Record<UiIconName, React.ReactNode> = {
   search: <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM21 21l-4.3-4.3" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
   x: <path d="M18 6 6 18M6 6l12 12" />,
+  move: <path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" />,
   grip: <path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01" strokeWidth={3} />,
   code: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
   copy: <path d="M8 8h12v12H8zM16 8V4H4v12h4" />,

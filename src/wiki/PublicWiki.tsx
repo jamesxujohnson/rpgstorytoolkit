@@ -6,6 +6,7 @@
 // world map. Every page sets its own title, description, canonical URL and JSON-LD.
 // Redacted text arrives already masked (the real words are never in the snapshot).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CoverImage } from "./CoverImage";
 import { supabase } from "../supabaseClient";
 import { useLang } from "../i18n";
 import WorldMapWiki from "../WorldMapWiki";
@@ -959,10 +960,10 @@ const PublicWiki: React.FC<Props> = ({ preview: previewWiki }) => {
     main = (
       <article className="pw-article">
         {isHome ? (
-          <header className={"pw-hero" + (look.coverPath ? " has-cover" : "")}>
+          <header className={"pw-hero" + (look.coverPath ? " has-cover" : "") + (look.coverPath && look.coverFit === "fit" ? " cover-fit" : "")}>
             {look.coverPath && (
               <div className="pw-hero-cover">
-                {coverUrl && <img src={coverUrl} alt="" style={{ objectPosition: `50% ${look.coverFocus}%` }} />}
+                {coverUrl && <CoverImage url={coverUrl} fit={look.coverFit} focus={look.coverFocus} crop={look.coverCrop} />}
               </div>
             )}
             <div className="pw-hero-text">

@@ -1,8 +1,11 @@
 // The wiki's look, as the author sets it: layout, colour theme, light/dark, accent,
-// fonts, how tables show records, a cover image and a footer note. Used in the
+// fonts, how tables show records, a cover image (CoverPicker.tsx) and a footer note. Used in the
 // publish dialog and beside the full-screen visitor preview (WikiPreviewOverlay),
 // where every change shows live.
-import React, { useEffect, useState } from "react";
+import React from "react";
+import type { Collection } from "../types";
+import type { AssetUrlFn } from "../AssetViewer";
+import { CoverSlot } from "./CoverPicker";
 import { useLang } from "../i18n";
 import PublicWiki from "./PublicWiki";
 import {
@@ -20,7 +23,6 @@ import {
   type WikiRecordsView,
 } from "./appearance";
 
-export type WikiImageOption = { path: string; label: string };
 
 // Small drawings of each layout.
 const LayoutSketch: React.FC<{ layout: WikiLayout }> = ({ layout }) => {
@@ -72,30 +74,15 @@ const Seg = <T extends string>({ value, options, label, onPick }: { value: T; op
 export const WikiAppearanceControls: React.FC<{
   value: WikiAppearance;
   onChange: (next: WikiAppearance) => void;
-  images: WikiImageOption[];
-  getUrl: (path: string) => Promise<string | null>;
+  /** The project's tables: every record's assets can be the cover. */
+  collections: Collection[];
+  /** Asset URL (sync, filled in as URLs arrive), like the asset browser's. */
+  getUrl: AssetUrlFn;
   compact?: boolean;
-}> = ({ value, onChange, images, getUrl, compact }) => {
+}> = ({ value, onChange, collections, getUrl, compact }) => {
   const { t } = useLang();
   const a = normalizeAppearance(value);
   const set = (patch: Partial<WikiAppearance>) => onChange({ ...value, ...patch });
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const [showAllImages, setShowAllImages] = useState(false);
-  const shownImages = showAllImages ? images : images.slice(0, compact ? 8 : 11);
-
-  useEffect(() => {
-    let cancelled = false;
-    for (const img of shownImages) {
-      if (thumbs[img.path]) continue;
-      getUrl(img.path).then((u) => {
-        if (!cancelled && u) setThumbs((p) => ({ ...p, [img.path]: u }));
-      }).catch(() => {});
-    }
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownImages.map((i) => i.path).join("|")]);
 
   return (
     <div className={"wa" + (compact ? " is-compact" : "")}>
@@ -173,37 +160,7 @@ export const WikiAppearanceControls: React.FC<{
         <Seg<WikiRecordsView> value={a.records} label={t("wa.records")} options={WIKI_RECORD_VIEWS.map((r) => ({ id: r, label: t(`wa.records.${r}`) }))} onPick={(r) => set({ records: r })} />
       </div>
 
-      <div className="wa-group">
-        <div className="wa-label">{t("wa.cover")}</div>
-        {images.length === 0 ? (
-          <div className="wa-hint">{t("wa.coverNone")}</div>
-        ) : (
-          <>
-            <div className="wa-images" role="radiogroup" aria-label={t("wa.cover")}>
-              <button type="button" role="radio" aria-checked={!a.coverPath} className={"wa-image wa-image-none" + (!a.coverPath ? " is-on" : "")} onClick={() => set({ coverPath: undefined, coverFocus: undefined })}>
-                {t("wa.coverOff")}
-              </button>
-              {shownImages.map((img) => (
-                <button key={img.path} type="button" role="radio" aria-checked={a.coverPath === img.path} className={"wa-image" + (a.coverPath === img.path ? " is-on" : "")} onClick={() => set({ coverPath: img.path })} title={img.label}>
-                  {thumbs[img.path] ? <img src={thumbs[img.path]} alt={img.label} loading="lazy" /> : <span className="wa-image-wait" />}
-                </button>
-              ))}
-              {!showAllImages && images.length > shownImages.length && (
-                <button type="button" className="wa-image wa-image-none" onClick={() => setShowAllImages(true)}>
-                  {t("wa.coverMore").replace("{n}", String(images.length - shownImages.length))}
-                </button>
-              )}
-            </div>
-            {a.coverPath && (
-              <label className="wa-slider">
-                <span>{t("wa.coverFocus")}</span>
-                <input type="range" min={0} max={100} value={a.coverFocus} onChange={(e) => set({ coverFocus: Number(e.target.value) })} />
-              </label>
-            )}
-            <div className="wa-hint">{t("wa.coverHint")}</div>
-          </>
-        )}
-      </div>
+      <CoverSlot value={value} onChange={set} collections={collections} getUrl={getUrl} compact={compact} />
 
       <div className="wa-group">
         <div className="wa-label">{t("wa.footer")}</div>

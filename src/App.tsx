@@ -142,6 +142,8 @@ import { menuKeyNav } from "./menuKeys";
 import { buildWikiSnapshot } from "./wiki/wikiSnapshot";
 import { cleanAppearance, type WikiAppearance } from "./wiki/appearance";
 import { WikiAppearanceControls, WikiPreviewOverlay } from "./wiki/WikiAppearanceEditor";
+import { WikiStatusLine, WikiStatusPill } from "./wiki/WikiStatusPill";
+import { wikiStatus } from "./wiki/wikiStatus";
 import { redactForWiki } from "./wiki/redact";
 import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
 import { LANGS, LanguageSelect, useLang } from "./i18n";
@@ -1071,6 +1073,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Read by the snapshot refresh after a desktop push, which can run from a timer.
   const wikiRowIdRef = useRef<string | null>(null);
   wikiRowIdRef.current = wikiRowId;
+  // When the live wiki last changed (publish or snapshot refresh), for the status pill.
+  const [wikiUpdatedAt, setWikiUpdatedAt] = useState<string | null>(null);
 
   const [wikiDraftSlug, setWikiDraftSlug] = useState("");
   const [wikiDraftSlugOverride, setWikiDraftSlugOverride] = useState(false);
@@ -5727,7 +5731,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       try {
         const { data, error } = await supabase
           .from("public_wikis")
-          .select("id, slug, published, settings")
+          .select("id, slug, published, settings, updated_at")
           .eq("owner_id", wikiOwnerId)
           .eq("project_row_id", wikiProjectRowId)
           .limit(1)
@@ -5738,10 +5742,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
         if (!data) {
           setWikiRowId(null);
+          setWikiUpdatedAt(null);
           return;
         }
 
         setWikiRowId((data as any).id);
+        setWikiUpdatedAt(typeof (data as any).updated_at === "string" ? (data as any).updated_at : null);
 
         if (isDesktop) {
           // The rest of the wiki settings travel with the project itself (sync), in
@@ -6110,6 +6116,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       if (error) throw error;
       lastWikiSnapshotHashRef.current = hash;
+      setWikiUpdatedAt(new Date().toISOString());
       if (w.allowIndexing !== false && w.slug) pingWikiIndexNow(w.slug, false);
     } catch {
       // Best-effort: project saving should still succeed even if snapshot sync fails.
@@ -6365,6 +6372,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
         if (error) throw error;
       }
+      setWikiUpdatedAt(new Date().toISOString());
 
       const nextProject: Project = structuredClone(project);
       nextProject.view = nextProject.view ?? {};
@@ -6414,6 +6422,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         .eq("id", wikiRowId);
 
       if (error) throw error;
+      setWikiUpdatedAt(new Date().toISOString());
 
       const nextProject: Project = structuredClone(project);
       nextProject.view = nextProject.view ?? {};
@@ -6466,6 +6475,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         .eq("id", wikiRowId);
 
       if (error) throw error;
+      setWikiUpdatedAt(new Date().toISOString());
 
       const nextProject: Project = structuredClone(p);
       nextProject.view = nextProject.view ?? {};
@@ -9926,6 +9936,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try { return project ? hashString(syncContentString(project)) : ""; } catch { return ""; }
   }, [project]);
   const localUnpushed = isDesktop && !!syncMeta?.syncedHash && projectHash !== syncMeta.syncedHash;
+  // Is the wiki live? (top-bar pill, File menu, publish dialog; src/wiki/wikiStatus.ts)
+  const wikiState = wikiStatus({
+    desktop: isDesktop,
+    published: !!wikiSettings?.published,
+    hasRow: !!wikiRowId,
+    linked: !!syncMeta,
+    canCheck: !!wikiOwnerId && !isOffline,
+    localUnpushed,
+  });
 
   // ── Sync panel (pill + "Where this project lives") ──
   // Recent changes are per device and per project (localStorage).
@@ -12486,6 +12505,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 )}
 
                 {/* Wiki publish / settings (desktop goes through the synced web copy) */}
+                <WikiStatusLine status={wikiState} slug={project.view?.wiki?.slug} updatedAt={wikiUpdatedAt} />
                 {wikiIsPublished ? (
                   <>
                     <button type="button" onClick={() => void openWikiModal()} role="menuitem" className="app-menu-item">
@@ -12980,18 +13000,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             )}
           </div>
 
-          {/* Wiki button (only when published) */}
-          {wikiIsPublished && project.view?.wiki?.slug && (
-            <button
-              type="button"
-              onClick={openWikiSite}
-              className="topbar-btn"
-              title={t("wikiPub.openTip")}
-            >
-              <UiIcon name="globe" size={14} />
-              {t("wikiPub.openBtn")}
-            </button>
-          )}
+          {/* Wiki status: live / changes waiting / not published (hidden until a wiki exists) */}
+          <WikiStatusPill status={wikiState} slug={project.view?.wiki?.slug} updatedAt={wikiUpdatedAt}
+            onOpenSite={openWikiSite} onOpenSettings={() => void openWikiModal()}
+            onSyncNow={isDesktop ? () => void syncNow() : undefined} />
           {/* ✅ 5: editable project name */}
           <div style={{ display: "flex", alignItems: "center", gap: 2, marginInlineStart: 6 }}>
             {!editingProjectName ? (
@@ -14551,6 +14563,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           onClose={closeWikiModal}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <WikiStatusLine status={wikiState} slug={project.view?.wiki?.slug} updatedAt={wikiUpdatedAt} onOpenSite={openWikiSite} variant="banner" />
             <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: 12 }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>{t("wiki.publicUrl")}</div>
@@ -14633,16 +14646,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
             {/* Look of the public wiki: layout, theme, fonts, cover. */}
             {(() => {
-              const wikiImages: { path: string; label: string }[] = [];
-              for (const c of project.collections) {
-                for (const r of c.rows) {
-                  for (const a of r.assets ?? []) {
-                    if (!String(a.mime ?? "").startsWith("image/") || !a.path) continue;
-                    const rname = String(r.values?.["name"] ?? "").trim() || String(r.values?.["id"] ?? r.id);
-                    wikiImages.push({ path: a.path, label: `${c.name} · ${rname} · ${a.name}` });
-                  }
-                }
-              }
               const openPreview = async () => {
                 // Desktop previews the web copy, so record images load like on the real wiki.
                 if (isDesktop && navigator.onLine) {
@@ -14669,7 +14672,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         {t("wa.preview")}
                       </button>
                     </div>
-                    <WikiAppearanceControls value={wikiDraftAppearance} onChange={setWikiDraftAppearance} images={wikiImages} getUrl={getSignedAssetUrl} />
+                    <WikiAppearanceControls value={wikiDraftAppearance} onChange={setWikiDraftAppearance} collections={project.collections} getUrl={assetUrlFor} />
                   </div>
                   {wikiPreviewSnap && (
                     <WikiPreviewOverlay
@@ -14689,7 +14692,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         },
                       }}
                     >
-                      <WikiAppearanceControls value={wikiDraftAppearance} onChange={setWikiDraftAppearance} images={wikiImages} getUrl={getSignedAssetUrl} compact />
+                      <WikiAppearanceControls value={wikiDraftAppearance} onChange={setWikiDraftAppearance} collections={project.collections} getUrl={assetUrlFor} compact />
                     </WikiPreviewOverlay>
                   )}
                 </>

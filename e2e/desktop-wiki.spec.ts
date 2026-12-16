@@ -41,11 +41,11 @@ test("desktop: publish a wiki from a synced project", async ({ page, sb }) => {
   expect(wiki.published).toBe(true);
   expect((wiki.snapshot?.documents ?? []).length).toBeGreaterThan(0);
 
-  // Now published: the File menu has the settings, and the top bar a Wiki button.
+  // Now published: the File menu has the settings, and the top bar says the wiki is live.
   await fileMenu(page).click();
   await expect(page.getByRole("menuitem", { name: /Wiki settings/ })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /Wiki ↗/ })).toBeVisible();
+  await expect(page.getByTestId("wiki-status-pill")).toHaveAttribute("data-status", /live|pending/);
 
   // An edit reaches the public wiki with the next sync (auto-sync after saving).
   await page.locator('[contenteditable="true"]').first().click();

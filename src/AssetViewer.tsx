@@ -766,3 +766,32 @@ export const AssetKindProbe: React.FC<{ item: AssetItem; getUrl: AssetUrlFn; sid
   useEffect(() => { onKind(item.key, kind); }, [item.key, kind, onKind]);
   return null;
 };
+
+/** For the wiki cover: an image item's size and, for a sprite sheet, the first frame's rect
+ *  (same rules as the viewer: the user's grid, an Aseprite / TexturePacker JSON, then detection).
+ *  A frame sequence uses its first file whole. Null when the image can't be loaded. */
+export async function coverFrameInfo(item: AssetItem, getUrl: AssetUrlFn | ((path: string) => Promise<string | null | undefined>), sidecars: AssetFile[] = []): Promise<{ w: number; h: number; frame: FrameRect | null; sprite: boolean } | null> {
+  const first = item.kind === "file" ? item.asset : item.frames[0];
+  if (!first || !isImageAsset(first)) return null;
+  const url = await getUrl(first.path);
+  if (!url) return null;
+  let img: HTMLImageElement;
+  try { img = await loadImage(url); } catch { return null; }
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (item.kind === "seq") return { w, h, frame: null, sprite: true };
+  const settings = first.sprite;
+  if (!settings?.notSprite && !(settings?.cols && settings?.rows)) {
+    const base = first.name.replace(/\.[^.]+$/, "").toLowerCase();
+    const sc = sidecars.find((s) => /\.json$/i.test(s.name) && s.name.replace(/\.json$/i, "").toLowerCase() === base);
+    const scUrl = sc ? await getUrl(sc.path) : undefined;
+    if (scUrl) {
+      try {
+        const parsed = parseSpriteSheetJson(await (await fetch(scUrl)).text());
+        if (parsed?.frames.length) return { w, h, frame: parsed.frames[0], sprite: parsed.frames.length > 1 };
+      } catch { /* fall through to the grid */ }
+    }
+  }
+  const grid = effectiveGrid(settings, detectFor(img, first.name, first.path + ":" + first.size));
+  if (!grid || grid.frames < 2) return { w, h, frame: null, sprite: false };
+  return { w, h, frame: gridRects(w, h, grid.cols, grid.rows, grid.frames)[0], sprite: true };
+}
