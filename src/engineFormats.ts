@@ -210,7 +210,7 @@ extends Resource
 ## A condition (Dialogue is one) from RPG Story Toolkit. Written again on every save.
 ##
 ## var dialogue: RpgstCondition = load("res://…/godot/conditions/dialogue.tres")
-## for line in dialogue.lookup(["Aria", "1", "2"]):   # subject, then each field's value
+## for line in dialogue.lookup(["ARIA", "1", "2"]):   # subject (record ID), then each field's value
 ## 	print(line.value)
 
 @export var condition_name: String = ""

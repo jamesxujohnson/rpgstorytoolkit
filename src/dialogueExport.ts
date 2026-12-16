@@ -14,6 +14,17 @@ export function datasetSubjectKey(project: Project, entry: DatasetEntry | any): 
 // Back-compat alias.
 export const dialogueCharKey = datasetSubjectKey;
 
+// The subject key in engine files: the linked record's ID (since 0.1.19, James's call; it was
+// the name, which isn't unique and changes on rename). The app's own tree keeps the name.
+export function datasetSubjectId(project: Project, entry: DatasetEntry | any): string {
+  const colId = entry?.subjectCollectionId ?? entry?.speakerCollectionId ?? entry?.collectionId;
+  const entId = entry?.subjectEntityId ?? entry?.speakerEntityId ?? entry?.entityId ?? entry?.characterId;
+  const col = colId ? project.collections.find((c) => c.id === colId) : null;
+  const row = col?.rows.find((r) => r.id === entId);
+  if (row) return String(row.values["id"] || row.id);
+  return String(entId ?? "Unknown");
+}
+
 // What a condition field's value is called in the exported file and the sidebar tree: a record field's
 // value is stored as the record's internal row id and shown / exported as the record's ID.
 export function fieldLevelValue(
@@ -84,7 +95,7 @@ function serializeResult(project: Project, r: DatasetResult | undefined): any {
   return {
     kind: "column",
     collection: col?.name ?? r.collectionId,
-    // The record's ID (since 0.1.17; it was the name, which isn't unique and changes).
+    // The record's ID (since 0.1.18; it was the name, which isn't unique and changes).
     record: row ? String(row.values["id"] || row.id) : r.entityId,
     field: field?.label ?? r.fieldId,
     type: fType,
@@ -107,7 +118,7 @@ export function datasetRows(project: Project, dataset: Dataset): { fields: strin
   const hasSubject = entries.some((e) => e.subjectEntityId);
   const rows = entries.map((entry): DatasetRow => {
     const keys: string[] = [];
-    if (hasSubject) keys.push(datasetSubjectKey(project, entry));
+    if (hasSubject) keys.push(datasetSubjectId(project, entry));
     for (const def of fieldDefs) keys.push(fieldLevelValue(project.collections, def, entry.fields?.[def.id]));
     let subject: DatasetRow["subject"];
     if (entry.subjectEntityId) {

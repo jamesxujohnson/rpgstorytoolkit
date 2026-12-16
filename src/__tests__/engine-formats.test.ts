@@ -137,6 +137,22 @@ describe("engine formats", () => {
     }
   });
 
+  it("condition files key speakers by record ID, not name", () => {
+    const p = seed();
+    const ds = p.datasets!.find((d) => d.entries.some((e) => e.subjectEntityId))!;
+    const file = buildDatasetFile(p, ds);
+    expect(file.fields[0]).toBe("subject");
+    const ids = ds.entries.filter((e) => e.subjectEntityId).map((e) => {
+      const row = p.collections.find((c) => c.id === e.subjectCollectionId)!.rows.find((r) => r.id === e.subjectEntityId)!;
+      return String(row.values.id);
+    });
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      expect(id).toMatch(/^[A-Z0-9_]+$/);
+      expect(Object.keys(file.results)).toContain(id);
+    }
+  });
+
   it("escapes awkward text in every format", () => {
     expect(csvCell('say "hi", ok')).toBe('"say ""hi"", ok"');
     expect(csvCell("line\nbreak")).toBe('"line\nbreak"');
