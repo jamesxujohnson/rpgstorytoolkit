@@ -5,7 +5,7 @@
 ## Projects
 
 - [Evenrift](https://evenrift.com/): narrative pixel RPG, in development, no AI art, story or music. Steam page coming soon.
-- [RPG Story Toolkit](https://rpgstorytoolkit.com/): worldbuilding toolkit for game developers, game masters and writers; free desktop app for macOS and Windows that saves plain files a game engine can read; source at https://github.com/jamesxujohnson/rpgstorytoolkit
+- [RPG Story Toolkit](https://rpgstorytoolkit.com/): worldbuilding toolkit for game developers; free desktop app for macOS and Windows that saves plain files a game engine can read; source at https://github.com/jamesxujohnson/rpgstorytoolkit
 
 ## James
 
