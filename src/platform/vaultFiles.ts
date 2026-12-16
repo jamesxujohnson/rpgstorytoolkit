@@ -6,7 +6,7 @@ import type { Project, EntityLink } from '../types';
 import { toSlug, legacyToSlug, docVaultSegments, colVaultSegments } from './slugify';
 import { richContentToMarkdown, type ResolvedLink } from './docMarkdown';
 import { buildDatasetFile } from '../dialogueExport';
-import { pullTable, pushTable, rmStringify, type RmBaseTable, type RmChange, type RmConflict, type RmPatch, type RmDbFile } from '../rmDatabase';
+import { pullTable, pushTable, rmStringify, claimEntries, unclaimedCount, type RmBaseTable, type RmChange, type RmConflict, type RmPatch, type RmDbFile } from '../rmDatabase';
 import { buildCollectionExport, buildEngineFiles, conditionSlugs, resolveFormats, FORMAT_FOLDER, type EngineFile } from '../engineFormats';
 
 export interface VaultFs {
@@ -154,7 +154,7 @@ export async function findEngineRoot(fs: Pick<VaultFs, 'exists'>, vault: string)
     const rel = parts.slice(parts.length - up).join('/');
     try {
       if (await fs.exists(joinPath(dir, 'project.godot'))) return { engine: 'godot', rel, dir };
-      if (await fs.exists(joinPath(dir, 'game.rmmzproject'))) return { engine: 'rpgmaker', rel, dir };
+      if (await fs.exists(joinPath(dir, 'game.rmmzproject')) || await fs.exists(joinPath(dir, 'Game.rpgproject'))) return { engine: 'rpgmaker', rel, dir };
       if (await fs.exists(joinPath(dir, 'ProjectSettings', 'ProjectVersion.txt'))) return { engine: 'unity', rel, dir };
     } catch { /* unreadable parent: keep walking */ }
     if (parts.length - up <= 1) break;
@@ -392,12 +392,37 @@ export async function migrateNonLatinSlugs(fs: VaultFs, vault: string, project: 
 const RM_BASE = '.evenstory/rpgmaker-db.json';
 interface RmBaseState { tables: Record<string, RmBaseTable>; hashes: Record<string, string> }
 
+// The RPG Maker project can also live somewhere else than around the vault (so RPG Maker's
+// Deployment, which copies everything in its folder, never ships the story): its folder is
+// then remembered in .evenstory/engine-link.json (this device's path; not project data).
+const ENGINE_LINK = '.evenstory/engine-link.json';
+export const isRpgMakerFolder = async (fs: Pick<VaultFs, 'exists'>, dir: string) =>
+  (await fs.exists(joinPath(dir, 'game.rmmzproject')).catch(() => false)) || (await fs.exists(joinPath(dir, 'Game.rpgproject')).catch(() => false));
+export async function readRpgMakerLink(fs: VaultFs, vault: string): Promise<string | null> {
+  try {
+    if (!(await fs.exists(joinPath(vault, ENGINE_LINK)))) return null;
+    const v = JSON.parse(await fs.read(joinPath(vault, ENGINE_LINK)))?.rpgmaker;
+    return typeof v === 'string' && v ? v : null;
+  } catch { return null; }
+}
+export async function writeRpgMakerLink(fs: VaultFs, vault: string, dir: string | null): Promise<void> {
+  await fs.mkdir(joinPath(vault, '.evenstory')).catch(() => {});
+  await fs.write(joinPath(vault, ENGINE_LINK), JSON.stringify(dir ? { rpgmaker: dir } : {}, null, 2));
+}
+// The RPG Maker project the database syncs with: the linked folder, else one around the vault.
+export async function rpgMakerRoot(fs: VaultFs, vault: string): Promise<{ dir: string; linked: boolean } | null> {
+  const link = await readRpgMakerLink(fs, vault);
+  if (link && (await isRpgMakerFolder(fs, link))) return { dir: link, linked: true };
+  const root = await findEngineRoot(fs, vault).catch(() => null);
+  return root?.engine === 'rpgmaker' ? { dir: root.dir, linked: false } : null;
+}
+
 interface RmContext { dataDir: string; map: [string, RmDbFile][]; base: RmBaseState }
 async function rmContext(fs: VaultFs, vault: string, project: Project): Promise<RmContext | null> {
   const map = Object.entries(project.engineFormats?.rmDatabase ?? {}) as [string, RmDbFile][];
   if (!map.length) return null;
-  const root = await findEngineRoot(fs, vault).catch(() => null);
-  if (root?.engine !== 'rpgmaker') return null;
+  const root = await rpgMakerRoot(fs, vault);
+  if (!root) return null;
   let base: RmBaseState = { tables: {}, hashes: {} };
   try {
     if (await fs.exists(joinPath(vault, RM_BASE))) {
@@ -474,6 +499,41 @@ export async function pullRpgMakerDatabase(fs: VaultFs, vault: string, project: 
     out.patches.push(...res.patches);
     out.changes.push(...res.changes);
     out.conflicts.push(...res.conflicts);
+  }
+  return out;
+}
+
+// How many entries each mapped database file has that RPGST doesn't sync yet.
+export async function rpgMakerUnclaimed(fs: VaultFs, vault: string, map: Record<string, RmDbFile>): Promise<Record<string, number>> {
+  const root = await rpgMakerRoot(fs, vault);
+  const out: Record<string, number> = {};
+  if (!root) return out;
+  for (const [cid, file] of Object.entries(map)) {
+    const disk = await readRmFile(fs, joinPath(root.dir, 'data', `${file}.json`));
+    if (disk) out[cid] = unclaimedCount(disk.data);
+  }
+  return out;
+}
+
+// Brings the entries a game already has into the mapped tables as records (see claimEntries),
+// tagging them in RPG Maker's files (backed up first) so they sync from then on.
+export async function importRpgMakerEntries(fs: VaultFs, vault: string, project: Project, map: Record<string, RmDbFile>, makeId: () => string): Promise<{ collectionId: string; rows: import('../types').CollectionRow[] }[]> {
+  const root = await rpgMakerRoot(fs, vault);
+  if (!root) return [];
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const out: { collectionId: string; rows: import('../types').CollectionRow[] }[] = [];
+  for (const [cid, file] of Object.entries(map)) {
+    const collection = project.collections.find((c) => c.id === cid);
+    const path = joinPath(root.dir, 'data', `${file}.json`);
+    const disk = await readRmFile(fs, path);
+    if (!collection || !disk) continue;
+    const res = claimEntries(collection, file, disk.data, makeId);
+    if (!res.rows.length) continue;
+    const dir = joinPath(vault, '.evenstory', 'backups', 'rpgmaker', stamp);
+    await fs.mkdir(dir).catch(() => {});
+    await fs.write(joinPath(dir, `${file}.json`), disk.text);
+    await fs.write(path, rmStringify(res.data));
+    out.push({ collectionId: cid, rows: res.rows });
   }
   return out;
 }

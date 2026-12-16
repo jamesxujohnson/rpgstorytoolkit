@@ -44,7 +44,14 @@ export const EngineFilesDialog: React.FC<{
   onSave: (f: EngineFormats) => void;
   onDownload?: (f: EngineFormats) => void; // web: build the ZIP with these formats
   onClose: () => void;
-}> = ({ project, isDesktop, rootName, detected, onSave, onDownload, onClose }) => {
+  // Desktop, RPG Maker database: the project it syncs with, choosing / forgetting a folder,
+  // and bringing in the entries the game already has.
+  rmProject?: { dir: string; linked: boolean } | null;
+  onPickRm?: () => void;
+  onUnlinkRm?: () => void;
+  countUnclaimed?: (map: RmDatabaseMap) => Promise<Record<string, number>>;
+  onImportRm?: (f: EngineFormats) => void;
+}> = ({ project, isDesktop, rootName, detected, onSave, onDownload, onClose, rmProject, onPickRm, onUnlinkRm, countUnclaimed, onImportRm }) => {
   const { t } = useLang();
   const saved = resolveFormats(project.engineFormats);
   const [data, setData] = React.useState<EngineDataFormat[]>(saved.data);
@@ -72,6 +79,15 @@ export const EngineFilesDialog: React.FC<{
   }, [onClose]);
 
   const rmClean: RmDatabaseMap = Object.fromEntries(Object.entries(rmMap).filter(([cid]) => project.collections.some((c) => c.id === cid)));
+  // Entries the game already has in the chosen files that RPGST doesn't sync yet.
+  const [unclaimed, setUnclaimed] = React.useState<Record<string, number>>({});
+  const rmKey = JSON.stringify(rmClean);
+  React.useEffect(() => {
+    if (!countUnclaimed || !rmProject || rmKey === "{}") { setUnclaimed({}); return; }
+    let live = true;
+    void countUnclaimed(JSON.parse(rmKey)).then((r) => { if (live) setUnclaimed(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [rmKey, rmProject, countUnclaimed]);
   const draft: EngineFormats = { data, dialogue, documents, ...(engine ? { engine } : {}), ...(Object.keys(rmClean).length ? { rmDatabase: rmClean } : {}) };
   const changed = JSON.stringify(resolveFormats(draft)) !== JSON.stringify(saved) || engine !== project.engineFormats?.engine
     || JSON.stringify(rmClean) !== JSON.stringify(project.engineFormats?.rmDatabase ?? {});
@@ -148,7 +164,8 @@ export const EngineFilesDialog: React.FC<{
     if (items.length > show.length) tree.push({ depth: 2, text: t("ef.more").replace("{n}", String(items.length - show.length)), state: "dim" });
   }
   const nothing = !data.length && !dialogue.length && !documents.length;
-  const showRm = engine === "rpgmaker" || detected?.engine === "rpgmaker" || data.includes("rpgmaker") || Object.keys(rmMap).length > 0;
+  const showRm = engine === "rpgmaker" || detected?.engine === "rpgmaker" || !!rmProject || data.includes("rpgmaker") || Object.keys(rmMap).length > 0;
+  const unclaimedTotal = Object.entries(unclaimed).filter(([cid]) => cid in rmClean).reduce((n, [, v]) => n + v, 0);
 
   const hint: React.ReactNode = detected
     ? detected.engine === "godot"
@@ -236,9 +253,31 @@ export const EngineFilesDialog: React.FC<{
                 })}
               </div>
               <p className="ef-how ef-rm-how">{t("rm.dbHow")}</p>
-              {!isDesktop
-                ? <p className="ef-hint is-warn">{t("rm.dbDesktop")}</p>
-                : detected?.engine !== "rpgmaker" && Object.keys(rmClean).length > 0 && <p className="ef-hint is-warn">{t("rm.dbNeedsRm")}</p>}
+              {!isDesktop ? (
+                <p className="ef-hint is-warn">{t("rm.dbDesktop")}</p>
+              ) : rmProject ? (
+                <>
+                  <div className="ef-rm-where" data-testid="ef-rm-where">
+                    <span><b aria-hidden>✓</b> {t("rm.dbSyncing")} <bdi dir="ltr" className="ef-path">{rmProject.dir}</bdi></span>
+                    <span className="ef-rm-acts">
+                      <button type="button" className="so-btn is-small" onClick={onPickRm}>{t("rm.dbChange")}</button>
+                      {rmProject.linked && <button type="button" className="so-btn is-small" onClick={onUnlinkRm}>{t("rm.dbUnlink")}</button>}
+                    </span>
+                  </div>
+                  {!rmProject.linked && <p className="ef-hint is-warn">{t("rm.dbInside")}</p>}
+                  {unclaimedTotal > 0 && (
+                    <div className="ef-rm-where is-import" data-testid="ef-rm-import">
+                      <span>{t("rm.dbUnclaimed").replace("{n}", String(unclaimedTotal))}</span>
+                      <button type="button" className="so-btn is-small is-pri" onClick={() => onImportRm?.(draft)}>{t("rm.dbImport")}</button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="ef-rm-where is-none">
+                  <span>{t("rm.dbChoose")}</span>
+                  <button type="button" className="so-btn is-small is-pri" onClick={onPickRm} data-testid="ef-rm-pick">{t("rm.dbPick")}</button>
+                </div>
+              )}
               {Object.keys(rmClean).length > 0 && <p className="ef-note"><span aria-hidden>ⓘ</span> <span>{t("rm.dbReopen")}</span></p>}
             </section>
           )}

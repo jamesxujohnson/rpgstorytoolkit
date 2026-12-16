@@ -2,10 +2,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';
 import type { Project } from '../types';
+import type { RmDbFile } from '../rmDatabase';
 import { createSeedProject, DEFAULT_PROJECT_NAME } from './seedProject';
 import { currentSeedLang, seedTextFor } from './seedText';
 import { getExperience } from '../persona';
-import { joinPath, migrateNonLatinSlugs, syncRenames, writeGameFiles, findEngineRoot, pullRpgMakerDatabase, type VaultFs, type EngineRoot } from './vaultFiles';
+import { joinPath, migrateNonLatinSlugs, syncRenames, writeGameFiles, findEngineRoot, pullRpgMakerDatabase, rpgMakerRoot, isRpgMakerFolder, writeRpgMakerLink, rpgMakerUnclaimed, importRpgMakerEntries, type VaultFs, type EngineRoot } from './vaultFiles';
 import { colVaultSegments } from './slugify';
 
 const VAULT_KEY = 'evenstory_vault_path';
@@ -321,6 +322,39 @@ export async function detectVaultEngine(vault?: string): Promise<EngineRoot | nu
   const v = vault ?? getVaultPath();
   if (!v) return null;
   return findEngineRoot(tauriFs, v).catch(() => null);
+}
+
+// The RPG Maker project the database syncs with (linked, or around the vault).
+export async function getRpgMakerProject(): Promise<{ dir: string; linked: boolean } | null> {
+  const v = getVaultPath();
+  return v ? rpgMakerRoot(tauriFs, v) : null;
+}
+// Choose an RPG Maker MZ / MV project folder to sync with. Accepts the project folder or any
+// folder inside it (e.g. data/). Returns the folder, null when cancelled; throws when the
+// chosen folder isn't in an RPG Maker project.
+export async function pickRpgMakerProject(): Promise<string | null> {
+  const v = getVaultPath();
+  if (!v) return null;
+  const selected = await open({ directory: true, multiple: false });
+  if (!selected || Array.isArray(selected)) return null;
+  const parts = String(selected).replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+  for (let up = 0; up <= 3 && parts.length - up >= 1; up++) {
+    const dir = parts.slice(0, parts.length - up).join('/') || '/';
+    if (await isRpgMakerFolder(tauriFs, dir)) { await writeRpgMakerLink(tauriFs, v, dir); return dir; }
+  }
+  throw new Error('NOT_RPGMAKER');
+}
+export async function unlinkRpgMakerProject(): Promise<void> {
+  const v = getVaultPath();
+  if (v) await writeRpgMakerLink(tauriFs, v, null);
+}
+export async function countRpgMakerUnclaimed(map: Record<string, RmDbFile>): Promise<Record<string, number>> {
+  const v = getVaultPath();
+  return v ? rpgMakerUnclaimed(tauriFs, v, map) : {};
+}
+export async function importFromRpgMaker(project: Project, map: Record<string, RmDbFile>) {
+  const v = getVaultPath();
+  return v ? importRpgMakerEntries(tauriFs, v, project, map, () => crypto.randomUUID()) : [];
 }
 
 // Edits made in RPG Maker's database to tables synced into it (File → Engine files).

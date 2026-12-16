@@ -29,6 +29,11 @@ import {
   syncAgentRegistry,
   detectVaultEngine,
   pullVaultRpgMaker,
+  getRpgMakerProject,
+  pickRpgMakerProject,
+  unlinkRpgMakerProject,
+  countRpgMakerUnclaimed,
+  importFromRpgMaker,
   type RecentVault,
   type VaultBackup,
 } from './desktop';
@@ -66,6 +71,11 @@ export {
   syncAgentRegistry,
   detectVaultEngine,
   pullVaultRpgMaker,
+  getRpgMakerProject,
+  pickRpgMakerProject,
+  unlinkRpgMakerProject,
+  countRpgMakerUnclaimed,
+  importFromRpgMaker,
 };
 export type { RecentVault, VaultBackup };
 export type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';

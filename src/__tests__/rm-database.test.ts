@@ -182,3 +182,35 @@ describe("RPG Maker database: in the vault", () => {
     expect(elsewhere.files.get("/x/data/Items.json")).toBe(rmStringify(freshDb()));
   });
 });
+
+describe("RPG Maker database: bringing in, linking, MV", () => {
+  it("brings the game's own entries in as records, tagged so they sync", async () => {
+    const { claimEntries, unclaimedCount } = await import("../rmDatabase");
+    const db = [null, userPotion, { ...rmTemplate("Items", 2), name: "Hi Potion", price: 200 }, { ...rmTemplate("Items", 3), name: "回復薬" }, rmTemplate("Items", 4)];
+    expect(unclaimedCount(db)).toBe(3);
+    let n = 0;
+    const res = claimEntries(items(), "Items", db, () => `new${++n}`);
+    expect(res.rows.map((r) => r.values.id)).toEqual(["POTION", "HI_POTION", "ITEM_3"]);
+    expect(res.rows[0].values).toMatchObject({ name: "Potion", description: "Heals 500 HP.", "f-price": 50, "f-rarity": "" });
+    expect((res.data[1] as any).note).toBe("<rpgst:POTION>\n<Category:Heal>\nMy own note");
+    expect(unclaimedCount(res.data)).toBe(0);
+    // Pushing the table with the new rows changes nothing in those entries.
+    const col = items();
+    col.rows.push(...res.rows);
+    const pushed = pushTable(col, "Items", res.data, undefined);
+    expect(pushed.data[1]).toMatchObject({ id: 1, name: "Potion", price: 50, description: "Heals 500 HP." });
+    expect(pushed.data[2]).toMatchObject({ id: 2, name: "Hi Potion", price: 200 });
+  });
+
+  it("syncs with an RPG Maker project linked from elsewhere, and finds MV projects", async () => {
+    const { writeRpgMakerLink, rpgMakerRoot, findEngineRoot } = await import("../platform/vaultFiles");
+    const fs = memFs({ "/games/mv/Game.rpgproject": "RPGMV 1.6.2", "/games/mv/data/Items.json": rmStringify(freshDb()) });
+    expect(await findEngineRoot(fs, "/games/mv/story")).toMatchObject({ engine: "rpgmaker", dir: "/games/mv" });
+    expect(await rpgMakerRoot(fs, "/docs/story")).toBeNull();
+    await writeRpgMakerLink(fs, "/docs/story", "/games/mv");
+    expect(await rpgMakerRoot(fs, "/docs/story")).toEqual({ dir: "/games/mv", linked: true });
+    const project = { documents: [], collections: [items()], datasets: [], engineFormats: { rmDatabase: { "col-items": "Items" } } } as unknown as Project;
+    await writeGameFiles(fs, "/docs/story", project);
+    expect(ownedBy(JSON.parse(fs.files.get("/games/mv/data/Items.json")!), "ETHER").name).toBe("Ether");
+  });
+});

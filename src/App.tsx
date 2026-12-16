@@ -79,6 +79,11 @@ import {
   syncAgentRegistry,
   detectVaultEngine,
   pullVaultRpgMaker,
+  getRpgMakerProject,
+  pickRpgMakerProject,
+  unlinkRpgMakerProject,
+  countRpgMakerUnclaimed,
+  importFromRpgMaker,
   type RecentVault,
 } from "./platform";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
@@ -955,6 +960,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [engineDetected, setEngineDetected] = useState<DetectedEngine | null>(null);
   // What the last read of RPG Maker's database brought in (desktop, tables synced into it).
   const [rmReport, setRmReport] = useState<{ changes: RmChange[]; conflicts: RmConflict[] } | null>(null);
+  const [rmProject, setRmProject] = useState<{ dir: string; linked: boolean } | null>(null);
   const rmReportKeyRef = useRef("");
   const [pickedPlan, setPickedPlan] = useState<"monthly" | "yearly">("yearly");
   const [isCancelling, setIsCancelling] = useState(false);
@@ -5238,6 +5244,45 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setEngineDetected(null);
     setEngineFilesOpen(true);
     if (isDesktop) void detectVaultEngine().then((d) => setEngineDetected(d)).catch(() => {});
+    if (isDesktop) void getRpgMakerProject().then(setRmProject).catch(() => setRmProject(null));
+  };
+  // RPG Maker project kept somewhere else than around this folder (Engine files dialog).
+  const pickRmProject = async () => {
+    try {
+      const dir = await pickRpgMakerProject();
+      if (dir) setRmProject(await getRpgMakerProject());
+    } catch {
+      await appModal.alert(t("rm.notRm"), { title: t("rm.dbTitle") });
+    }
+  };
+  const unlinkRmProject = async () => {
+    await unlinkRpgMakerProject().catch(() => {});
+    setRmProject(await getRpgMakerProject().catch(() => null));
+  };
+  // Bring the entries the game already has into the mapped tables (saves the formats first).
+  const importRmEntries = async (f: EngineFormats) => {
+    const p = projectRef.current;
+    if (!p || !f.rmDatabase) return;
+    saveEngineFormats(f);
+    let res: Awaited<ReturnType<typeof importFromRpgMaker>> = [];
+    try { res = await importFromRpgMaker(p, f.rmDatabase); } catch (e) { console.warn("rpg maker import:", e); }
+    if (!res.length) return;
+    setProject((prev) => prev && {
+      ...prev,
+      collections: prev.collections.map((c) => {
+        const add = res.find((r) => r.collectionId === c.id);
+        return add ? { ...c, rows: [...c.rows, ...add.rows] } : c;
+      }),
+    });
+    setIsDirty(true);
+    setRmReport({
+      changes: res.map((r) => ({
+        source: "rpgmaker" as const, kind: "imported" as const, collectionId: r.collectionId, rowId: "",
+        item: `${f.rmDatabase![r.collectionId]}.json → ${p.collections.find((c) => c.id === r.collectionId)?.name ?? ""}`,
+        fields: [String(r.rows.length)], summary: `Brought in ${r.rows.length} entries`,
+      })),
+      conflicts: [],
+    });
   };
   const saveEngineFormats = (f: EngineFormats) => {
     setProject((prev) => (prev ? { ...prev, engineFormats: f } : prev));
@@ -11889,7 +11934,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         const lines: { key: string; text: string; warn?: boolean }[] = [
           ...rmReport.changes.map((c, i) => ({
             key: "c" + i,
-            text: c.kind === "removed"
+            text: c.kind === "imported"
+              ? t("rm.imported").replace("{item}", c.item).replace("{n}", (c.fields ?? [])[0] ?? "")
+              : c.kind === "removed"
               ? t("rm.removed").replace("{item}", c.item)
               : t("rm.edited").replace("{item}", c.item).replace("{fields}", (c.fields ?? []).join(", ")),
           })),
@@ -13432,6 +13479,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           onClose={() => setEngineFilesOpen(false)}
           onSave={saveEngineFormats}
           onDownload={(f) => void downloadEngineZip(f)}
+          rmProject={rmProject}
+          onPickRm={() => void pickRmProject()}
+          onUnlinkRm={() => void unlinkRmProject()}
+          countUnclaimed={isDesktop ? countRpgMakerUnclaimed : undefined}
+          onImportRm={(f) => void importRmEntries(f)}
         />
       )}
       {aiConnectOpen && (

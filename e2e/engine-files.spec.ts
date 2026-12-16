@@ -116,4 +116,19 @@ test("desktop: tables go into RPG Maker's own database and edits made there come
     return JSON.stringify(JSON.parse(fs[key]).collections).includes("Emberfall Blade");
   }), { timeout: 10000 }).toBe(true);
   expect((await readItems())[2].name).toBe("Emberfall Blade");
+
+  // The game's own Potion isn't in RPGST yet: the dialog offers to bring it in.
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByTestId("menu-engine-files").click();
+  const imp = page.getByTestId("engine-files").getByTestId("ef-rm-import");
+  await expect(imp).toContainText("1");
+  await imp.getByRole("button").click();
+  await expect.poll(async () => (await readItems())[1].note, { timeout: 10000 }).toContain("<rpgst:POTION>");
+  expect((await readItems())[1]).toMatchObject({ name: "Potion", price: 50 });
+  await saveNow(page);
+  await expect.poll(() => page.evaluate(() => {
+    const fs = (window as any).__fs.files;
+    const key = Object.keys(fs).find((k) => k.endsWith("/.evenstory/project.json"))!;
+    return JSON.stringify(JSON.parse(fs[key]).collections).includes("POTION");
+  }), { timeout: 10000 }).toBe(true);
 });

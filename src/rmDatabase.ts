@@ -208,7 +208,7 @@ export interface RmBaseRec { rmId: number; key: string; tags: string[]; cols: Re
 export interface RmBaseTable { file: RmDbFile; recs: Record<Id, RmBaseRec> }
 
 // A change found in the database file, in the shape the sync panel lists them.
-export interface RmChange { source: 'rpgmaker'; kind: 'edited' | 'removed'; item: string; fields?: string[]; summary: string; collectionId: Id; rowId: Id }
+export interface RmChange { source: 'rpgmaker'; kind: 'edited' | 'removed' | 'imported'; item: string; fields?: string[]; summary: string; collectionId: Id; rowId: Id }
 export interface RmConflict { source: 'rpgmaker'; item: string; field: string; ours: string; theirs: string; kind: 'both' | 'stale'; collectionId: Id; rowId: Id; fieldId: Id }
 export interface RmPatch { collectionId: Id; rowId: Id; fieldId: Id; value: string }
 
@@ -249,7 +249,7 @@ export function pullTable(collection: Collection, file: RmDbFile, data: unknown[
     const idx = at.get(row.id);
     const item = itemName(collection, row);
     if (idx === undefined) {
-      changes.push({ source: 'rpgmaker', kind: 'removed', item, summary: `Removed from ${file}.json in RPG Maker. RPGST will add it back; delete it in RPGST to remove it for good.`, collectionId: collection.id, rowId: row.id });
+      changes.push({ source: 'rpgmaker', kind: 'removed', item, summary: `Not in ${file}.json any more (deleted in RPG Maker, or RPG Maker saved a copy from before it was added). RPGST adds it back on save; delete it in RPGST to remove it for good.`, collectionId: collection.id, rowId: row.id });
       continue;
     }
     const entry = data[idx] as Record<string, unknown>;
@@ -358,4 +358,45 @@ export function pushTable(collection: Collection, file: RmDbFile, data: unknown[
 // RPG Maker writes its database one entry per line; keep that so the files diff cleanly.
 export function rmStringify(data: unknown[]): string {
   return '[\n' + data.map((e) => JSON.stringify(e ?? null)).join(',\n') + '\n]';
+}
+
+// ── Bringing in what's already in RPG Maker ────────────────────────────────
+
+// Same rule as the app's record IDs (normalizeRecordId in src/mcp/tools.ts).
+const toRecordId = (raw: string) => raw.trim().replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
+
+// Entries the game already has (a name, no RPGST tag), as new records for the table, with
+// RPGST's tag put into each entry's note so they sync from then on. Nothing else in the
+// entry changes. Returns the new rows and the database with the tags.
+export function claimEntries(collection: Collection, file: RmDbFile, data: unknown[], makeId: () => Id): { rows: CollectionRow[]; data: unknown[] } {
+  const cols = rmColumns(collection, file);
+  const used = new Set(collection.rows.map((r) => recordId(r)));
+  const out = data.map((e) => (e && typeof e === 'object' ? JSON.parse(JSON.stringify(e)) : e));
+  const rows: CollectionRow[] = [];
+  out.forEach((e, i) => {
+    if (i === 0 || !e || typeof e !== 'object') return;
+    const entry = e as Record<string, unknown>;
+    const name = str(entry.name).trim();
+    if (!name || ownerTag(entry)) return;
+    let id = toRecordId(name) || `${file.toUpperCase().replace(/S$/, '')}_${i}`;
+    if (/^\d/.test(id)) id = `${file.toUpperCase().replace(/S$/, '')}_${id}`;
+    let unique = id, n = 1;
+    while (used.has(unique)) unique = `${id}_${n++}`;
+    used.add(unique);
+    const values: Record<string, string | number> = { id: unique };
+    for (const col of cols) {
+      const v = readColumn(entry, col);
+      const type = collection.schema.find((f) => f.id === col.fieldId)?.type;
+      values[col.fieldId] = type === 'number' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v;
+    }
+    const note = str(entry.note);
+    entry.note = `<rpgst:${unique}>` + (note ? '\n' + note : '');
+    rows.push({ id: makeId(), values, assets: [] });
+  });
+  return { rows, data: out };
+}
+
+// How many entries the game has that RPGST doesn't sync yet (named, no RPGST tag).
+export function unclaimedCount(data: unknown[]): number {
+  return data.filter((e, i) => i > 0 && e && typeof e === 'object' && str((e as Record<string, unknown>).name).trim() && !ownerTag(e)).length;
 }
