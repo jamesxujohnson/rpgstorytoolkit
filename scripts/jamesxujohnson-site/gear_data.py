@@ -26,6 +26,9 @@ GEAR = [
   ('desk', 'keychron', 'Keychron K2', 'keyboard', 'amazon', 'Keychron K2 wireless mechanical keyboard', ''),
   ('desk', 'akko', 'Akko Rosewood switches', 'switch', 'amazon', 'Akko Rosewood linear switches', ''),
   ('desk', 'mx', 'Logitech MX Master 3', 'mouse', 'amazon', 'Logitech MX Master 3', ''),
+  ('desk', 'trackpad', 'Apple Magic Trackpad', 'mouse', 'amazon', 'Apple Magic Trackpad', ''),
+  ('desk', 'mat', 'YSAGi desk mat (120 x 60 cm)', 'grid', 'amazon', 'YSAGi Double-Sided Desk Mat 120x60', ''),
+  ('desk', 'sleeve', 'Comfyable 16-inch laptop sleeve', 'laptop', 'amazon', 'Comfyable Slim Laptop Sleeve 16 inch MacBook Pro', ''),
   ('film', 'osmo', 'DJI Osmo Pocket 3', 'camera', 'amazon', 'DJI Osmo Pocket 3', ''),
   ('film', 'djimic', 'DJI Mic 2', 'mic', 'amazon', 'DJI Mic 2', ''),
   ('film', 'yeti', 'Blue Yeti', 'mic', 'amazon', 'Blue Yeti USB microphone', ''),
@@ -34,11 +37,10 @@ GEAR = [
 SECTIONS = ('soft', 'desk', 'film')
 FAVOURITES = [('rpgst', 'b_rpgst'), ('osmo', 'b_osmo'), ('wacom', 'b_wacom'), ('monitor', 'b_monitor')]
 # Numbered dots on the desk photo (assets/img/gear/desk-2026.webp, shown cropped to 3:2): item key, left %, top %.
-HOTSPOTS = [('monitor', 17, 38), ('keychron', 23.5, 61.5), ('mx', 32.6, 59.5), ('mac', 34, 51.5)]
+HOTSPOTS = [('monitor', 17, 38), ('keychron', 23.5, 61.5), ('mx', 32.6, 59.5), ('mac', 34, 51.5), ('xppen', 18.2, 65), ('trackpad', 12.9, 66.8), ('mat', 36.8, 62.6)]
 # "My desk over the years" card: photos (assets/img/gear/h-*.webp, 640x360) in date order, shown over the
-# desk set-up video (desk-history.mp4). '' = date unknown. Window area in the film photo (h-x2) is blurred.
-HISTORY = [('2016', '2016'), ('2018', '2018'), ('2020', '2020'), ('2023', '2023'), ('2024a', '2024'), ('2024b', '2024'),
-           ('2024c', '2024'), ('2024d', '2024'), ('x1', ''), ('x2', ''), ('2026', '2026')]
+# desk set-up video (desk-history.mp4). One photo per year (James, 16 Dec 2026); he adds missing years later. Window area in the film photo (h-x2) is blurred.
+HISTORY = [('2016', '2016'), ('2018', '2018'), ('2020', '2020'), ('2023', '2023'), ('2024a', '2024'), ('x2', '2025'), ('2026', '2026')]
 
 G = {
 'en': dict(
@@ -58,6 +60,9 @@ G = {
   n_keychron='Compact mechanical keyboard. Switches between my Mac and phone in a second.',
   n_akko='The switches I put in my keyboard. Smooth and pleasant to type on all day.',
   n_mx='The fast scroll wheel is worth it on its own, for long timelines and big files.',
+  n_trackpad='It sits on the left of the keyboard for gestures and scrolling, so the other hand can stay on the mouse or pen.',
+  n_mat='Leather on one side, cork on the other, and big enough for the keyboard, mouse and tablet together.',
+  n_sleeve='A slim sleeve that keeps the MacBook safe when I work away from the desk.',
   n_osmo='Films my devlogs and behind-the-scenes clips. Tiny, steady, and the footage looks great.',
   n_djimic='Wireless clip-on mic for talking to camera.',
   n_yeti='Desk mic for voiceovers and streams.',
@@ -79,6 +84,9 @@ G = {
   n_keychron='小巧的机械键盘，一秒在 Mac 和手机之间切换。',
   n_akko='我键盘里装的轴体。顺滑，打一整天字也舒服。',
   n_mx='光是飞速滚轮就值了，长时间轴和大文件都很方便。',
+  n_trackpad='放在键盘左边，用来手势和滚动，另一只手就能一直握着鼠标或笔。',
+  n_mat='一面皮革一面软木，大到能同时放下键盘、鼠标和数位板。',
+  n_sleeve='轻薄的内胆包，离开书桌工作时保护 MacBook。',
   n_osmo='拍我的开发日志和幕后片段。小巧、稳定，画面很好看。',
   n_djimic='对着镜头说话时用的无线领夹麦。',
   n_yeti='录旁白和直播用的桌面麦克风。',
@@ -100,6 +108,9 @@ G = {
   n_keychron='Teclado mecánico compacto. Cambia entre el Mac y el móvil en un segundo.',
   n_akko='Los interruptores que puse en mi teclado. Suaves y agradables para escribir todo el día.',
   n_mx='Solo la rueda de desplazamiento rápido ya merece la pena, para líneas de tiempo largas y archivos grandes.',
+  n_trackpad='Está a la izquierda del teclado para gestos y desplazamiento, así la otra mano se queda en el ratón o el lápiz.',
+  n_mat='Cuero por un lado y corcho por el otro, y lo bastante grande para el teclado, el ratón y la tableta juntos.',
+  n_sleeve='Una funda fina que protege el MacBook cuando trabajo lejos del escritorio.',
   n_osmo='Graba mis devlogs y clips del proceso. Diminuta, estable y con una imagen genial.',
   n_djimic='Micro inalámbrico de solapa para hablar a cámara.',
   n_yeti='Micro de escritorio para voces en off y directos.',
@@ -121,6 +132,9 @@ G = {
   n_keychron='Kompakte mechanische Tastatur. Wechselt in einer Sekunde zwischen Mac und Handy.',
   n_akko='Die Switches in meiner Tastatur. Weich und angenehm, auch nach einem langen Tag.',
   n_mx='Allein das schnelle Scrollrad lohnt sich, für lange Zeitleisten und große Dateien.',
+  n_trackpad='Liegt links neben der Tastatur für Gesten und Scrollen, so bleibt die andere Hand an Maus oder Stift.',
+  n_mat='Eine Seite Leder, die andere Kork, und groß genug für Tastatur, Maus und Grafiktablett zusammen.',
+  n_sleeve='Eine schlanke Hülle, die das MacBook schützt, wenn ich nicht am Schreibtisch arbeite.',
   n_osmo='Filmt meine Devlogs und Making-of-Clips. Winzig, ruhig, und das Bild sieht super aus.',
   n_djimic='Kabelloses Ansteckmikro, wenn ich in die Kamera spreche.',
   n_yeti='Tischmikro für Voiceover und Streams.',
@@ -142,6 +156,9 @@ G = {
   n_keychron='Teclado mecânico compacto. Troca entre o Mac e o celular em um segundo.',
   n_akko='Os switches que coloquei no meu teclado. Suaves e gostosos de digitar o dia todo.',
   n_mx='Só a rodinha de rolagem rápida já vale, para linhas do tempo longas e arquivos grandes.',
+  n_trackpad='Fica à esquerda do teclado para gestos e rolagem, assim a outra mão continua no mouse ou na caneta.',
+  n_mat='Couro de um lado e cortiça do outro, e grande o bastante para teclado, mouse e mesa digitalizadora juntos.',
+  n_sleeve='Uma capa fina que protege o MacBook quando trabalho longe da mesa.',
   n_osmo='Grava meus devlogs e bastidores. Pequenininha, estável e com uma imagem ótima.',
   n_djimic='Microfone de lapela sem fio para falar para a câmera.',
   n_yeti='Microfone de mesa para narrações e lives.',
@@ -163,6 +180,9 @@ G = {
   n_keychron='छोटा मैकेनिकल कीबोर्ड। एक सेकंड में Mac और फ़ोन के बीच बदल जाता है।',
   n_akko='मेरे कीबोर्ड में लगे स्विच। स्मूद, दिन भर टाइप करने में आरामदायक।',
   n_mx='सिर्फ़ तेज़ स्क्रॉल व्हील ही काफ़ी है, लंबी टाइमलाइन और बड़ी फ़ाइलों के लिए।',
+  n_trackpad='कीबोर्ड के बाईं ओर, जेस्चर और स्क्रॉल के लिए, ताकि दूसरा हाथ माउस या पेन पर ही रहे।',
+  n_mat='एक तरफ़ लेदर, दूसरी तरफ़ कॉर्क, और इतना बड़ा कि कीबोर्ड, माउस और टैबलेट साथ आ जाएँ।',
+  n_sleeve='पतला स्लीव, जो डेस्क से दूर काम करते समय MacBook को सुरक्षित रखता है।',
   n_osmo='मेरे डेवलॉग और बिहाइंड-द-सीन क्लिप इसी से बनते हैं। छोटा, स्थिर और शानदार फ़ुटेज।',
   n_djimic='कैमरे से बात करने के लिए वायरलेस क्लिप-ऑन माइक।',
   n_yeti='वॉइसओवर और स्ट्रीम के लिए डेस्क माइक।',
@@ -184,6 +204,9 @@ G = {
   n_keychron='لوحة مفاتيح ميكانيكية صغيرة، تنتقل بين الماك والهاتف في ثانية.',
   n_akko='المفاتيح التي ركّبتها في لوحتي. ناعمة ومريحة للكتابة طوال اليوم.',
   n_mx='عجلة التمرير السريعة وحدها تستحق، للخطوط الزمنية الطويلة والملفات الكبيرة.',
+  n_trackpad='على يسار لوحة المفاتيح للإيماءات والتمرير، فتبقى اليد الأخرى على الفأرة أو القلم.',
+  n_mat='جلد من جهة وفلين من الجهة الأخرى، وكبير بما يكفي للوحة المفاتيح والفأرة واللوح معًا.',
+  n_sleeve='حافظة رفيعة تحمي الـ MacBook عندما أعمل بعيدًا عن المكتب.',
   n_osmo='أصوّر بها يومياتي التطويرية ولقطات ما وراء الكواليس. صغيرة وثابتة وصورتها رائعة.',
   n_djimic='ميكروفون لاسلكي يُثبّت على الملابس للحديث أمام الكاميرا.',
   n_yeti='ميكروفون مكتبي للتعليق الصوتي والبث.',
@@ -205,6 +228,9 @@ G = {
   n_keychron='コンパクトなメカニカルキーボード。Mac とスマホを一瞬で切り替え。',
   n_akko='キーボードに入れているスイッチ。なめらかで、一日中打っても快適。',
   n_mx='高速スクロールホイールだけでも買う価値あり。長いタイムラインや大きなファイルに便利。',
+  n_trackpad='キーボードの左に置いてジェスチャーとスクロール用に。もう片方の手はマウスかペンのまま。',
+  n_mat='片面はレザー、もう片面はコルク。キーボードとマウスとペンタブが全部のる大きさ。',
+  n_sleeve='デスクを離れて作業するときに MacBook を守る薄型スリーブ。',
   n_osmo='開発ログや舞台裏の撮影用。小さくて安定していて、映像がきれい。',
   n_djimic='カメラに向かって話すときのワイヤレスのクリップマイク。',
   n_yeti='ナレーションと配信用のデスクマイク。',

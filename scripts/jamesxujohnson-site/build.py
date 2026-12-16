@@ -454,17 +454,12 @@ GEAR_CSS = """
 .dot:hover,.dot:focus-visible{transform:scale(1.12)}
 .dot .tt{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#f3ece0;color:#16130f;font-weight:600;font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s}
 .dot:hover .tt,.dot:focus-visible .tt{opacity:1}
-.hist{position:absolute;z-index:4;top:14px;right:14px;width:300px;border-radius:14px;overflow:hidden;background:#0c0a08;border:1px solid rgba(255,255,255,.18);box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.hist{position:absolute;z-index:4;top:14px;right:14px;width:300px;border-radius:14px;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,.45)}
 .hist .st{position:relative;aspect-ratio:16/9}
 .hist video,.hist .st img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .hist .st img{opacity:0;transition:opacity .8s}
 .hist .st img.on{opacity:.72}
-.hist .hb{display:flex;align-items:center;gap:8px;padding:8px 10px;color:#f3ece0;font-size:13px;font-weight:600}
-.hist .yr{margin-inline-start:auto;font:600 12px/1 var(--sans);color:#16130f;background:#f3ece0;border-radius:99px;padding:5px 8px;min-width:44px;text-align:center}
-.hist .yr:empty{display:none}
-.hist button{background:none;border:0;color:#d6ccbd;cursor:pointer;padding:2px;display:grid;place-items:center}
-.hist button .i-play,.hist.paused button .i-pause{display:none}
-.hist.paused button .i-play{display:block}
+.hist .hl{position:absolute;left:0;right:0;bottom:0;padding:22px 12px 9px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 h2.sh{font:500 26px/1.2 var(--serif);margin:44px 0 4px}
 p.ss{color:var(--text3);font-size:14px;margin-bottom:16px}
 .feat{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
@@ -541,10 +536,6 @@ def gear_card(lang, item, badge='', fav=False, hidden_fav=False):
             f'<span class="btn{" alt" if alt else ""}">{esc(btn)} {OUT_ARROW}</span></span></a>')
 
 
-PAUSE_ICONS = ('<svg class="i-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
-               '<svg class="i-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>')
-
-
 def gear_script(lang):
     g = G[lang]
     return ("<script>(function(){"
@@ -555,15 +546,14 @@ def gear_script(lang):
             "document.querySelectorAll('.grid .pc').forEach(function(p){p.hidden=!(f==='all'||p.getAttribute('data-s')===f);});"
             "if(typeof gtag==='function')gtag('event','gear_filter',{filter:f});});});"
             # desk history: photos fade over the video, one every 2.4 s
-            "var h=document.querySelector('.hist');if(!h)return;var ims=h.querySelectorAll('.st img'),yr=h.querySelector('.yr'),v=h.querySelector('video'),"
-            "b=h.querySelector('button'),i=-1,tm=null,rm=window.matchMedia('(prefers-reduced-motion: reduce)').matches;"
-            "function show(n){ims.forEach(function(m,k){m.classList.toggle('on',k===n);});yr.textContent=ims[n].getAttribute('data-y')||" + json.dumps(g['undated']) + ";}"
+            "var h=document.querySelector('.hist');if(!h)return;var ims=h.querySelectorAll('.st img'),v=h.querySelector('video'),"
+            "yr=h.querySelector('.hl .yr'),i=-1,tm=null,rm=window.matchMedia('(prefers-reduced-motion: reduce)').matches;"
+            "function show(n){ims.forEach(function(m,k){m.classList.toggle('on',k===n);});if(yr&&ims[n])yr.textContent=ims[n].getAttribute('data-y');}"
             "function step(){i=(i+1)%ims.length;show(i);}"
-            "function play(){h.classList.remove('paused');b.setAttribute('aria-label'," + json.dumps(g['pause']) + ");try{v.play();}catch(e){}if(!tm){step();tm=setInterval(step,2400);}}"
-            "function pause(){h.classList.add('paused');b.setAttribute('aria-label'," + json.dumps(g['play']) + ");v.pause();clearInterval(tm);tm=null;}"
-            "b.addEventListener('click',function(){h.classList.contains('paused')?play():pause();});"
-            "if(rm){i=ims.length-1;show(i);pause();}"
-            "else if('IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&!h.classList.contains('paused'))play();else if(!e.isIntersecting&&tm){clearInterval(tm);tm=null;v.pause();}});}).observe(h);}"
+            "function play(){try{v.play();}catch(e){}if(!tm){step();tm=setInterval(step,2400);}}"
+            "function stop(){v.pause();clearInterval(tm);tm=null;}"
+            "if(rm){i=ims.length-1;show(i);}"
+            "else if('IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){e.isIntersecting?play():stop();});}).observe(h);}"
             "else play();"
             "})();</script>")
 
@@ -579,10 +569,10 @@ def gear(lang):
     disc = (f'<p class="disc">{esc(g["disc"])} {esc(g["disc_amazon"])}</p>' if AMAZON_TAG else '')
     dots = ''.join(f'<a class="dot" href="#g-{k}" style="left:{x}%;top:{y}%" aria-label="{esc(by[k][2])}">{n}<span class="tt" dir="ltr">{esc(by[k][2])}</span></a>'
                    for n, (k, x, y) in enumerate(HOTSPOTS, 1))
-    hist_imgs = ''.join(f'<img src="/assets/img/gear/h-{f}.webp" alt="" width="640" height="360" loading="lazy" decoding="async" data-y="{y}">' for f, y in HISTORY)
+    hist_imgs = ''.join(f'<img src="/assets/img/gear/h-{f}.webp" data-y="{y}" alt="" width="640" height="360" loading="lazy" decoding="async">' for f, y in HISTORY)
     hist = (f'<div class="hist" role="group" aria-label="{esc(g["history"])}"><div class="st">'
-            f'<video src="/assets/img/gear/desk-history.mp4" poster="/assets/img/gear/desk-history.webp" muted loop playsinline preload="metadata" aria-hidden="true"></video>{hist_imgs}</div>'
-            f'<div class="hb"><button type="button" aria-label="{esc(g["pause"])}">{PAUSE_ICONS}</button><span>{esc(g["history"])}</span><span class="yr"></span></div></div>')
+            f'<video src="/assets/img/gear/desk-history.mp4" poster="/assets/img/gear/desk-history.webp" muted loop playsinline preload="metadata" aria-hidden="true"></video>{hist_imgs}<span class="hl">{esc(g["history"])} · <span class="yr">{HISTORY[-1][1]}</span></span></div>'
+            '</div>')
     home_href = '/' + ('' if lang == 'en' else lang + '/')
     url = page_url(lang, GEAR_PATH)
     ld = '<script type="application/ld+json">' + json.dumps({
