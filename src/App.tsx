@@ -17,6 +17,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import type {
   Project,
+  EngineFormats,
   MapScale,
   MapFog,
   MapTextLabel,
@@ -76,6 +77,7 @@ import {
   readExternalEditStamp,
   readVaultProject,
   syncAgentRegistry,
+  detectVaultEngine,
   type RecentVault,
 } from "./platform";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
@@ -138,6 +140,9 @@ import { PersonaPrompt } from "./PersonaPrompt";
 import { WelcomeFlow } from "./WelcomeFlow";
 import { FirstStepsCard, CoachTips, FIRST_STEPS, type FirstStepId } from "./FirstSteps";
 import { StartOverDialog, GuideDialog, type StartOverChoice } from "./StartOverDialog";
+import { EngineFilesDialog, type DetectedEngine } from "./EngineFilesDialog";
+import { cleanEngineFormats } from "./engineFormats";
+import { writeGameFiles, type VaultFs } from "./platform/vaultFiles";
 import { createStarterProject, type StarterAnswers } from "./platform/starterProject";
 import { isSeedDocTitle } from "./platform/seedText";
 import { getPersona, setPersona, experienceFor, type PersonaId } from "./persona";
@@ -943,6 +948,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // "Support development" dialog (profile menu): Pro first, one-off tip second.
   const [supportOpen, setSupportOpen] = useState(false);
   const [aiConnectOpen, setAiConnectOpen] = useState(false);
+  // File → Engine files… (which engine formats the project writes; src/EngineFilesDialog.tsx)
+  const [engineFilesOpen, setEngineFilesOpen] = useState(false);
+  const [engineDetected, setEngineDetected] = useState<DetectedEngine | null>(null);
   const [pickedPlan, setPickedPlan] = useState<"monthly" | "yearly">("yearly");
   const [isCancelling, setIsCancelling] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
@@ -3505,6 +3513,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       worldMaps: Array.isArray(raw?.worldMaps) ? raw.worldMaps : [],
       ...(Array.isArray(raw?.worldMapTexts) ? { worldMapTexts: raw.worldMapTexts } : {}),
       ...(raw?.desktopSync?.at ? { desktopSync: { at: String(raw.desktopSync.at) } } : {}),
+      ...(cleanEngineFormats(raw?.engineFormats) ? { engineFormats: cleanEngineFormats(raw?.engineFormats) } : {}),
     };
 
     // Ensure the currently-open map is represented in the worldMaps archive (migrates
@@ -5187,6 +5196,45 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // Bundle the whole project (+ its assets) into a single portable file that can
   // be imported on the other platform.
+  // ── Engine files (File → Engine files…) ──
+  const openEngineFiles = () => {
+    setEngineDetected(null);
+    setEngineFilesOpen(true);
+    if (isDesktop) void detectVaultEngine().then((d) => setEngineDetected(d)).catch(() => {});
+  };
+  const saveEngineFormats = (f: EngineFormats) => {
+    setProject((prev) => (prev ? { ...prev, engineFormats: f } : prev));
+    setIsDirty(true);
+    setEngineFilesOpen(false);
+    trackFeature("engine_formats", { formats: [...(f.data ?? []), ...(f.dialogue ?? []), ...(f.documents ?? [])].join(","), engine: f.engine ?? "" });
+  };
+  // Web: the same files the desktop app writes into a vault, as a ZIP (built by the shared
+  // writeGameFiles over an in-memory folder, so the layout is identical).
+  const downloadEngineZip = async (f: EngineFormats) => {
+    const p = projectRef.current;
+    if (!p) return;
+    const files = new Map<string, string>();
+    const root = "zip";
+    const rel = (path: string) => path.slice(root.length + 1);
+    const memFs: VaultFs = {
+      exists: async (path) => files.has(rel(path)),
+      read: async (path) => { const v = files.get(rel(path)); if (v === undefined) throw new Error("missing"); return v; },
+      write: async (path, content) => { files.set(rel(path), content); },
+      mkdir: async () => {},
+      rename: async () => {},
+      listDir: async () => [],
+      deleteFile: async (path) => { files.delete(rel(path)); },
+      trash: async () => {},
+      pruneEmptyDirs: async () => {},
+    };
+    await writeGameFiles(memFs, root, { ...p, engineFormats: f });
+    const zip = new JSZip();
+    for (const [path, content] of files) if (!path.startsWith(".evenstory/")) zip.file(path, content);
+    const blob = await zip.generateAsync({ type: "blob" });
+    downloadBlob(`${toSlug(p.name)}-engine-files.zip`, blob);
+    trackFeature("export", { what: "engine_files", format: [...(f.data ?? []), ...(f.dialogue ?? [])].join(",") });
+  };
+
   const exportProjectArchive = async () => {
     setFileMenuOpen(false);
     if (!requireAccount("export projects")) return;
@@ -9812,6 +9860,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     },
     replaceText: () => openReplaceModal(),
     aiConnect: () => setAiConnectOpen(true),
+    engineFiles: () => openEngineFiles(),
     publishWiki: () => openWikiModal(),
     wikiSettings: () => openWikiModal(),
     unpublishWiki: () => void confirmUnpublishWiki(),
@@ -12237,6 +12286,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 >
                   <UiIcon name="conditions" />{t("file.conditions")}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => { setFileMenuOpen(false); openEngineFiles(); }}
+                  role="menuitem" className="app-menu-item"
+                  data-testid="menu-engine-files"
+                >
+                  <UiIcon name="code" />{t("file.engineFiles")}
+                </button>
 
                 <button
                   type="button"
@@ -12320,6 +12377,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     role="menuitem" className="app-menu-item"
                   >
                     <UiIcon name="export" />{t("file.exportDocuments")}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setExportMenuOpen(false); setFileMenuOpen(false); openEngineFiles(); }}
+                    role="menuitem" className="app-menu-item"
+                  >
+                    <UiIcon name="code" />{t("file.exportEngine")}
                   </button>
 
                   <div className="app-menu-sep" role="separator" />
@@ -13290,6 +13355,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         </div>
       )}
 
+      {engineFilesOpen && project && (
+        <EngineFilesDialog
+          project={project}
+          isDesktop={isDesktop}
+          rootName={isDesktop ? (getVaultPath() ?? "").split(/[\\/]/).filter(Boolean).pop() ?? project.name : `${toSlug(project.name)}-engine-files.zip`}
+          detected={engineDetected}
+          onClose={() => setEngineFilesOpen(false)}
+          onSave={saveEngineFormats}
+          onDownload={(f) => void downloadEngineZip(f)}
+        />
+      )}
       {aiConnectOpen && (
         <AiConnectDialog
           isDesktop={isDesktop}

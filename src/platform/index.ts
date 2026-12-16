@@ -27,6 +27,7 @@ import {
   readExternalEditStamp,
   readVaultProject,
   syncAgentRegistry,
+  detectVaultEngine,
   type RecentVault,
   type VaultBackup,
 } from './desktop';
@@ -62,6 +63,7 @@ export {
   readExternalEditStamp,
   readVaultProject,
   syncAgentRegistry,
+  detectVaultEngine,
 };
 export type { RecentVault, VaultBackup };
 export type { Platform, PlatformUser, PlatformProfile, LoadedProject } from './types';

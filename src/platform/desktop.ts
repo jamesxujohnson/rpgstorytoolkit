@@ -5,7 +5,7 @@ import type { Project } from '../types';
 import { createSeedProject, DEFAULT_PROJECT_NAME } from './seedProject';
 import { currentSeedLang, seedTextFor } from './seedText';
 import { getExperience } from '../persona';
-import { joinPath, migrateNonLatinSlugs, syncRenames, writeGameFiles, type VaultFs } from './vaultFiles';
+import { joinPath, migrateNonLatinSlugs, syncRenames, writeGameFiles, findEngineRoot, type VaultFs, type EngineRoot } from './vaultFiles';
 import { colVaultSegments } from './slugify';
 
 const VAULT_KEY = 'evenstory_vault_path';
@@ -314,6 +314,14 @@ const tauriFs: VaultFs = {
   trash: (path) => invoke('trash_path', { path }),
   pruneEmptyDirs: (path) => invoke('prune_empty_dirs', { path }),
 };
+
+// The game project (Godot / Unity / RPG Maker MZ) the open vault sits in, if any, for
+// the Engine files dialog.
+export async function detectVaultEngine(vault?: string): Promise<EngineRoot | null> {
+  const v = vault ?? getVaultPath();
+  if (!v) return null;
+  return findEngineRoot(tauriFs, v).catch(() => null);
+}
 
 // ── Outside edits (the local MCP server) ───────────────────────────────────
 // The MCP server (mcp-server/) edits .evenstory/project.json directly and then writes

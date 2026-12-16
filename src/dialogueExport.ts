@@ -91,19 +91,42 @@ function serializeResult(project: Project, r: DatasetResult | undefined): any {
   };
 }
 
-export function buildDatasetFile(project: Project, dataset: Dataset): DatasetFile {
+// One row per entry, in the condition's order: the index keys (subject first when any
+// entry sets one, then every field's value) and the serialized result. The nested JSON
+// file, CSV, Ink, Yarn and the engine-native files are all built from these rows.
+export interface DatasetRow {
+  keys: string[];
+  subject?: { collection: string; record: string; name: string };
+  result: any;
+}
+
+export function datasetRows(project: Project, dataset: Dataset): { fields: string[]; rows: DatasetRow[] } {
   const fieldDefs = dataset.fieldDefs ?? [];
   const entries = dataset.entries ?? [];
   const hasSubject = entries.some((e) => e.subjectEntityId);
+  const rows = entries.map((entry): DatasetRow => {
+    const keys: string[] = [];
+    if (hasSubject) keys.push(datasetSubjectKey(project, entry));
+    for (const def of fieldDefs) keys.push(fieldLevelValue(project.collections, def, entry.fields?.[def.id]));
+    let subject: DatasetRow["subject"];
+    if (entry.subjectEntityId) {
+      const col = project.collections.find((c) => c.id === entry.subjectCollectionId);
+      const row = col?.rows.find((r) => r.id === entry.subjectEntityId);
+      subject = {
+        collection: col?.name ?? String(entry.subjectCollectionId ?? ""),
+        record: row ? String(row.values["id"] || row.id) : String(entry.subjectEntityId),
+        name: datasetSubjectKey(project, entry),
+      };
+    }
+    return { keys, subject, result: serializeResult(project, entry.result) };
+  });
+  return { fields: [...(hasSubject ? ["subject"] : []), ...fieldDefs.map((d) => d.label || d.id)], rows };
+}
 
+export function buildDatasetFile(project: Project, dataset: Dataset): DatasetFile {
+  const { fields, rows } = datasetRows(project, dataset);
   const data: Record<string, any> = {};
-  for (const entry of entries) {
-    const levels: string[] = [];
-    if (hasSubject) levels.push(datasetSubjectKey(project, entry));
-    for (const def of fieldDefs) levels.push(fieldLevelValue(project.collections, def, entry.fields?.[def.id]));
-
-    const serialized = serializeResult(project, entry.result);
-
+  for (const { keys: levels, result: serialized } of rows) {
     if (levels.length === 0) {
       if (!Array.isArray(data["_"])) data["_"] = [];
       data["_"].push(serialized);
@@ -123,10 +146,7 @@ export function buildDatasetFile(project: Project, dataset: Dataset): DatasetFil
     }
   }
 
-  return {
-    fields: [...(hasSubject ? ["subject"] : []), ...fieldDefs.map((d) => d.label || d.id)],
-    results: data,
-  };
+  return { fields, results: data };
 }
 
 // The id of the default seed condition ("Dialogue"). Only used to give it a stable

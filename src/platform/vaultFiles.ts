@@ -2,10 +2,11 @@
 // on-disk renames that follow project renames. Shared by the desktop app (Tauri FS
 // commands) and the local MCP server (Node fs), each passing its own VaultFs, so both
 // write exactly the same files. No Tauri imports here.
-import type { Project, Collection, EntityLink } from '../types';
+import type { Project, EntityLink } from '../types';
 import { toSlug, legacyToSlug, docVaultSegments, colVaultSegments } from './slugify';
 import { richContentToMarkdown, type ResolvedLink } from './docMarkdown';
-import { buildDatasetFile, serializeTextLinks } from '../dialogueExport';
+import { buildDatasetFile } from '../dialogueExport';
+import { buildCollectionExport, buildEngineFiles, conditionSlugs, resolveFormats, FORMAT_FOLDER, type EngineFile } from '../engineFormats';
 
 export interface VaultFs {
   exists(path: string): Promise<boolean>;
@@ -86,27 +87,6 @@ export function buildDocumentMarkdown(project: Project, doc: Project['documents'
   return lines.join('\n');
 }
 
-function buildCollectionExport(collection: Collection, collections: Collection[]): Record<string, unknown>[] {
-  return collection.rows.map(row => {
-    const obj: Record<string, unknown> = {};
-    // Record links in String cells, per column label: `{ text, start, end, collection, record }`.
-    const links: Record<string, unknown[]> = {};
-    for (const field of collection.schema) {
-      obj[field.label] = row.values[field.id] ?? '';
-      const cell = field.type === 'string' ? row.cellLinks?.[field.id] : undefined;
-      const cellLinks = cell ? serializeTextLinks(collections, String(row.values[field.id] ?? ''), cell.links) : [];
-      if (cellLinks.length) links[field.label] = cellLinks;
-    }
-    // Only when a cell links a record, so plain rows keep their shape.
-    if (Object.keys(links).length) obj._links = links;
-    // The record's icon (the asset picked as its cover), as a path under assets/, so a game can use
-    // the same image. Underscored so it can't collide with a column label.
-    const icon = row.assets?.find(a => a.id === row.profileAssetId);
-    if (icon) obj._icon = icon.path;
-    return obj;
-  });
-}
-
 export async function syncRenames(fs: VaultFs, vault: string, prev: Project, next: Project): Promise<void> {
   for (const nextCol of next.collections) {
     const prevCol = prev.collections.find(c => c.id === nextCol.id);
@@ -161,24 +141,137 @@ export async function syncRenames(fs: VaultFs, vault: string, prev: Project, nex
   }
 }
 
-export async function writeGameFiles(fs: VaultFs, vault: string, project: Project): Promise<void> {
-  // Every condition (incl. Dialogue) is written to conditions/<slug>.json.
-  const datasets = project.datasets ?? [];
-  await fs.mkdir(joinPath(vault, "conditions"));
-  const usedFiles = new Set<string>();
-  for (const ds of datasets) {
-    let slug = toSlug(ds.name) || ds.id;
-    while (usedFiles.has(`${slug}.json`)) slug = `${slug}_2`;
-    usedFiles.add(`${slug}.json`);
-    await fs.write(joinPath(vault, "conditions", `${slug}.json`), JSON.stringify(buildDatasetFile(project, ds), null, 2));
+// Where the vault sits inside a game project, found by walking up from the vault:
+// Godot (project.godot), Unity (ProjectSettings/ProjectVersion.txt) or RPG Maker MZ
+// (game.rmmzproject). `rel` = the vault's path from that project's folder.
+export interface EngineRoot { engine: 'godot' | 'unity' | 'rpgmaker'; rel: string }
+export async function findEngineRoot(fs: Pick<VaultFs, 'exists'>, vault: string): Promise<EngineRoot | null> {
+  const norm = vault.replace(/\\/g, '/').replace(/\/+$/, '');
+  const parts = norm.split('/');
+  for (let up = 0; up <= 8 && parts.length - up >= 1; up++) {
+    const dir = parts.slice(0, parts.length - up).join('/') || '/';
+    const rel = parts.slice(parts.length - up).join('/');
+    try {
+      if (await fs.exists(joinPath(dir, 'project.godot'))) return { engine: 'godot', rel };
+      if (await fs.exists(joinPath(dir, 'game.rmmzproject'))) return { engine: 'rpgmaker', rel };
+      if (await fs.exists(joinPath(dir, 'ProjectSettings', 'ProjectVersion.txt'))) return { engine: 'unity', rel };
+    } catch { /* unreadable parent: keep walking */ }
+    if (parts.length - up <= 1) break;
+  }
+  return null;
+}
+
+// The extra-format files written last time (vault-relative path -> content hash), so
+// files of a format that was turned off, or of a renamed table, are removed, and an
+// outside edit can be noticed. Only files listed here are ever deleted: anything else
+// in those folders is the user's own.
+const ENGINE_MANIFEST = '.evenstory/engine-files.json';
+// Last content written per absolute path, so an unchanged file isn't written again
+// (engines like Godot reload on every write).
+const lastWritten = new Map<string, string>();
+
+// Short content hash (FNV-1a), to tell whether a file was changed outside the app.
+export function contentHash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0') + s.length.toString(16);
+}
+
+async function writeExtraFormats(fs: VaultFs, vault: string, project: Project): Promise<void> {
+  const root = await findEngineRoot(fs, vault).catch(() => null);
+  const files: EngineFile[] = buildEngineFiles(project, {
+    inGodot: root?.engine === 'godot',
+    rpgMakerFolder: root?.engine === 'rpgmaker' ? [root.rel, 'rpgmaker'].filter(Boolean).join('/') : undefined,
+  });
+  let previous: Record<string, string> = {}; // path -> hash of what the app wrote
+  try {
+    if (await fs.exists(joinPath(vault, ENGINE_MANIFEST))) {
+      const parsed = JSON.parse(await fs.read(joinPath(vault, ENGINE_MANIFEST)));
+      if (parsed?.files && typeof parsed.files === 'object' && !Array.isArray(parsed.files)) previous = parsed.files;
+    }
+  } catch { /* unreadable manifest: nothing to clean */ }
+
+  // A file the app wrote that was changed outside it (in the engine, a spreadsheet…) is
+  // copied to .evenstory/backups/engine-edits/<time>/ before it's replaced or removed,
+  // so an outside edit is never silently lost.
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backupIfEdited = async (rel: string, abs: string): Promise<void> => {
+    const known = previous[rel];
+    if (!known || /\.(import|meta)$/.test(rel)) return;
+    let disk: string;
+    try { disk = await fs.read(abs); } catch { return; }
+    if (contentHash(disk) === known) return;
+    const dest = joinPath(vault, '.evenstory', 'backups', 'engine-edits', stamp, rel);
+    await fs.mkdir(dest.split('/').slice(0, -1).join('/')).catch(() => {});
+    await fs.write(dest, disk).catch(() => {});
+  };
+
+  const hashes: Record<string, string> = {};
+  const made = new Set<string>();
+  for (const f of files) {
+    hashes[f.path] = contentHash(f.content);
+    const dir = f.path.split('/').slice(0, -1).join('/');
+    const abs = joinPath(vault, f.path);
+    // Engine sidecars (.import, .meta) are written once: the engine may rewrite them.
+    if (/\.(import|meta)$/.test(f.path) && (await fs.exists(abs))) continue;
+    if (lastWritten.get(abs) === f.content && (await fs.exists(abs))) continue;
+    if (dir && !made.has(dir)) { await fs.mkdir(joinPath(vault, dir)).catch(() => {}); made.add(dir); }
+    if (await fs.exists(abs)) await backupIfEdited(f.path, abs);
+    await fs.write(abs, f.content);
+    lastWritten.set(abs, f.content);
   }
 
-  // Prune stale condition files (from renamed/deleted conditions) so the folder mirrors state.
+  const stale = Object.keys(previous).filter((p) => !(p in hashes) && !p.includes('..'));
+  for (const p of stale) {
+    const abs = joinPath(vault, p);
+    lastWritten.delete(abs);
+    if (!(await fs.exists(abs))) continue;
+    await backupIfEdited(p, abs);
+    await fs.deleteFile(abs).catch(() => {});
+    // Unity makes a .meta beside every file it sees; take it along.
+    if (p.startsWith('unity/') && !p.endsWith('.meta') && (await fs.exists(abs + '.meta'))) {
+      await fs.deleteFile(abs + '.meta').catch(() => {});
+    }
+  }
+  if (stale.length) {
+    for (const folder of new Set(stale.map((p) => p.split('/')[0]))) {
+      if (!Object.values(FORMAT_FOLDER).includes(folder)) continue;
+      await fs.pruneEmptyDirs(joinPath(vault, folder)).catch(() => {});
+      // The format's own folder too, once nothing is left in it.
+      try { if (!(await fs.listDir(joinPath(vault, folder))).length) await fs.trash(joinPath(vault, folder)).catch(() => {}); } catch { /* ignore */ }
+    }
+  }
+  const changed = Object.keys(hashes).length !== Object.keys(previous).length || Object.entries(hashes).some(([k, h]) => previous[k] !== h);
+  if (changed) {
+    await fs.mkdir(joinPath(vault, '.evenstory')).catch(() => {});
+    await fs.write(joinPath(vault, ENGINE_MANIFEST), JSON.stringify({ files: hashes }, null, 2));
+  }
+}
+
+export async function writeGameFiles(fs: VaultFs, vault: string, project: Project): Promise<void> {
+  const formats = resolveFormats(project.engineFormats);
+  const json = formats.data.includes('json');
+  const md = formats.documents.includes('md');
+
+  // Every condition (incl. Dialogue) is written to conditions/<slug>.json.
+  const usedFiles = new Set<string>();
+  if (json) {
+    await fs.mkdir(joinPath(vault, "conditions"));
+    for (const { ds, slug } of conditionSlugs(project)) {
+      usedFiles.add(`${slug}.json`);
+      await fs.write(joinPath(vault, "conditions", `${slug}.json`), JSON.stringify(buildDatasetFile(project, ds), null, 2));
+    }
+  }
+
+  // Prune stale condition files (from renamed/deleted conditions, or all of them when
+  // JSON is off) so the folder mirrors state.
   try {
-    const existing = await fs.listDir(joinPath(vault, "conditions"));
-    for (const name of existing) {
-      if (name.endsWith('.json') && !usedFiles.has(name)) {
-        await fs.deleteFile(joinPath(vault, "conditions", name)).catch(() => {});
+    if (await fs.exists(joinPath(vault, "conditions"))) {
+      const existing = await fs.listDir(joinPath(vault, "conditions"));
+      for (const name of existing) {
+        if (name.endsWith('.json') && !usedFiles.has(name)) {
+          await fs.deleteFile(joinPath(vault, "conditions", name)).catch(() => {});
+        }
       }
     }
   } catch { /* list_dir unavailable on older desktop builds */ }
@@ -195,29 +288,37 @@ export async function writeGameFiles(fs: VaultFs, vault: string, project: Projec
     await fs.rename(joinPath(vault, "collections"), joinPath(vault, "tables")).catch(() => {});
   }
 
-  await fs.mkdir(joinPath(vault, "tables"));
+  if (json) await fs.mkdir(joinPath(vault, "tables"));
   for (const collection of project.collections) {
     const parts = colVaultSegments(collection.folderPath, collection.name);
+    const path = joinPath(vault, "tables", `${parts.join('/')}.json`);
+    if (!json) {
+      // JSON turned off: remove this table's file (only the one the app wrote).
+      if (await fs.exists(path)) await fs.deleteFile(path).catch(() => {});
+      continue;
+    }
     if (parts.length > 1) {
       await fs.mkdir(joinPath(vault, "tables", parts.slice(0, -1).join('/')));
     }
-    await fs.write(
-      joinPath(vault, "tables", `${parts.join('/')}.json`),
-      JSON.stringify(buildCollectionExport(collection, project.collections), null, 2),
-    );
+    await fs.write(path, JSON.stringify(buildCollectionExport(collection, project.collections), null, 2));
   }
 
-  await fs.mkdir(joinPath(vault, "documents"));
+  if (md) await fs.mkdir(joinPath(vault, "documents"));
   for (const doc of project.documents) {
     const parts = docVaultSegments(doc.folderPath, doc.title);
+    const path = joinPath(vault, "documents", `${parts.join('/')}.md`);
+    if (!md) {
+      if (await fs.exists(path)) await fs.deleteFile(path).catch(() => {});
+      continue;
+    }
     if (parts.length > 1) {
       await fs.mkdir(joinPath(vault, "documents", parts.slice(0, -1).join('/')));
     }
-    await fs.write(
-      joinPath(vault, "documents", `${parts.join('/')}.md`),
-      buildDocumentMarkdown(project, doc),
-    );
+    await fs.write(path, buildDocumentMarkdown(project, doc));
   }
+
+  // CSV, Godot, Unity, RPG Maker, Ink, Yarn: each in its own folder.
+  await writeExtraFormats(fs, vault, project).catch((e) => console.warn('engine formats:', e));
 
   // Clean up any empty folders left behind by renames/regroups
   await fs.pruneEmptyDirs(joinPath(vault, "assets")).catch(() => {});
@@ -225,10 +326,10 @@ export async function writeGameFiles(fs: VaultFs, vault: string, project: Projec
   await fs.pruneEmptyDirs(joinPath(vault, "documents")).catch(() => {});
 
   // Recreate explicitly-created (possibly empty) folders so they persist on disk.
-  for (const folder of project.documentFolders ?? []) {
+  if (md) for (const folder of project.documentFolders ?? []) {
     if (folder.length) await fs.mkdir(joinPath(vault, "documents", folder.map(toSlug).join('/'))).catch(() => {});
   }
-  for (const folder of project.collectionFolders ?? []) {
+  if (json) for (const folder of project.collectionFolders ?? []) {
     if (folder.length) await fs.mkdir(joinPath(vault, "tables", folder.map(toSlug).join('/'))).catch(() => {});
   }
 }

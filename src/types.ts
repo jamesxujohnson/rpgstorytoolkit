@@ -430,6 +430,24 @@ export interface Project {
   // Set on the WEB copy each time a desktop app pushes it, so the web app can show
   // "also on desktop, last synced …".
   desktopSync?: { at: string };
+
+  // Which engine files are written into the vault on save (and into the web "Engine
+  // files" ZIP). Absent = JSON + Markdown only, as before. See src/engineFormats.ts.
+  engineFormats?: EngineFormats;
+}
+
+// Engine file formats. "data" formats cover tables and conditions; "dialogue" formats
+// are scripts built from conditions; "documents" is Markdown. JSON / Markdown are the
+// tables/, conditions/ and documents/ folders; every other format has its own folder.
+export type EngineDataFormat = "json" | "csv" | "godot" | "unity" | "rpgmaker";
+export type EngineDialogueFormat = "ink" | "yarn";
+export type EngineDocumentFormat = "md";
+export type EngineChoice = "godot" | "unity" | "unreal" | "gamemaker" | "rpgmaker" | "other";
+export interface EngineFormats {
+  data?: EngineDataFormat[];
+  dialogue?: EngineDialogueFormat[];
+  documents?: EngineDocumentFormat[];
+  engine?: EngineChoice; // the "I'm making my game in" pick (only a UI hint)
 }
 
 export type Profile = {

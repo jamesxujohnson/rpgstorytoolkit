@@ -122,6 +122,7 @@ export function buildNativeMenuSpec(s: NativeMenuState, t: (key: string) => stri
     },
     sep,
     item("conditions", t("file.conditions")),
+    item("engineFiles", t("file.engineFiles")),
     item("aiConnect", t("ai.menu")),
     {
       kind: "sub",
