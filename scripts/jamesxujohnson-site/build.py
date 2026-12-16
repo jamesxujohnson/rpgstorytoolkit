@@ -10,6 +10,7 @@ Upload with upload.sh (see README.md); it never deletes server files.
 """
 import html, json, os, re, shutil, sys
 from i18n import LANGS, LANG_NAMES, HTML_LANG, OG_LOCALE, RTL, T
+from gear_data import GEAR_PATH, GEAR_LASTMOD, AMAZON_TAG, GEAR, G, SECTIONS, FAVOURITES, HOTSPOTS, HISTORY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'site')
@@ -20,7 +21,7 @@ THEME_KEY = 'jxj_theme'
 LANG_KEY = 'jxj_lang'
 EMAIL = 'hello@evenrift.com'
 YEAR = 2026
-LASTMOD = '2026-12-13'
+LASTMOD = '2026-12-16'
 V = '20261213'  # cache-buster for CSS-referenced assets
 
 URL = {
@@ -49,8 +50,8 @@ def rpgst_url(lang):
     return 'https://rpgstorytoolkit.com/' + ('' if lang == 'en' else lang + '/')
 
 
-def page_url(lang):
-    return SITE + '/' + ('' if lang == 'en' else lang + '/')
+def page_url(lang, path=''):
+    return SITE + '/' + ('' if lang == 'en' else lang + '/') + path
 
 
 def esc(s):
@@ -225,6 +226,8 @@ def body_script(t):
             "var h=a.getAttribute('href')||'',lb=(a.getAttribute('data-name')||a.textContent||'').trim().slice(0,30),"
             "sc=a.closest('[data-sec]'),sec=sc?sc.getAttribute('data-sec'):'other';"
             "var host=(h.split('/')[2]||'').replace(/^www\\./,'');"
+            "var gi=a.closest('[data-gear]');"
+            "if(gi){ev('gear_click',{item:gi.getAttribute('data-gear'),store:gi.getAttribute('data-store'),section:sec});if(gi.getAttribute('data-store')!=='rpgst')return;}"
             "if(/^mailto:/.test(h))ev('contact_click',{section:sec});"
             "else if(host==='evenrift.com')ev('click_evenrift',{link_text:lb,section:sec});"
             "else if(host==='rpgstorytoolkit.com')ev('click_rpgst',{link_text:lb,section:sec});"
@@ -254,16 +257,16 @@ def card(href, img, px, ico, name, tag, desc, cta, w, h):
             f'<span class="cta">{esc(cta)} {CTA_ARROW}</span></span></a>')
 
 
-def lang_menu(lang):
+def lang_menu(lang, path=''):
     items = ''.join(
-        f'<li><a href="/{"" if l == "en" else l + "/"}" hreflang="{HTML_LANG[l]}" lang="{HTML_LANG[l]}" data-lang="{l}"'
+        f'<li><a href="/{"" if l == "en" else l + "/"}{path}" hreflang="{HTML_LANG[l]}" lang="{HTML_LANG[l]}" data-lang="{l}"'
         f'{" aria-current=\"page\"" if l == lang else ""}>{esc(LANG_NAMES[l])}</a></li>' for l in LANGS)
     return f'<details class="lang"><summary aria-label="{esc(T[lang]["lang"])}: {esc(LANG_NAMES[lang])}">{GLOBE}<span>{esc(LANG_NAMES[lang])}</span></summary><ul>{items}</ul></details>'
 
 
-def alternates():
-    out = ''.join(f'<link rel="alternate" hreflang="{HTML_LANG[l]}" href="{page_url(l)}">' for l in LANGS)
-    return out + f'<link rel="alternate" hreflang="x-default" href="{page_url("en")}">'
+def alternates(path=''):
+    out = ''.join(f'<link rel="alternate" hreflang="{HTML_LANG[l]}" href="{page_url(l, path)}">' for l in LANGS)
+    return out + f'<link rel="alternate" hreflang="x-default" href="{page_url("en", path)}">'
 
 
 def json_ld(lang):
@@ -287,7 +290,7 @@ def json_ld(lang):
     return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '</script>'
 
 
-def head(lang, title, desc, canonical, extra_css, robots='index, follow, max-image-preview:large', seo=True):
+def head(lang, title, desc, canonical, extra_css, robots='index, follow, max-image-preview:large', seo=True, path='', ld=None):
     t = T[lang]
     out = ['<!DOCTYPE html>',
            f'<html lang="{HTML_LANG[lang]}" dir="{"rtl" if lang in RTL else "ltr"}">',
@@ -306,7 +309,7 @@ def head(lang, title, desc, canonical, extra_css, robots='index, follow, max-ima
            '<link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>',
            ]
     if seo:
-        out += [f'<link rel="canonical" href="{canonical}">', alternates(),
+        out += [f'<link rel="canonical" href="{canonical}">', alternates(path),
                 '<meta property="og:type" content="profile">',
                 '<meta property="profile:first_name" content="James"><meta property="profile:last_name" content="Xu-Johnson">',
                 f'<meta property="og:site_name" content="James Xu-Johnson">',
@@ -324,7 +327,7 @@ def head(lang, title, desc, canonical, extra_css, robots='index, follow, max-ima
                 f'<meta name="twitter:description" content="{esc(desc)}">',
                 f'<meta name="twitter:image" content="{SITE}/assets/img/og.jpg">',
                 '<link rel="me" href="https://bsky.app/profile/jamesxujohnson.com"><link rel="me" href="https://github.com/jamesxujohnson">',
-                json_ld(lang)]
+                ld if ld is not None else json_ld(lang)]
     out.append(f'<style>{BASE_CSS}{extra_css}</style></head>')
     return '\n'.join(out)
 
@@ -340,16 +343,17 @@ def cookie_bar(t):
             f'<button type="button" id="cookie-yes" class="yes">{esc(t["yes"])}</button></div></div>')
 
 
-def footer(lang):
+def footer(lang, path=''):
     t = T[lang]
     return (f'<footer><span>© {YEAR} James Xu-Johnson</span><a href="/privacy.html">{esc(t["privacy"])}</a>'
-            f'<button type="button" class="lnk" id="cookie-open">{esc(t["cookies"])}</button>{lang_menu(lang)}</footer>')
+            f'<button type="button" class="lnk" id="cookie-open">{esc(t["cookies"])}</button>{lang_menu(lang, path)}</footer>')
 
 
 def home(lang):
     t = T[lang]
     groups = [
         ('me', t['me'], [
+            'GEAR',
             ('youtube', 'YouTube', 'James Xu-Johnson', icon('youtube')),
             ('bluesky', 'Bluesky', '@jamesxujohnson.com', icon('bluesky')),
             ('x', 'X', '@jamesxujohnson', icon('x')),
@@ -382,6 +386,8 @@ def home(lang):
         for r in rows:
             if r == 'STEAM':
                 items += steam_row(t)
+            elif r == 'GEAR':
+                items += gear_row(lang)
             else:
                 key, name, sub, ico = r
                 href = 'mailto:' + EMAIL if key == 'email' else URL[key]
@@ -394,6 +400,212 @@ def home(lang):
             f'<div class="links" id="links" tabindex="-1">{cards}{secs}</div>'
             f'{footer(lang)}</main>{cookie_bar(t)}{body_script(t)}</body></html>')
     return head(lang, t['title'], t['desc'], page_url(lang), HOME_CSS) + body
+
+
+# ---------- Gear I use (/gear/) ----------
+def line_icon(paths, size=22):
+    return (f'<svg class="ico" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{paths}</svg>')
+
+
+GEAR_ICONS = {
+  'laptop': '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  'monitor': '<rect x="2.5" y="4" width="19" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  'pen': '<path d="M15.5 4.5l4 4L9 19H5v-4z"/><path d="M13.5 6.5l4 4"/>',
+  'keyboard': '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  'switch': '<rect x="5" y="9" width="14" height="10" rx="2"/><path d="M9 9V6h6v3M12 3v3"/>',
+  'mouse': '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/>',
+  'camera': '<rect x="8" y="2" width="8" height="8" rx="4"/><circle cx="12" cy="6" r="1.6"/><rect x="9" y="11" width="6" height="11" rx="1.5"/>',
+  'mic': '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>',
+  'code': '<path d="M8 8l-5 4 5 4M16 8l5 4-5 4M13.5 5l-3 14"/>',
+  'grid': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h4v4H7zM13 13h4v4h-4z"/>',
+  'film': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/>',
+  'play': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 8.5v7l5.5-3.5z"/>',
+  'remote': '<rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="14.5" r="3"/><path d="M10 6.5h.01M14 6.5h.01"/>',
+  'headphones': '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
+}
+GEAR_HOME_ICON = line_icon('<rect x="2.5" y="4" width="19" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', 20)
+INFO_ICON = ('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">'
+             '<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>')
+IN_ARROW = ('<svg class="ico chev flip" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>')
+
+GEAR_CSS = """
+.gw{max-width:1000px;margin:0 auto;padding:0 24px;text-align:start}
+.top{padding:22px 0 0}
+.top a{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--text2)}
+.top a:hover{color:var(--ink)}
+.hd{padding:30px 0 4px}
+.hd h1{margin:0 0 6px;font-size:44px}
+.hd p{color:var(--text2);max-width:580px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 4px}
+.chip{border:1px solid var(--line);background:var(--paper);color:var(--text2);border-radius:99px;padding:9px 15px;font:600 14px/1 var(--sans);cursor:pointer}
+.chip:hover{border-color:var(--text3)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.disc{font-size:12.5px;color:var(--text3);margin-top:12px;max-width:640px}
+.hero{position:relative;margin:24px 0 0}
+.hero .ph{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--line);aspect-ratio:3/2;background:var(--paper)}
+.hero .ph>img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
+.hero .ph::after{content:"";position:absolute;inset:auto 0 0 0;height:30%;background:linear-gradient(transparent,rgba(10,8,6,.7));pointer-events:none}
+.cap{position:absolute;inset-inline:22px;bottom:16px;z-index:2;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;pointer-events:none}
+.cap b{font:500 26px/1.15 var(--serif);color:#f3ece0}
+.cap span{color:#d6ccbd;font-size:13px}
+.dot{position:absolute;z-index:3;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#f3ece0;color:#16130f;display:grid;place-items:center;font:700 13px/1 var(--sans);box-shadow:0 0 0 6px rgba(243,236,224,.22);transition:transform .15s}
+.dot:hover,.dot:focus-visible{transform:scale(1.12)}
+.dot .tt{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#f3ece0;color:#16130f;font-weight:600;font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s}
+.dot:hover .tt,.dot:focus-visible .tt{opacity:1}
+.hist{position:absolute;z-index:4;top:14px;right:14px;width:300px;border-radius:14px;overflow:hidden;background:#0c0a08;border:1px solid rgba(255,255,255,.18);box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.hist .st{position:relative;aspect-ratio:16/9}
+.hist video,.hist .st img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hist .st img{opacity:0;transition:opacity .8s}
+.hist .st img.on{opacity:.72}
+.hist .hb{display:flex;align-items:center;gap:8px;padding:8px 10px;color:#f3ece0;font-size:13px;font-weight:600}
+.hist .yr{margin-inline-start:auto;font:600 12px/1 var(--sans);color:#16130f;background:#f3ece0;border-radius:99px;padding:5px 8px;min-width:44px;text-align:center}
+.hist .yr:empty{display:none}
+.hist button{background:none;border:0;color:#d6ccbd;cursor:pointer;padding:2px;display:grid;place-items:center}
+.hist button .i-play,.hist.paused button .i-pause{display:none}
+.hist.paused button .i-play{display:block}
+h2.sh{font:500 26px/1.2 var(--serif);margin:44px 0 4px}
+p.ss{color:var(--text3);font-size:14px;margin-bottom:16px}
+.feat{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.pc{display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden;transition:transform .15s,border-color .15s;scroll-margin-top:20px}
+.pc:hover{transform:translateY(-3px);border-color:var(--text3)}
+.pc:target{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pc .im{position:relative;aspect-ratio:4/3;display:grid;place-items:center;color:var(--ink);background:linear-gradient(160deg,var(--paper2),var(--bg))}
+.feat .pc .im{aspect-ratio:16/10}
+.pc .im .ico{width:52px;height:52px;opacity:.85}
+.feat .pc .im .ico{width:70px;height:70px}
+.pc .im .app{width:60px;height:60px;image-rendering:pixelated;border-radius:14px}
+.pc .bd{display:flex;flex-direction:column;gap:6px;padding:14px 16px 16px;flex:1}
+.pc .k{font:600 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--text3)}
+[lang=zh-Hans] .pc .k,[lang=ja] .pc .k,[lang=hi] .pc .k,[lang=ar] .pc .k{letter-spacing:0}
+.pc b{font-size:16px;line-height:1.3;font-weight:600}
+.feat .pc b{font-size:18px}
+.pc .nt{color:var(--text2);font-size:14px;line-height:1.45}
+.pc .btn{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-radius:10px;font-weight:600;font-size:14px;background:var(--ink);color:var(--bg)}
+.pc .btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.pc.mine{border-color:var(--accent)}
+.badge{position:absolute;top:12px;inset-inline-start:12px;background:var(--accent);color:#16130f;font:700 11px/1 var(--sans);letter-spacing:.03em;padding:6px 9px;border-radius:99px}
+html[data-theme=light] .badge{color:#fffaf1}
+.gw[data-f]:not([data-f=all]) .fav-block{display:none}
+.gw[data-f=all] .pc.is-fav{display:none}
+.grid .pc[hidden]{display:none}
+footer{margin-top:56px}
+@media (max-width:900px){.grid{grid-template-columns:repeat(3,1fr)}.feat{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:720px){.gw{padding:0 16px}.hd h1{font-size:34px}.feat{grid-template-columns:repeat(2,1fr);gap:10px}.feat .pc b{font-size:16px}.grid{grid-template-columns:repeat(2,1fr);gap:10px}
+ .hero .ph{aspect-ratio:4/3}.dot{width:26px;height:26px;margin:-13px 0 0 -13px}.cap b{font-size:21px}.cap span{display:none}
+ .hist{position:relative;top:auto;right:auto;width:auto;margin-top:12px}.pc .bd{padding:12px}.pc .nt{font-size:13px}}
+@media (prefers-reduced-motion:reduce){.hist .st img{transition:none}}
+"""
+
+
+def amazon_url(words, asin):
+    from urllib.parse import quote_plus
+    url = f'https://www.amazon.com/dp/{asin}' if asin else 'https://www.amazon.com/s?k=' + quote_plus(words)
+    if AMAZON_TAG:
+        url += ('&' if '?' in url else '?') + 'tag=' + AMAZON_TAG
+    return url
+
+
+def gear_row(lang):
+    g = G[lang]
+    href = '/' + ('' if lang == 'en' else lang + '/') + GEAR_PATH
+    return (f'<li><a class="l" href="{href}" data-name="{esc(G["en"]["row"])}"><span class="ib">{GEAR_HOME_ICON}</span>'
+            f'<b>{esc(g["row"])}</b><small>{esc(g["row_sub"])}</small>{IN_ARROW}</a></li>')
+
+
+def gear_link(lang, item):
+    """href, rel, button text, button is secondary"""
+    g, t = G[lang], T[lang]
+    s_, key, name, ico, store, target, asin = item
+    if store == 'amazon':
+        return amazon_url(target, asin), ('sponsored noopener' if AMAZON_TAG else 'noopener'), g['buy'], False
+    if store == 'rpgst':
+        return rpgst_url(lang) + '?ref=8UVNVJ6F', 'noopener', t['rp_cta'], False
+    return target, 'noopener', store, True
+
+
+def gear_card(lang, item, badge='', fav=False, hidden_fav=False):
+    g = G[lang]
+    s_, key, name, ico, store, target, asin = item
+    href, rel, btn, alt = gear_link(lang, item)
+    pic = (f'<img class="app" src="/assets/img/{ico[4:]}" alt="" width="60" height="60">' if ico.startswith('img:')
+           else line_icon(GEAR_ICONS[ico], 52))
+    cls = 'pc' + (' mine' if store == 'rpgst' else '') + (' is-fav' if hidden_fav else '')
+    sec_label = {'soft': g['soft'], 'desk': g['desk'], 'film': g['film']}[s_]
+    idattr = '' if fav else f' id="g-{key}"'
+    return (f'<a class="{cls}"{idattr} href="{esc(href)}" target="_blank" rel="{rel}" data-gear="{key}" data-store="{esc(store)}" data-s="{s_}" data-name="{esc(name)}">'
+            f'<span class="im">{pic}{f"<span class=badge>{esc(badge)}</span>" if badge else ""}</span>'
+            f'<span class="bd"><span class="k">{esc(sec_label)}</span><b dir="ltr">{esc(name)}</b><span class="nt">{esc(g["n_" + key])}</span>'
+            f'<span class="btn{" alt" if alt else ""}">{esc(btn)} {OUT_ARROW}</span></span></a>')
+
+
+PAUSE_ICONS = ('<svg class="i-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+               '<svg class="i-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>')
+
+
+def gear_script(lang):
+    g = G[lang]
+    return ("<script>(function(){"
+            # filter chips
+            "var w=document.querySelector('.gw');document.querySelectorAll('.chip').forEach(function(c){c.addEventListener('click',function(){"
+            "var f=c.getAttribute('data-f');w.setAttribute('data-f',f);"
+            "document.querySelectorAll('.chip').forEach(function(o){o.setAttribute('aria-pressed',o===c?'true':'false');});"
+            "document.querySelectorAll('.grid .pc').forEach(function(p){p.hidden=!(f==='all'||p.getAttribute('data-s')===f);});"
+            "if(typeof gtag==='function')gtag('event','gear_filter',{filter:f});});});"
+            # desk history: photos fade over the video, one every 2.4 s
+            "var h=document.querySelector('.hist');if(!h)return;var ims=h.querySelectorAll('.st img'),yr=h.querySelector('.yr'),v=h.querySelector('video'),"
+            "b=h.querySelector('button'),i=-1,tm=null,rm=window.matchMedia('(prefers-reduced-motion: reduce)').matches;"
+            "function show(n){ims.forEach(function(m,k){m.classList.toggle('on',k===n);});yr.textContent=ims[n].getAttribute('data-y')||" + json.dumps(g['undated']) + ";}"
+            "function step(){i=(i+1)%ims.length;show(i);}"
+            "function play(){h.classList.remove('paused');b.setAttribute('aria-label'," + json.dumps(g['pause']) + ");try{v.play();}catch(e){}if(!tm){step();tm=setInterval(step,2400);}}"
+            "function pause(){h.classList.add('paused');b.setAttribute('aria-label'," + json.dumps(g['play']) + ");v.pause();clearInterval(tm);tm=null;}"
+            "b.addEventListener('click',function(){h.classList.contains('paused')?play():pause();});"
+            "if(rm){i=ims.length-1;show(i);pause();}"
+            "else if('IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&!h.classList.contains('paused'))play();else if(!e.isIntersecting&&tm){clearInterval(tm);tm=null;v.pause();}});}).observe(h);}"
+            "else play();"
+            "})();</script>")
+
+
+def gear(lang):
+    t, g = T[lang], G[lang]
+    by = {it[1]: it for it in GEAR}
+    fav_keys = [k for k, _ in FAVOURITES]
+    feat = ''.join(gear_card(lang, by[k], g[b], fav=True) for k, b in FAVOURITES)
+    grid = ''.join(gear_card(lang, it, hidden_fav=it[1] in fav_keys) for sec in SECTIONS for it in GEAR if it[0] == sec)
+    chips = ''.join(f'<button type="button" class="chip" data-f="{f}" aria-pressed="{"true" if f == "all" else "false"}">{esc(lab)}</button>'
+                    for f, lab in (('all', g['all_']), ('soft', g['soft']), ('desk', g['desk']), ('film', g['film'])))
+    disc = (f'<p class="disc">{esc(g["disc"])} {esc(g["disc_amazon"])}</p>' if AMAZON_TAG else '')
+    dots = ''.join(f'<a class="dot" href="#g-{k}" style="left:{x}%;top:{y}%" aria-label="{esc(by[k][2])}">{n}<span class="tt" dir="ltr">{esc(by[k][2])}</span></a>'
+                   for n, (k, x, y) in enumerate(HOTSPOTS, 1))
+    hist_imgs = ''.join(f'<img src="/assets/img/gear/h-{f}.webp" alt="" width="640" height="360" loading="lazy" decoding="async" data-y="{y}">' for f, y in HISTORY)
+    hist = (f'<div class="hist" role="group" aria-label="{esc(g["history"])}"><div class="st">'
+            f'<video src="/assets/img/gear/desk-history.mp4" poster="/assets/img/gear/desk-history.webp" muted loop playsinline preload="metadata" aria-hidden="true"></video>{hist_imgs}</div>'
+            f'<div class="hb"><button type="button" aria-label="{esc(g["pause"])}">{PAUSE_ICONS}</button><span>{esc(g["history"])}</span><span class="yr"></span></div></div>')
+    home_href = '/' + ('' if lang == 'en' else lang + '/')
+    url = page_url(lang, GEAR_PATH)
+    ld = '<script type="application/ld+json">' + json.dumps({
+        '@context': 'https://schema.org', '@type': 'CollectionPage', 'url': url, 'name': g['h1'],
+        'description': g['desc'], 'inLanguage': HTML_LANG[lang], 'dateModified': GEAR_LASTMOD,
+        'image': SITE + '/assets/img/gear/desk-2026.webp',
+        'author': {'@type': 'Person', '@id': SITE + '/#james', 'name': 'James Xu-Johnson', 'url': SITE + '/'},
+        'mainEntity': {'@type': 'ItemList', 'itemListElement': [
+            {'@type': 'ListItem', 'position': i + 1, 'name': it[2]} for i, it in enumerate(GEAR)]},
+    }, ensure_ascii=False, separators=(',', ':')) + '</script>'
+    back = ('<svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>')
+    body = (f'<body><a class="skip" href="#links">{esc(t["skip"])}</a>{theme_btn(t)}'
+            f'<div class="gw" data-f="all"><div class="top"><a href="{home_href}">{back}{esc(g["back"])}</a></div>'
+            f'<header class="hd"><h1>{esc(g["h1"])}</h1><p>{esc(g["intro"])}</p>'
+            f'<div class="chips" role="group" aria-label="{esc(g["h1"])}">{chips}</div>{disc}</header>'
+            f'<div class="fav-block"><div class="hero"><div class="ph"><img src="/assets/img/gear/desk-2026.webp" alt="{esc(g["my_desk"])}" width="1600" height="1200" fetchpriority="high">'
+            f'{dots}<div class="cap"><b>{esc(g["my_desk"])}</b><span>{esc(g["desk_hint"])}</span></div></div>{hist}</div>'
+            f'<section data-sec="gear-fav"><h2 class="sh">{esc(g["fav"])}</h2><p class="ss">{esc(g["fav_sub"])}</p><div class="feat">{feat}</div></section>'
+            f'<h2 class="sh">{esc(g["more"])}</h2><p class="ss">{esc(g["more_sub"])}</p></div>'
+            f'<section data-sec="gear-all" id="links" tabindex="-1"><div class="grid">{grid}</div></section>'
+            f'{footer(lang, GEAR_PATH)}</div>{cookie_bar(t)}{body_script(t)}{gear_script(lang)}</body></html>')
+    return head(lang, g['title'], g['desc'], url, HOME_CSS + GEAR_CSS, path=GEAR_PATH, ld=ld) + body
 
 
 def not_found():
@@ -501,6 +713,13 @@ def sitemap():
     <loc>{page_url(l)}</loc>
     <lastmod>{LASTMOD}</lastmod>{alt}
   </url>""" for l in LANGS)
+    galt = ''.join(f'\n    <xhtml:link rel="alternate" hreflang="{HTML_LANG[l]}" href="{page_url(l, GEAR_PATH)}"/>' for l in LANGS)
+    galt += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{page_url("en", GEAR_PATH)}"/>'
+    urls += ''.join(f"""
+  <url>
+    <loc>{page_url(l, GEAR_PATH)}</loc>
+    <lastmod>{GEAR_LASTMOD}</lastmod>{galt}
+  </url>""" for l in LANGS)
     urls += f"""
   <url>
     <loc>{SITE}/privacy.html</loc>
@@ -541,6 +760,10 @@ def llms():
 - GitHub: {URL['github']}
 - itch.io: {URL['itch']}
 - Email: {EMAIL}
+
+## Gear
+
+- [Gear I use]({page_url('en', GEAR_PATH)}): the computer, desk setup, camera and microphones James uses to make Evenrift and his videos.
 """
 
 
@@ -557,6 +780,7 @@ def main():
     os.makedirs(OUT)
     for l in LANGS:
         write(('' if l == 'en' else l + '/') + 'index.html', home(l))
+        write(('' if l == 'en' else l + '/') + GEAR_PATH + 'index.html', gear(l))
     write('404.html', not_found())
     write('privacy.html', privacy())
     write('.htaccess', HTACCESS)

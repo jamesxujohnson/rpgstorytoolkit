@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://jamesxujohnson.com/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -15,7 +15,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/zh/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -28,7 +28,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/es/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -41,7 +41,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/de/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -54,7 +54,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/pt/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -67,7 +67,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/hi/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -80,7 +80,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/ar/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -93,7 +93,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/ja/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -105,7 +105,111 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/"/>
   </url>
   <url>
+    <loc>https://jamesxujohnson.com/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
+    <loc>https://jamesxujohnson.com/zh/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
+    <loc>https://jamesxujohnson.com/es/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
+    <loc>https://jamesxujohnson.com/de/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
+    <loc>https://jamesxujohnson.com/pt/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
+    <loc>https://jamesxujohnson.com/hi/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
+    <loc>https://jamesxujohnson.com/ar/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
+    <loc>https://jamesxujohnson.com/ja/gear/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/gear/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/gear/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/gear/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://jamesxujohnson.com/de/gear/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://jamesxujohnson.com/pt/gear/"/>
+    <xhtml:link rel="alternate" hreflang="hi" href="https://jamesxujohnson.com/hi/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://jamesxujohnson.com/ar/gear/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jamesxujohnson.com/ja/gear/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
+  </url>
+  <url>
     <loc>https://jamesxujohnson.com/privacy.html</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-16</lastmod>
   </url>
 </urlset>
