@@ -11,7 +11,7 @@ import { MTLLoader } from "three/examples/jsm/loaders/MTLLoader.js";
 import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader.js";
-import { VOXLoader } from "three/examples/jsm/loaders/VOXLoader.js";
+import { VOXLoader, buildMesh as buildVoxMesh } from "three/examples/jsm/loaders/VOXLoader.js";
 import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { modelFormat, type ModelFormat, type ModelStats } from "./model3d";
@@ -114,9 +114,23 @@ export async function loadModel(input: LoadInput): Promise<LoadedModel> {
       break;
     }
     case "vox": {
-      const res = new VOXLoader(manager).parse(buffer) as unknown as { scene?: THREE.Object3D } | undefined;
-      if (!res?.scene) throw new Error("Couldn't read this MagicaVoxel file");
-      root = res.scene;
+      const res = new VOXLoader(manager).parse(buffer) as unknown as { scene?: THREE.Object3D | null; chunks?: unknown[] } | undefined;
+      if (res?.scene) root = res.scene;
+      else if (res?.chunks?.length) {
+        // Older MagicaVoxel files and some exporters (Goxel) have models but no scene graph:
+        // show each model, side by side along X like MagicaVoxel lays them out.
+        const group = new THREE.Group();
+        let x = 0;
+        for (const chunk of res.chunks) {
+          const mesh = buildVoxMesh(chunk as Parameters<typeof buildVoxMesh>[0]);
+          const box = new THREE.Box3().setFromObject(mesh);
+          const w = box.isEmpty() ? 0 : box.max.x - box.min.x;
+          mesh.position.x = x + w / 2 - (box.isEmpty() ? 0 : (box.min.x + box.max.x) / 2);
+          x += w + 2;
+          group.add(mesh);
+        }
+        root = group;
+      } else throw new Error("Couldn't read this MagicaVoxel file");
       break;
     }
   }
