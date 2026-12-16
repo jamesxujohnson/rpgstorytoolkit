@@ -90,6 +90,24 @@ async function writeAgentRegistry(list: RecentVault[]): Promise<void> {
   }
 }
 
+// What the local MCP server says about connected AI apps (~/.rpgstorytoolkit/assistants/,
+// see src/aiPresence.ts). Raw JSON per file; the caller parses it. Empty when none.
+export async function readAiPresenceFiles(): Promise<unknown[]> {
+  try {
+    const { homeDir } = await import('@tauri-apps/api/path');
+    const dir = joinPath(await homeDir(), AGENT_REGISTRY_DIR, 'assistants');
+    if (!(await invoke<boolean>('file_exists', { path: dir }))) return [];
+    const names = (await invoke<string[]>('list_dir', { path: dir })).filter((n) => n.endsWith('.json')).slice(0, 20);
+    const out: unknown[] = [];
+    for (const n of names) {
+      try { out.push(JSON.parse(await invoke<string>('read_file', { path: joinPath(dir, n) }))); } catch { /* half-written or odd: skip */ }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 // Refresh the registry once per launch (covers projects opened before this existed).
 export function syncAgentRegistry(): void {
   void writeAgentRegistry(getRecentVaults());

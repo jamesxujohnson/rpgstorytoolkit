@@ -9,6 +9,8 @@ import { track } from "./analytics";
 import { UiIcon } from "./appMenu";
 import { menuKeyNav } from "./menuKeys";
 import { MCP_URL, MCPB_URL } from "./AiConnectDialog";
+import { aiPresence, parsePresenceRecords, type AiPresence } from "./aiPresence";
+import { agoParts } from "./syncStatus";
 
 export const CLAUDE_CONNECTORS_URL = "https://claude.ai/settings/connectors";
 export const CHATGPT_PLUGINS_URL = "https://chatgpt.com/plugins";
@@ -67,6 +69,86 @@ const CopyAddress: React.FC = () => {
   );
 };
 
+/**
+ * Polls who's connected. `load` returns the raw records (desktop: the MCP server's
+ * files; web: the user's auth metadata) or undefined when there's nothing to check.
+ */
+function useAiPresence(load: (() => Promise<unknown>) | undefined, platform: "desktop" | "web", open: boolean): AiPresence[] {
+  const [raw, setRaw] = useState<unknown>(undefined);
+  const [now, setNow] = useState(() => Date.now());
+  const loadRef = useRef(load);
+  useEffect(() => { loadRef.current = load; }, [load]);
+  const enabled = !!load;
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      const fn = loadRef.current;
+      if (!fn) return;
+      fn().then((r) => { if (alive) { setRaw(r); setNow(Date.now()); } }, () => {});
+    };
+    tick();
+    const id = setInterval(tick, platform === "desktop" ? 15000 : 60000);
+    window.addEventListener("focus", tick);
+    return () => { alive = false; clearInterval(id); window.removeEventListener("focus", tick); };
+  }, [enabled, platform]);
+  // Fresh look when the menu opens.
+  useEffect(() => {
+    if (!open || !loadRef.current) return;
+    let alive = true;
+    loadRef.current().then((r) => { if (alive) { setRaw(r); setNow(Date.now()); } }, () => {});
+    return () => { alive = false; };
+  }, [open]);
+  return React.useMemo(() => (!enabled || raw === undefined ? [] : aiPresence(parsePresenceRecords(raw), platform, now)), [enabled, raw, platform, now]);
+}
+
+function useAgo() {
+  const { t } = useLang();
+  return (iso: string | null | undefined): string => {
+    const a = agoParts(iso);
+    if (!a) return "";
+    if (a.unit === "now") return t("ago.now");
+    if (a.unit === "day" && a.n === 1) return t("aim.yesterday");
+    return t(`ago.${a.unit}`).replace("{n}", String(a.n));
+  };
+}
+
+const listNames = (names: string[]) => names.join(", ");
+
+/** The status card at the top of the menu: green when an app is connected now. */
+const PresenceCard: React.FC<{ items: AiPresence[] }> = ({ items }) => {
+  const { t } = useLang();
+  const ago = useAgo();
+  if (!items.length) return null;
+  const live = items.filter((p) => p.live);
+  if (live.length) {
+    const first = live[0];
+    const sub = first.usedAt
+      ? t("aim.liveUsed").replace("{name}", listNames(live.map((p) => p.name))).replace("{ago}", ago(first.usedAt))
+      : t("aim.liveReady").replace("{name}", listNames(live.map((p) => p.name))).replace("{ago}", ago(first.connectedAt));
+    return (
+      <div className="aim-status is-live" role="status" data-testid="aim-status">
+        <span className="aim-dot is-live" aria-hidden="true" />
+        <span className="aim-status-text">
+          <span className="aim-status-title">{t("aim.connected")}</span>
+          <span className="aim-status-sub">{sub}</span>
+        </span>
+      </div>
+    );
+  }
+  const last = items[0];
+  return (
+    <div className="aim-status" role="status" data-testid="aim-status">
+      <span className="aim-dot" aria-hidden="true" />
+      <span className="aim-status-text">
+        <span className="aim-status-title">{t("aim.setUp").replace("{name}", last.name)}</span>
+        <span className="aim-status-sub">{t("aim.lastUsed").replace("{ago}", ago(last.usedAt ?? last.lastAt))}</span>
+      </span>
+    </div>
+  );
+};
+
 export const AiConnectMenu: React.FC<{
   isDesktop: boolean;
   isPro: boolean;
@@ -78,9 +160,15 @@ export const AiConnectMenu: React.FC<{
   onUpgrade: () => void;
   onSyncToWeb: () => void;
   onMore: () => void;
-}> = ({ isDesktop, isPro, synced, canConnect, openExternal, onUpgrade, onSyncToWeb, onMore }) => {
+  /** Raw "who's connected" records; leave out when there's nothing to check (web guests / free). */
+  loadPresence?: () => Promise<unknown>;
+}> = ({ isDesktop, isPro, synced, canConnect, openExternal, onUpgrade, onSyncToWeb, onMore, loadPresence }) => {
   const { t } = useLang();
   const [open, setOpen] = useState(false);
+  const presence = useAiPresence(loadPresence, isDesktop ? "desktop" : "web", open);
+  const liveNames = presence.filter((p) => p.live).map((p) => p.name);
+  const isLive = liveNames.length > 0;
+  const knownNames = new Set(presence.map((p) => p.name));
   const [app, setApp] = useState<AiApp | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -215,8 +303,17 @@ export const AiConnectMenu: React.FC<{
         <span className="aim-row-name">{which === "claude" ? "Claude" : "ChatGPT"}</span>
         <span className="aim-row-sub">{sub}</span>
       </span>
-      {!isDesktop && webNeedsPro && <span className="app-menu-badge">Pro</span>}
-      {isDesktop && which === "claude" && <span className="app-menu-badge is-free">{t("aim.free")}</span>}
+      {knownNames.has(which === "claude" ? "Claude" : "ChatGPT") ? (
+        <span className={"aim-conn" + (liveNames.includes(which === "claude" ? "Claude" : "ChatGPT") ? " is-live" : "")}>
+          <span className="aim-dot" aria-hidden="true" />
+          {liveNames.includes(which === "claude" ? "Claude" : "ChatGPT") ? t("aim.connectedBadge") : t("aim.setUpBadge")}
+        </span>
+      ) : (
+        <>
+          {!isDesktop && webNeedsPro && <span className="app-menu-badge">Pro</span>}
+          {isDesktop && which === "claude" && <span className="app-menu-badge is-free">{t("aim.free")}</span>}
+        </>
+      )}
       <UiIcon name="chevronRight" size={14} className="flip-rtl aim-row-chev" />
     </button>
   );
@@ -226,11 +323,11 @@ export const AiConnectMenu: React.FC<{
       <button
         ref={triggerRef}
         type="button"
-        className={"topbar-btn aim-trigger" + (open ? " is-open" : "")}
+        className={"topbar-btn aim-trigger" + (open ? " is-open" : "") + (isLive ? " is-live" : "")}
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="ai-connect-btn"
-        title={t("aim.button")}
+        title={isLive ? t("aim.liveTitle").replace("{name}", listNames(liveNames)) : t("aim.button")}
         onClick={() => {
           if (open) { close(); return; }
           track("ai_menu_opened", { platform });
@@ -245,7 +342,8 @@ export const AiConnectMenu: React.FC<{
           }
         }}
       >
-        <span className="aim-trigger-label">{t("aim.button")}</span>
+        {isLive && <span className="aim-dot is-live" aria-hidden="true" />}
+        <span className="aim-trigger-label">{isLive ? t("aim.buttonLive") : t("aim.button")}</span>
         <span className="aim-trigger-logos" aria-hidden="true">
           <span className="aim-chip is-claude"><ClaudeMark size={12} /></span>
           <span className="aim-chip is-chatgpt"><ChatGptMark size={12} /></span>
@@ -261,6 +359,7 @@ export const AiConnectMenu: React.FC<{
                 <div className="aim-intro-title"><UiIcon name="sparkle" size={14} />{t("aim.title")}</div>
                 <div className="aim-intro-body">{isDesktop ? t("aim.introDesktop") : t("aim.introWeb")}</div>
               </div>
+              <PresenceCard items={presence} />
               {row("claude", isDesktop ? t("aim.claudeSubDesktop") : t("aim.claudeSubWeb"))}
               {row("chatgpt", isDesktop ? t("aim.chatgptSubDesktop") : t("aim.chatgptSubWeb"))}
               <button

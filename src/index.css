@@ -2230,6 +2230,28 @@ th:hover .wv-btn.is-shown, th .wv-btn.is-shown:focus-visible, th .wv-btn.is-show
 .ws-line.is-banner .ws-line-text > span { font-size: 12.5px; }
 .ws-addr { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto; padding: 0; border: none; background: none; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .ws-addr:hover { text-decoration: underline; }
+
+/* "Your assistant is connected" (AiConnectMenu PresenceCard, trigger dot, row badge) */
+.aim-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--text-dim); flex-shrink: 0; display: inline-block; position: relative; }
+.aim-dot.is-live { background: #22a55b; box-shadow: 0 0 0 3px rgba(34,165,91,0.18); }
+.aim-dot.is-live::after { content: ""; position: absolute; inset: -3px; border-radius: inherit; border: 2px solid rgba(34,165,91,0.55); animation: aim-pulse 2.2s ease-out infinite; }
+@keyframes aim-pulse { 0% { transform: scale(0.7); opacity: 0.9; } 70%, 100% { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .aim-dot.is-live::after { animation: none; display: none; } }
+.aim-status { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border-2); background: var(--bg); }
+.aim-status.is-live { border-color: rgba(34,165,91,0.35); background: rgba(34,165,91,0.08); }
+.aim-status-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.aim-status-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.aim-status.is-live .aim-status-title { color: #1f9a54; }
+[data-theme="dark"] .aim-status.is-live .aim-status-title, :root:not([data-theme="light"]) .aim-status.is-live .aim-status-title { color: #4cd486; }
+.aim-status-sub { font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aim-conn { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; margin-inline-start: auto; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.aim-conn .aim-dot { width: 7px; height: 7px; }
+.aim-conn.is-live { color: #1f9a54; }
+.aim-conn.is-live .aim-dot { background: #22a55b; }
+:root:not([data-theme="light"]) .aim-conn.is-live { color: #4cd486; }
+.aim-row .aim-conn + .aim-row-chev { margin-inline-start: 6px; }
+.aim-trigger.is-live { border-color: rgba(34,165,91,0.45); }
+.aim-trigger > .aim-dot.is-live { width: 7px; height: 7px; box-shadow: none; }
 /* Offline (sync pill + panel note) */
 .sp-pill.is-off { border-style: dashed; color: var(--text-dim); }
 .sp-pill.is-off:hover, .sp-pill.is-off.is-open { color: var(--text); }

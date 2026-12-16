@@ -5,7 +5,7 @@ import type { Project } from "../types";
 import { TOOLS, ToolError, findTool, type ToolPlatform } from "./tools";
 
 export const SERVER_NAME = "rpg-story-toolkit";
-export const SERVER_VERSION = "1.0.2";
+export const SERVER_VERSION = "1.0.3";
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 export interface ProjectInfo {
@@ -31,6 +31,10 @@ export interface ProjectStore {
   save(loaded: LoadedProject, project: Project, summary: string): Promise<void>;
   // Optional gate run before every tool call (web: Pro check). Throw ToolError to refuse.
   beforeCall?(toolName: string): Promise<void>;
+  // Optional: told who connected (MCP initialize) and which tools were called, for the
+  // app's "Your assistant is connected" status (see src/aiPresence.ts).
+  onClient?(info: { name: string; version?: string }): void;
+  onTool?(toolName: string): void;
 }
 
 export const INSTRUCTIONS =
@@ -99,6 +103,8 @@ export async function handleRpc(msg: Rpc, store: ProjectStore): Promise<object |
     switch (msg.method) {
       case "initialize": {
         const asked = String(msg.params?.protocolVersion ?? "");
+        const ci = msg.params?.clientInfo;
+        if (ci && typeof ci.name === "string") store.onClient?.({ name: ci.name.slice(0, 80), version: typeof ci.version === "string" ? ci.version.slice(0, 40) : undefined });
         return ok(msg.id, {
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: { listChanged: false } },
@@ -112,6 +118,7 @@ export async function handleRpc(msg: Rpc, store: ProjectStore): Promise<object |
         return ok(msg.id, { tools: toolList(store.readOnly) });
       case "tools/call": {
         const name = String(msg.params?.name ?? "");
+        store.onTool?.(name.slice(0, 60));
         try {
           return ok(msg.id, await callTool(store, name, msg.params?.arguments ?? {}));
         } catch (e) {

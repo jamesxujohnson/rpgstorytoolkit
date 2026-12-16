@@ -20,6 +20,7 @@ export async function installFakeTauri(page: Page) {
         const p = args.path ? norm(args.path) : "";
         switch (cmd) {
           case "plugin:dialog|open": return "/home/me";
+          case "plugin:path|resolve_directory": return "/home/me";
           case "file_exists": return p in files || dirs.has(p);
           case "create_dir_all": { let cur = ""; for (const s of p.split("/").filter(Boolean)) { cur += "/" + s; dirs.add(cur); } return null; }
           case "write_file": files[p] = args.contents ?? args.content ?? ""; return null;

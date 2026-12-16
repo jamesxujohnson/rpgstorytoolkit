@@ -77,6 +77,7 @@ import {
   readExternalEditStamp,
   readVaultProject,
   syncAgentRegistry,
+  readAiPresenceFiles,
   detectVaultEngine,
   pullVaultRpgMaker,
   getRpgMakerProject,
@@ -13239,6 +13240,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             if (!isDesktop && !requireAccount("connect an AI assistant")) return;
             setAiConnectOpen(true);
           }}
+          loadPresence={
+            isDesktop
+              ? readAiPresenceFiles
+              : profile?.is_pro
+                ? () => supabase.auth.getUser().then((r) => r.data.user?.user_metadata?.rpgst_ai)
+                : undefined
+          }
         />
       </div>
 

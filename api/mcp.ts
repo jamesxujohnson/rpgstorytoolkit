@@ -10,6 +10,7 @@
 import { ConflictError, handleRpc, type LoadedProject, type ProjectInfo, type ProjectStore } from "../src/mcp/protocol";
 import { ToolError } from "../src/mcp/tools";
 import type { Project } from "../src/types";
+import { nextWebPresence, tokenClientId, type PresenceEvent } from "../src/aiPresence";
 
 export const config = { runtime: "edge" };
 
@@ -92,6 +93,26 @@ function makeStore(base: string, anonKey: string, token: string, userId: string)
   };
 }
 
+// Stamps user_metadata.rpgst_ai (at most every few minutes per app). Best effort: a
+// failure here never affects the request. The app reads it with auth.getUser().
+async function notePresence(base: string, anonKey: string, token: string, current: unknown, ev: PresenceEvent): Promise<void> {
+  const next = nextWebPresence(current, ev);
+  if (!next) return;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 2500);
+    await fetch(`${base}/auth/v1/user`, {
+      method: "PUT",
+      headers: { apikey: anonKey, authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ data: { rpgst_ai: next } }),
+      signal: ctl.signal,
+    });
+    clearTimeout(timer);
+  } catch {
+    /* ignore */
+  }
+}
+
 export default async function handler(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   // Stateless server: no server-initiated stream, no sessions to delete.
@@ -107,7 +128,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   const u = await fetch(`${base}/auth/v1/user`, { headers: { apikey: anonKey, authorization: `Bearer ${token}` } }).catch(() => null);
   if (!u || !u.ok) return unauthorized("Your sign-in has expired. Reconnect to RPG Story Toolkit.");
-  const user = (await u.json()) as { id?: string; is_anonymous?: boolean };
+  const user = (await u.json()) as { id?: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> };
   if (!user?.id) return unauthorized("Sign in to RPG Story Toolkit to connect.");
   if (user.is_anonymous) return unauthorized("Create an RPG Story Toolkit account to connect.");
 
@@ -119,14 +140,22 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const store = makeStore(base, anonKey, token, user.id);
+  // "Your assistant is connected" in the app: note which app this is and what it called.
+  const ev: PresenceEvent = { clientId: tokenClientId(token) };
+  store.onClient = (info) => { ev.client = info.name; ev.clientVersion = info.version; };
+  store.onTool = (name) => { ev.tool = name; };
+
+  let out: object | null;
   if (Array.isArray(body)) {
-    const out = [];
+    const list = [];
     for (const m of body) {
       const r = await handleRpc(m, store);
-      if (r) out.push(r);
+      if (r) list.push(r);
     }
-    return out.length ? json(out) : new Response(null, { status: 202, headers: CORS });
+    out = list.length ? list : null;
+  } else {
+    out = await handleRpc(body, store);
   }
-  const res = await handleRpc(body, store);
-  return res ? json(res) : new Response(null, { status: 202, headers: CORS });
+  await notePresence(base, anonKey, token, user.user_metadata?.rpgst_ai, ev);
+  return out ? json(out) : new Response(null, { status: 202, headers: CORS });
 }

@@ -21,6 +21,7 @@ import * as readline from "node:readline";
 import type { Project } from "../../src/types";
 import { ConflictError, handleRpc, type LoadedProject, type ProjectInfo, type ProjectStore } from "../../src/mcp/protocol";
 import { joinPath, syncRenames, writeGameFiles, type VaultFs } from "../../src/platform/vaultFiles";
+import { AI_HEARTBEAT_MS, presenceFileName, stampPresence, type AiPresenceRecord, type PresenceEvent } from "../../src/aiPresence";
 
 const log = (...a: unknown[]) => console.error("[rpgst-mcp]", ...a);
 
@@ -224,6 +225,54 @@ const store: ProjectStore = {
   },
 };
 
+// ── "Your assistant is connected" ────────────────────────────────────────────
+// ~/.rpgstorytoolkit/assistants/<client>.json says which app is connected and when it
+// last used a tool; the desktop app reads it for its Connect your AI menu. Written when
+// the app connects, every 30s while connected, after each tool call, and on disconnect.
+// Best effort: never blocks or fails a request.
+
+const PRESENCE_DIR = path.join(os.homedir(), ".rpgstorytoolkit", "assistants");
+let presence: AiPresenceRecord | undefined;
+let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+let presenceWrites: Promise<void> = Promise.resolve();
+function writePresence(rec: AiPresenceRecord): Promise<void> {
+  // One write at a time (they share a temp file name).
+  presenceWrites = presenceWrites.then(() => {
+    const file = path.join(PRESENCE_DIR, presenceFileName(rec.client));
+    const tmp = `${file}.${process.pid}.tmp`;
+    return fsp
+      .mkdir(PRESENCE_DIR, { recursive: true })
+      .then(() => fsp.writeFile(tmp, JSON.stringify({ ...rec, pid: process.pid }, null, 2), "utf8"))
+      .then(() => fsp.rename(tmp, file))
+      .catch((e) => log("presence:", e));
+  });
+  return presenceWrites;
+}
+
+function notePresence(ev: PresenceEvent): void {
+  if (!ev.client && !presence) return; // nothing to say until the app has introduced itself
+  presence = stampPresence(presence, ev);
+  void writePresence(presence);
+  if (!heartbeat) {
+    heartbeat = setInterval(() => {
+      if (!presence) return;
+      presence = { ...presence, seenAt: new Date().toISOString() };
+      void writePresence(presence);
+    }, AI_HEARTBEAT_MS);
+  }
+}
+
+store.onClient = (info) => notePresence({ client: info.name, clientVersion: info.version });
+store.onTool = (name) => notePresence({ tool: name });
+
+async function closePresence(): Promise<void> {
+  if (heartbeat) clearInterval(heartbeat);
+  if (!presence) return;
+  const at = new Date().toISOString();
+  await writePresence({ ...presence, seenAt: at, closedAt: at });
+}
+
 // ── stdio transport (newline-delimited JSON-RPC) ─────────────────────────────
 
 const send = (msg: unknown) => process.stdout.write(JSON.stringify(msg) + "\n");
@@ -251,6 +300,7 @@ rl.on("line", (line) => {
     if (res) send(res);
   });
 });
-rl.on("close", () => { void queue.then(() => process.exit(0)); });
+rl.on("close", () => { void queue.then(closePresence).then(() => process.exit(0)); });
+for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { void closePresence().then(() => process.exit(0)); });
 
 log(`ready${readOnly ? " (read-only)" : ""}; ${roots.length ? `vaults: ${roots.join(", ")}` : `using ${REGISTRY}`}`);
