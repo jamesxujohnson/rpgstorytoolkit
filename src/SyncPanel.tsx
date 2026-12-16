@@ -54,6 +54,9 @@ export interface SyncPanelProps {
   desktopAt?: string | null;
   webSavedLabel?: string;
   onGetDesktop?: () => void;
+  // The project is also open somewhere else (src/openHere.ts).
+  elsewhere?: { viewing: boolean; place: string } | null;
+  openNow?: React.ReactNode;
 }
 
 const SOURCE_LABEL: Record<SyncActivity["source"], string> = {
@@ -64,7 +67,7 @@ function Spinner() {
   return <span className="sp-spin" aria-hidden />;
 }
 
-export function SyncPill(props: { state: SyncPillState; platform: "desktop" | "web"; progress: SyncPanelProps["progress"]; lastSyncedAt: string | null; reviewCount: number; desktopAt?: string | null; unsaved?: boolean; open: boolean; onClick: () => void }) {
+export function SyncPill(props: { state: SyncPillState; platform: "desktop" | "web"; progress: SyncPanelProps["progress"]; lastSyncedAt: string | null; reviewCount: number; desktopAt?: string | null; unsaved?: boolean; elsewhere?: SyncPanelProps["elsewhere"]; open: boolean; onClick: () => void }) {
   const { t } = useLang();
   const ago = useAgo();
   const { state, progress } = props;
@@ -122,9 +125,26 @@ export function SyncPill(props: { state: SyncPillState; platform: "desktop" | "w
       }
     }
   }
+  // Open somewhere else too: a viewing copy says where the editing happens; the editing
+  // copy adds where else it's open to a calm state.
+  const el = props.elsewhere;
+  if (el && state !== "syncing" && state !== "review" && state !== "offline") {
+    if (el.viewing) {
+      icon = <UiIcon name="eye" size={14} />;
+      label = t("oh.pillViewing").replace("{place}", el.place);
+      tone = "";
+    } else if (state === "synced" || state === "local") {
+      // Calm states: where else it's open matters more (the panel has the sync details).
+      icon = <UiIcon name="globe" size={14} />;
+      label = t("oh.pillAlsoOnly").replace("{place}", el.place);
+    } else if (!tone) {
+      label = `${label} · ${t("oh.pillAlso").replace("{place}", el.place)}`;
+    }
+  }
   return (
     <button
       type="button"
+      data-elsewhere={el ? (el.viewing ? "viewing" : "editing") : undefined}
       className={`sp-pill ${tone} ${props.open ? "is-open" : ""}`}
       data-testid="sync-pill"
       data-state={state}
@@ -298,6 +318,7 @@ export function SyncPanel(props: SyncPanelProps) {
           </div>
         </div>
         {offlineNote}
+        {props.openNow && <Row icon="globe" title={t("oh.openNow")} lines={[]} testId="sync-row-open">{props.openNow}</Row>}
         {props.reviewCount > 0 && (
           <div className="sp-note" data-testid="sync-review-note">
             <UiIcon name="alert" size={15} />
@@ -380,7 +401,7 @@ export function SyncPanel(props: SyncPanelProps) {
   }
 
   return (
-    <div className="sp-wrap" ref={ref}>
+    <div className="sp-wrap" ref={ref} data-ro-allow>
       <SyncPill
         state={s}
         platform={props.platform}
@@ -389,6 +410,7 @@ export function SyncPanel(props: SyncPanelProps) {
         reviewCount={props.reviewCount}
         desktopAt={props.desktopAt}
         unsaved={props.unsaved}
+        elsewhere={props.elsewhere}
         open={props.open}
         onClick={() => props.onOpenChange(!props.open)}
       />

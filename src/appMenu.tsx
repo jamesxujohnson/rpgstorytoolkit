@@ -4,7 +4,7 @@ import React from "react";
 
 export type UiIconName =
   | "cube" | "floor" | "rotate" | "wireframe" | "bones" | "focus"
-  | "save" | "globe" | "settings" | "eyeOff" | "plus" | "conditions" | "replace" | "sparkle"
+  | "save" | "globe" | "settings" | "eye" | "eyeOff" | "plus" | "conditions" | "replace" | "sparkle"
   | "upload" | "download" | "export" | "chevronRight" | "chevronDown" | "chevronsUpDown"
   | "trash" | "layout" | "sidebar" | "sun" | "moon" | "monitor" | "timeline" | "map"
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
@@ -38,6 +38,7 @@ const P: Record<UiIconName, React.ReactNode> = {
       <path d="M17.5 17.5a10.7 10.7 0 0 1-15.4-5.1 1 1 0 0 1 0-.7 10.8 10.8 0 0 1 4.4-5.2M2 2l20 20" />
     </>
   ),
+  eye: <path d="M2.1 12.3a1 1 0 0 1 0-.7 10.8 10.8 0 0 1 19.8 0 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-19.8 0ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />,
   plus: <path d="M12 5v14M5 12h14" />,
   conditions: (
     <>

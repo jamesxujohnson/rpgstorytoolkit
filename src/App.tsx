@@ -89,6 +89,9 @@ import {
 } from "./platform";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
 import { SyncPanel, SyncToast, SyncWaysDialog, type SyncToastData, type SyncWay } from "./SyncPanel";
+import { useOpenHere, type OpenHereState } from "./useOpenHere";
+import { OpenHereBar, OpenNowLines } from "./OpenHereBar";
+import { editingSid, placeName } from "./openHere";
 import { SyncReview } from "./SyncReview";
 import { addActivity, activityStorageKey, openReviews, readActivity, resolveReview, syncPillState, type ReviewChoice, type SyncActivity } from "./syncStatus";
 import { webPlatform, getWebRowVersion, setWebRowVersion, fetchWebProjectRow, fetchWebRowUpdatedAt, WebProjectChangedError } from "./platform/web";
@@ -1181,6 +1184,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   const lastSavedJsonRef = useRef<string | null>(null);
   const autoSaveTimerRef = useRef<number | null>(null);
+  // Open in two places (src/openHere.ts): this copy is read-only while another one edits.
+  const viewOnlyRef = useRef(false);
+  const openHereRef = useRef<OpenHereState | null>(null);
   const pendingAutoSaveRef = useRef(false);
 
   // Desktop: auto-push to the linked web project shortly after each save (Pro only).
@@ -3946,7 +3952,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const extStampRef = useRef<{ key: string; stamp: string | null } | null>(null);
   const externalBusyRef = useRef(false);
 
-  const foldInOutsideCopy = (outsideRaw: Project, local?: Project): Project | null => {
+  const foldInOutsideCopy = (outsideRaw: Project, local?: Project, opts?: { replace?: boolean }): Project | null => {
     const current = local ?? projectRef.current;
     if (!current) return null;
     const outside = normalizeLoadedProject(outsideRaw);
@@ -3955,7 +3961,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try { base = lastSavedJsonRef.current ? (JSON.parse(lastSavedJsonRef.current) as Project) : null; } catch { base = null; }
     let next = outside;
     let conflicts: MergeConflict[] = [];
-    if (dirtyRef.current || JSON.stringify(current) !== lastSavedJsonRef.current) {
+    // A read-only copy (the project is being edited in another place) takes the
+    // editing copy's version as is: nothing typed here is meant to be kept.
+    const replace = !!opts?.replace || viewOnlyRef.current;
+    if (!replace && (dirtyRef.current || JSON.stringify(current) !== lastSavedJsonRef.current)) {
       const res = mergeProjects({
         baseLocal: base, baseWeb: base, local: current, webRaw: outside, webLocal: outside,
         copy: { label: "outside edit", idSuffix: "OUTSIDE" },
@@ -3998,7 +4007,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
 
   // Web: has the row moved on (MCP server, another tab, a desktop push)?
-  const checkWebOutsideEdit = async (): Promise<boolean> => {
+  const checkWebOutsideEdit = async (opts?: { replace?: boolean }): Promise<boolean> => {
     const rowId = projectRowId;
     if (isDesktop || !rowId || !projectRef.current) return false;
     const known = getWebRowVersion(rowId);
@@ -4007,15 +4016,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const row = await fetchWebProjectRow(rowId).catch(() => null);
     if (!row || rowId !== projectRowId) return false;
     setWebRowVersion(rowId, row.updatedAt);
-    foldInOutsideCopy(row.project);
+    foldInOutsideCopy(row.project, undefined, opts);
     return true;
   };
 
-  const checkOutsideEdit = async (): Promise<boolean> => {
+  const checkOutsideEdit = async (opts?: { replace?: boolean }): Promise<boolean> => {
     if (externalBusyRef.current || savingRef.current) return false;
     externalBusyRef.current = true;
     try {
-      return isDesktop ? !!(await checkVaultOutsideEdit()) : await checkWebOutsideEdit();
+      return isDesktop ? !!(await checkVaultOutsideEdit()) : await checkWebOutsideEdit(opts);
     } catch (e) {
       console.warn("outside-edit check failed", e);
       return false;
@@ -5081,6 +5090,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const s = autoSyncStateRef.current;
     if (!isDesktop || !s.enabled || !s.pro || !s.meta || s.offline) return;
     if (s.meta.accountId !== s.accountId) return; // signed into a different account
+    if (viewOnlyRef.current) return; // read-only here: the other copy edits
     if (s.webNewer) { void doAutoPull(); return; } // web is ahead: pull or merge instead of pushing
     const live = projectRef.current;
     if (!live) return;
@@ -5098,6 +5108,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         void syncPublishedWikiSnapshot(res.webProject);
         logActivity({ source: "you", key: "act.pushed" });
       });
+      openHereRef.current?.notifySaved();
     } catch (e: any) {
       // WEB_CONFLICT: the web changed since our baseline — leave it for the user to
       // resolve (the chip already flips to "newer on web" / "both changed"). Any other
@@ -5121,14 +5132,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // item by item (backed up first; anything edited on both sides is kept twice), but
   // only when there's a recorded baseline. Without one (older links) a merge can't tell
   // edits from deletions, so that case waits for "Sync now".
-  const doAutoPull = async () => {
+  // `force` (open in two places): pull even with auto-sync off, and while read-only,
+  // replace anything stray typed here instead of merging it.
+  const doAutoPull = async (opts?: { force?: boolean }) => {
     const s = autoSyncStateRef.current;
-    if (!isDesktop || !s.enabled || !s.pro || !s.meta || s.offline) return;
+    const force = !!opts?.force;
+    if (!isDesktop || (!s.enabled && !force) || !s.pro || !s.meta || s.offline) return;
     if (s.meta.accountId !== s.accountId) return;
     // Mid-edit/save: the post-save auto-sync calls back in here once things settle.
-    if (dirtyRef.current || savingRef.current || autoSyncingRef.current) return;
+    if ((dirtyRef.current && !viewOnlyRef.current) || savingRef.current || autoSyncingRef.current) return;
     const { webProjectId, accountId } = s.meta;
-    const unpushed = hasUnsyncedLocal(projectRef.current, s.meta);
+    const unpushed = !viewOnlyRef.current && hasUnsyncedLocal(projectRef.current, s.meta);
     if (unpushed && !(await getVaultSyncBase())) return; // "Both changed" → Sync now
     autoSyncingRef.current = true;
     try {
@@ -5926,6 +5940,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
       // Desktop Pro: quietly push to the linked web project shortly after saving.
       if (isDesktop) scheduleAutoSync();
+      // Web: copies open elsewhere (read-only) pick this save up right away.
+      else openHereRef.current?.notifySaved();
       return true;
     } catch (e: any) {
       setSaveMessage(`${t("status.saveFailed")}: ${e?.message ?? t("status.unknownError")}`);
@@ -5975,6 +5991,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       autoSaveTimerRef.current = null;
 
       if (!dirtyRef.current) return;
+      // Read-only here: the project is being edited in another place.
+      if (viewOnlyRef.current) return;
       // Web offline: a save can't reach the server. Keep the changes here and save on
       // reconnect (see the "online" effect) instead of showing "Save failed" each time.
       if (!isDesktop && typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -10042,10 +10060,134 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (project.engineFormats?.rmDatabase && Object.keys(project.engineFormats.rmDatabase).length) names.push(t("sp.rmDatabase"));
     return names;
   })();
+  // ── Open in two places ────────────────────────────────────────────────────────
+  // The same project open in the desktop app and a browser, or in two tabs: the copy
+  // opened (or picked with "Edit here instead") last edits; the others show its latest
+  // saves read-only. Handing over saves first (desktop also pushes), so nothing is merged.
+  const waitForIdleSync = async () => {
+    for (let i = 0; i < 80 && (savingRef.current || autoSyncingRef.current); i++) {
+      await new Promise((r) => window.setTimeout(r, 250));
+    }
+  };
+  // Desktop: is the web copy newer than our last sync, right now?
+  const webIsNewerNow = async (): Promise<boolean> => {
+    const meta = autoSyncStateRef.current.meta;
+    if (!isDesktop || !meta) return false;
+    try {
+      const { data } = await supabase.from("projects").select("updated_at").eq("id", meta.webProjectId).maybeSingle();
+      const webTs = data?.updated_at ? new Date(data.updated_at as string).getTime() : 0;
+      const localTs = meta.lastSyncedAt ? new Date(meta.lastSyncedAt).getTime() : 0;
+      // lastSyncedAt is the server's own updated_at from our last sync, so no tolerance.
+      return webTs > localTs;
+    } catch { return false; }
+  };
+  // Desktop: push now (even with auto-sync off) so the copy taking over gets everything.
+  const handoverPush = async () => {
+    const s = autoSyncStateRef.current;
+    if (!isDesktop || !s.pro || !s.meta || s.offline || s.meta.accountId !== s.accountId) return;
+    if (autoSyncTimerRef.current != null) { window.clearTimeout(autoSyncTimerRef.current); autoSyncTimerRef.current = null; }
+    await waitForIdleSync();
+    if (!hasUnsyncedLocal(projectRef.current, s.meta)) return;
+    autoSyncingRef.current = true;
+    try {
+      await withSyncBusy(async () => {
+        const res = await syncPushToWeb(s.meta!.webProjectId, s.meta!.accountId, { incremental: true });
+        await stampSynced(s.meta!.webProjectId, s.meta!.accountId, res.project, undefined, res.assetPaths, res.updatedAt, res.webProject);
+        void syncPublishedWikiSnapshot(res.webProject);
+        logActivity({ source: "you", key: "act.pushed" });
+      });
+    } catch (e) {
+      console.warn("push before handing over failed", e);
+      checkWebNewer();
+    } finally {
+      autoSyncingRef.current = false;
+    }
+  };
+  const realtimeClient = String(import.meta.env.VITE_SUPABASE_URL ?? "").includes(".test") ? null : supabase;
+  const openHereKey = isDesktop
+    ? (syncMeta && syncSession?.user?.id === syncMeta.accountId ? `${syncMeta.accountId}:${syncMeta.webProjectId}` : null)
+    : (userId && projectRowId ? `${userId}:${projectRowId}` : null);
+  const openHere = useOpenHere(openHereKey, isDesktop ? "desktop" : "web", {
+    onRelease: async () => {
+      if (autoSaveTimerRef.current != null) { window.clearTimeout(autoSaveTimerRef.current); autoSaveTimerRef.current = null; }
+      pendingAutoSaveRef.current = false;
+      await waitForIdleSync();
+      if (dirtyRef.current) await saveProjectToSupabase();
+      if (isDesktop) await handoverPush();
+    },
+    onTakeOver: async () => {
+      await waitForIdleSync();
+      if (isDesktop) {
+        if (await webIsNewerNow()) await doAutoPull({ force: true });
+      } else {
+        await checkOutsideEdit({ replace: true });
+      }
+    },
+    onSaved: () => {
+      if (!viewOnlyRef.current) return;
+      if (isDesktop) void webIsNewerNow().then((newer) => { if (newer) void doAutoPull({ force: true }); });
+      else void checkOutsideEdit({ replace: true });
+    },
+  }, realtimeClient);
+  openHereRef.current = openHere;
+  const viewOnly = !!openHereKey && (!openHere.editing || openHere.takingOver);
+  viewOnlyRef.current = viewOnly;
+  const [roNudge, setRoNudge] = useState(0);
+  // Read-only: typing, pasting and dropping into the project are stopped (the bar flashes
+  // instead). Search, menus, dialogs and the sync panel keep working.
+  useEffect(() => {
+    document.body.classList.toggle("rpgst-view-only", viewOnly);
+    if (!viewOnly) return;
+    const allowed = (el: EventTarget | null) => el instanceof Element && !!el.closest("[data-ro-allow], [role=dialog]");
+    const editable = (el: EventTarget | null) =>
+      el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    const block = (e: Event) => {
+      if (allowed(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setRoNudge((n) => n + 1);
+    };
+    const onInput = (e: Event) => { if (editable(e.target) || (e.target instanceof Node && (e.target as HTMLElement).parentElement?.isContentEditable)) block(e); };
+    const onKey = (e: KeyboardEvent) => {
+      if (!editable(e.target) || allowed(e.target)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (["enter", "backspace", "delete"].includes(k) || (mod && ["z", "y", "b", "i", "u", "x", "v", "l"].includes(k))) block(e);
+    };
+    const onDrop = (e: DragEvent) => { if (!allowed(e.target)) block(e); };
+    document.addEventListener("beforeinput", onInput, true);
+    document.addEventListener("paste", onInput, true);
+    document.addEventListener("cut", onInput, true);
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("drop", onDrop, true);
+    return () => {
+      document.body.classList.remove("rpgst-view-only");
+      document.removeEventListener("beforeinput", onInput, true);
+      document.removeEventListener("paste", onInput, true);
+      document.removeEventListener("cut", onInput, true);
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("drop", onDrop, true);
+    };
+  }, [viewOnly]);
+  const elsewhereNode = openHereKey && (viewOnly || openHere.takingOver) ? (
+    <OpenHereBar editor={openHere.editor} takingOver={openHere.takingOver} nudge={roNudge} onClaim={openHere.claim} />
+  ) : null;
+  const elsewherePill = openHere.peers.length
+    ? { viewing: !openHere.editing, place: placeName(openHere.editor ?? openHere.peers[openHere.peers.length - 1], t) }
+    : null;
+  const elsewhereOpenNow = openHere.peers.length ? (
+    <OpenNowLines
+      where={isDesktop ? "desktop" : "web"}
+      editing={openHere.editing}
+      peers={openHere.peers}
+      editorSid={openHere.editing ? null : editingSid(openHere.peers)}
+    />
+  ) : null;
+
   // Web: the pill shows only for projects that are also on the desktop app, or with
   // something to review (an AI assistant's edit kept twice).
   // Offline it always shows (web too), so there's one place that says so and what still works.
-  const showSyncPill = isDesktop ? !!project : !!project && (isOffline || (!isGuest && (!!project.desktopSync?.at || reviewItems.length > 0)));
+  const showSyncPill = isDesktop ? !!project : !!project && (isOffline || openHere.peers.length > 0 || (!isGuest && (!!project.desktopSync?.at || reviewItems.length > 0)));
   const syncPanelNode = showSyncPill && project ? (
     <SyncPanel
       platform={isDesktop ? "desktop" : "web"}
@@ -10084,6 +10226,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       unsaved={isDirty}
       webSavedLabel={isOffline && isDirty ? t("sp.offlineUnsaved") : lastSavedAt ? t("sp.savedAt").replace("{time}", new Date(lastSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : t("sp.webSavedAuto")}
       onGetDesktop={() => void platform.openExternal("https://rpgstorytoolkit.com/#download")}
+      elsewhere={elsewherePill}
+      openNow={elsewhereOpenNow}
     />
   ) : null;
   const syncOverlaysNode = (
@@ -15071,6 +15215,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           minHeight: 0,
         }}
       >
+        {elsewhereNode}
         {/* TOP: 3 panels row */}
         <div style={{ flex: 1, minHeight: 0 }}>
           <PanelGroup
