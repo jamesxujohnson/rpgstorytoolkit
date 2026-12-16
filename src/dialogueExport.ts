@@ -84,7 +84,8 @@ function serializeResult(project: Project, r: DatasetResult | undefined): any {
   return {
     kind: "column",
     collection: col?.name ?? r.collectionId,
-    record: row ? String(row.values["name"] || row.values["id"] || row.id) : r.entityId,
+    // The record's ID (since 0.1.17; it was the name, which isn't unique and changes).
+    record: row ? String(row.values["id"] || row.id) : r.entityId,
     field: field?.label ?? r.fieldId,
     type: fType,
     value: coerceTyped(fType, r.value),

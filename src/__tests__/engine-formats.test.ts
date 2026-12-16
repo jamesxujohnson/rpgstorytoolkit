@@ -155,16 +155,18 @@ describe("engine formats", () => {
   });
 
   // Found by compiling with inklecate 1.2.1 and YarnSpinner.Compiler 3.3.2 (Dec 2026).
-  it("record names with braces stay text in ink tags and Yarn commands", () => {
+  it("names with braces stay text in ink tags and Yarn commands, and records go by ID", () => {
     const p = seed();
     const items = p.collections.find((c) => c.name === "Items")!;
     const row = items.rows[0];
-    row.values.name = "Big {x} // sword > \\ \"q\"";
+    items.name = "Big {x} // sword > \\ \"q\"";
     const ds = { id: "q", name: "Q", fieldDefs: [], entries: [{ id: "e", fields: {}, result: { kind: "column" as const, collectionId: items.id, entityId: row.id, fieldId: "name", value: "{y}" } }] };
+    const id = String(row.values.id);
+    expect((buildDatasetFile(p, ds).results as any)._).toEqual([expect.objectContaining({ kind: "column", record: id })]);
     const ink = conditionInk(p, ds);
-    expect(ink).toContain("#record:Big \\{x\\} \\/\\/ sword > \\\\ \"q\"");
+    expect(ink).toContain(`#table:Big \\{x\\} \\/\\/ sword > \\\\ "q" #record:${id} #field:Name`);
     const yarn = conditionYarn(p, ds);
-    expect(yarn).toContain('<<rpgst_set Items "Big {"{"}x{"}"} // sword {">"} \\\\ \\"q\\"" Name "{"{"}y{"}"}">>');
+    expect(yarn).toContain(`<<rpgst_set "Big {"{"}x{"}"} // sword {">"} \\\\ \\"q\\"" ${id} Name "{"{"}y{"}"}">>`);
   });
 
   it("Ink and Yarn have one knot / node per scene with every line", () => {
