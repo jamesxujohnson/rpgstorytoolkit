@@ -59,7 +59,7 @@ export const AssetBrowser: React.FC<AssetBrowserProps> = ({
     return kindOf(rowId, it) === k;
   };
 
-  const counts: Record<AssetKindFilter, number> = { all: 0, image: 0, sprite: 0, audio: 0, other: 0 };
+  const counts: Record<AssetKindFilter, number> = { all: 0, image: 0, sprite: 0, model: 0, audio: 0, other: 0 };
   for (const g of groups) {
     const label = getRowLabel(g.row) + " " + String(g.row.values["id"] ?? "");
     for (const it of g.items) {
@@ -76,6 +76,7 @@ export const AssetBrowser: React.FC<AssetBrowserProps> = ({
     { k: "all", label: t("ab.all") },
     { k: "image", label: t("ab.images"), icon: "image" },
     { k: "sprite", label: t("ab.sprites"), icon: "film" },
+    { k: "model", label: t("ab.models"), icon: "cube" },
     { k: "audio", label: t("ab.audio"), icon: "music" },
     { k: "other", label: t("ab.other"), icon: "file" },
   ];

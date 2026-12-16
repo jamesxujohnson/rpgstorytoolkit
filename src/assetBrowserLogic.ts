@@ -1,7 +1,7 @@
 // Pure filter logic for the asset browser (kept apart so Vitest can test it without React).
 import type { AssetItem } from "./sprite";
 
-export type AssetKindFilter = "all" | "image" | "sprite" | "audio" | "other";
+export type AssetKindFilter = "all" | "image" | "sprite" | "model" | "audio" | "other";
 
 /** Case-insensitive match on the file name (or a sequence's name and its frame names) and the record's name/ID. */
 export function assetMatchesQuery(item: AssetItem, recordLabel: string, query: string): boolean {

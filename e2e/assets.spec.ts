@@ -179,3 +179,84 @@ test("numbered files that aren't an animation can be split apart and joined agai
   await page.keyboard.press("Escape");
   await expect(browser.getByTestId("asset-tile")).toHaveCount(2);
 });
+
+// A tiny animated glTF binary (a box with a "Bounce" clip), built here so the test needs no fixture file.
+function makeBoxGlb(): Buffer {
+  const pos = [-1, 0, -1, 1, 0, -1, 1, 2, -1, -1, 2, -1, -1, 0, 1, 1, 0, 1, 1, 2, 1, -1, 2, 1];
+  const idx = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5];
+  const times = [0, 0.5, 1];
+  const moves = [0, 0, 0, 0, 1, 0, 0, 0, 0];
+  const parts = [Buffer.from(new Float32Array(pos).buffer), Buffer.from(new Uint16Array(idx).buffer), Buffer.from(new Float32Array(times).buffer), Buffer.from(new Float32Array(moves).buffer)];
+  const offs: number[] = [];
+  let o = 0;
+  for (const p of parts) { offs.push(o); o += Math.ceil(p.length / 4) * 4; }
+  const bin = Buffer.alloc(o);
+  parts.forEach((p, i) => p.copy(bin, offs[i]));
+  const gltf = {
+    asset: { version: "2.0" },
+    scene: 0, scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "Box" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    animations: [{ name: "Bounce", channels: [{ sampler: 0, target: { node: 0, path: "translation" } }], samplers: [{ input: 2, output: 3 }] }],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: parts.map((p, i) => ({ buffer: 0, byteOffset: offs[i], byteLength: p.length })),
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 8, type: "VEC3", min: [-1, 0, -1], max: [1, 2, 1] },
+      { bufferView: 1, componentType: 5123, count: idx.length, type: "SCALAR" },
+      { bufferView: 2, componentType: 5126, count: 3, type: "SCALAR", min: [0], max: [1] },
+      { bufferView: 3, componentType: 5126, count: 3, type: "VEC3" },
+    ],
+  };
+  let json = Buffer.from(JSON.stringify(gltf));
+  json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
+  const header = Buffer.alloc(12);
+  header.writeUInt32LE(0x46546c67, 0); header.writeUInt32LE(2, 4); header.writeUInt32LE(12 + 8 + json.length + 8 + bin.length, 8);
+  const chunk = (type: number, data: Buffer) => { const h = Buffer.alloc(8); h.writeUInt32LE(data.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, data]); };
+  return Buffer.concat([header, chunk(0x4e4f534a, json), chunk(0x004e4942, bin)]);
+}
+
+test("a 3D model gets a preview with orbit tools, stats and its animation", async ({ page, sb }) => {
+  sb.signInAsPro();
+  await openApp(page);
+  await saveNow(page);
+  const row = sb.tables.projects[0] as any;
+  const chars = row.data.collections.find((c: any) => c.name === "Characters");
+  const aria = chars.rows.find((r: any) => r.values.id === "ARIA");
+  const mk = (id: string, name: string, bytes: Buffer) => {
+    const p = `${sb.user!.id}/${row.data.id}/${chars.id}/${aria.id}/${id}_${name}`;
+    sb.storage.set(`assets/${p}`, bytes);
+    return { id, name, mime: "application/octet-stream", size: bytes.length, path: p, createdAt: new Date().toISOString() };
+  };
+  aria.assets = [mk("m1", "crate.glb", makeBoxGlb()), mk("m2", "statue.blend", Buffer.from("BLENDER"))];
+  row.updated_at = sb.now();
+  await page.reload();
+  await expect(page.getByText("Getting started").first()).toBeVisible({ timeout: 30_000 });
+
+  await page.getByText("Characters", { exact: true }).first().click();
+  await page.getByTestId("table-view-assets").click();
+  const browser = page.getByTestId("asset-browser");
+  await expect(browser.getByTestId("asset-kind-model")).toContainText("1");
+  await browser.getByTestId("asset-kind-model").click();
+  await expect(browser.getByTestId("asset-tile")).toHaveCount(1);
+  await browser.getByTestId("asset-tile").first().click();
+
+  const stage = page.getByTestId("model-stage");
+  await expect(stage).toHaveAttribute("data-status", "ready", { timeout: 30_000 });
+  await expect(page.getByTestId("m3-stats")).toContainText("12"); // triangles
+  await expect(page.getByTestId("m3-clips")).toContainText("Bounce");
+  await expect(page.getByTestId("m3-transport")).toBeVisible();
+  // Display toggles say whether they're on; the keyboard shortcut does the same.
+  await expect(page.getByTestId("m3-wire")).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("m3-wire").click();
+  await expect(page.getByTestId("m3-wire")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("w");
+  await expect(page.getByTestId("m3-wire")).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("m3-view-front").click();
+  await expect(page.getByTestId("m3-view-front")).toHaveAttribute("aria-pressed", "true");
+
+  // A Blender file can't be previewed: the viewer says how to get one that can.
+  await page.keyboard.press("Escape");
+  await browser.getByTestId("asset-kind-all").click();
+  await browser.getByTestId("asset-tile").filter({ hasText: "statue.blend" }).click();
+  await expect(page.getByTestId("m3-unsupported")).toBeVisible();
+});

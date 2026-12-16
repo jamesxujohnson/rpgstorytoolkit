@@ -11,6 +11,8 @@ import {
   isImageAsset, isAudioAsset, isVideoAsset, looksLikePixelArt, formatBytes, parseSpriteSheetJson,
   type AssetItem, type FrameRect, type SpriteGrid,
 } from "./sprite";
+import { isModelAsset, isUnsupportedModel, modelFormat, formatLabel, formatCount, formatDims, formatClipTime, type ModelStats } from "./model3d";
+import { useModelThumb, ModelStage3D } from "./ModelView";
 
 /* ───────────────────────── image loading + detection ───────────────────────── */
 
@@ -158,9 +160,12 @@ const FrameCanvas: React.FC<{
 export type AssetUrlFn = (path: string) => string | undefined;
 
 /** Everything the thumb / viewer need to draw an item, with detection applied. */
-function useResolvedItem(item: AssetItem | null, getUrl: AssetUrlFn, sidecars: AssetFile[]) {
+function useResolvedItem(item: AssetItem | null, getUrl: AssetUrlFn, sidecars: AssetFile[], siblings: AssetFile[] = [], opts?: { noModelThumb?: boolean }) {
   const first = item ? (item.kind === "file" ? item.asset : item.frames[0]) : null;
   const isImg = !!first && isImageAsset(first);
+  const isModel = !!first && item?.kind === "file" && isModelAsset(first);
+  const model = useModelThumb(isModel && !opts?.noModelThumb ? first : null, siblings, getUrl);
+  const modelImg = useSpriteImage(model.thumb?.url, "", model.thumb?.url ?? "");
   const url = first && isImg ? getUrl(first.path) : undefined;
   const info = useSpriteImage(item?.kind === "file" && isImg ? url : undefined, first?.name ?? "", first ? first.path + ":" + first.size : "");
   const seqUrls = item?.kind === "seq" ? item.frames.map((f) => getUrl(f.path)) : [];
@@ -193,16 +198,23 @@ function useResolvedItem(item: AssetItem | null, getUrl: AssetUrlFn, sidecars: A
 
   let sources: Source[] = [];
   let durations: (number | undefined)[] | undefined;
-  if (item?.kind === "seq") sources = seqImgs.map((img) => ({ img }));
+  if (isModel) {
+    const th = model.thumb;
+    if (th && modelImg.img) {
+      sources = gridRects(th.size * th.frames, th.size, th.frames, 1).map((rect) => ({ img: modelImg.img, rect }));
+      if (th.frameMs) durations = sources.map(() => th.frameMs);
+    }
+  }
+  else if (item?.kind === "seq") sources = seqImgs.map((img) => ({ img }));
   else if (info.img && fromJson) { sources = fromJson.map((rect) => ({ img: info.img, rect })); durations = fromJson.map((f) => f.duration); }
   else if (info.img && grid) sources = gridRects(w, h, grid.cols, grid.rows, grid.frames).map((rect) => ({ img: info.img, rect }));
   else if (info.img) sources = [{ img: info.img }];
 
   const animated = sources.length > 1;
-  const smooth = settings?.smooth ?? !(w && h && looksLikePixelArt(item?.kind === "seq" ? w : (sources[0]?.rect?.w ?? w), item?.kind === "seq" ? h : (sources[0]?.rect?.h ?? h)));
+  const smooth = isModel ? true : settings?.smooth ?? !(w && h && looksLikePixelArt(item?.kind === "seq" ? w : (sources[0]?.rect?.w ?? w), item?.kind === "seq" ? h : (sources[0]?.rect?.h ?? h)));
   const fps = clampFps(settings?.fps ?? DEFAULT_FPS);
-  const kind: "sprite" | "image" | "audio" | "video" | "file" = !first ? "file" : animated ? "sprite" : isImg ? "image" : isAudioAsset(first) ? "audio" : isVideoAsset(first) ? "video" : "file";
-  return { first, url, w, h, sources, durations, animated, smooth, fps, kind, grid, detected: info.detected, fromJson: !!fromJson, failed: !!info.failed, settings };
+  const kind: "model" | "sprite" | "image" | "audio" | "video" | "file" = !first ? "file" : isModel ? "model" : animated ? "sprite" : isImg ? "image" : isAudioAsset(first) ? "audio" : isVideoAsset(first) ? "video" : "file";
+  return { first, url, w, h, sources, durations, animated, smooth, fps, kind, grid, detected: info.detected, fromJson: !!fromJson, failed: !!info.failed || !!model.failed, settings, modelStats: model.thumb?.stats ?? null, modelFps: model.thumb && !model.thumb.frameMs ? 12 : null };
 }
 
 /* ───────────────────────── thumbnail ───────────────────────── */
@@ -213,16 +225,18 @@ export const AssetThumb: React.FC<{
   item: AssetItem;
   getUrl: AssetUrlFn;
   sidecars?: AssetFile[];
+  /** The record's other files (textures a 3D model uses). */
+  siblings?: AssetFile[];
   size: number;
   play?: boolean;
   radius?: number;
   checker?: boolean;
-}> = ({ item, getUrl, sidecars = [], size, play = false, radius = 8, checker = true }) => {
-  const r = useResolvedItem(item, getUrl, sidecars);
+}> = ({ item, getUrl, sidecars = [], siblings, size, play = false, radius = 8, checker = true }) => {
+  const r = useResolvedItem(item, getUrl, sidecars, siblings ?? sidecars);
   const [frame] = usePlayback(r.sources.length, r.fps, play && r.animated, r.durations);
-  const icon = r.kind === "audio" ? "music" : r.kind === "video" ? "video" : "file";
+  const icon = r.kind === "audio" ? "music" : r.kind === "video" ? "video" : r.kind === "model" ? "cube" : "file";
   return (
-    <div className={checker && (r.kind === "image" || r.kind === "sprite") ? "ag-checker" : undefined}
+    <div className={checker && (r.kind === "image" || r.kind === "sprite") ? "ag-checker" : r.kind === "model" ? "m3-thumbbg" : undefined}
       style={{ width: size, height: size, borderRadius: radius, display: "grid", placeItems: "center", overflow: "hidden", flexShrink: 0 }}>
       {r.sources.length > 0 ? (
         <FrameCanvas src={r.sources[frame] ?? r.sources[0]} box={{ w: size - 8, h: size - 8 }} smooth={r.smooth} />
@@ -249,7 +263,7 @@ export const AssetStack: React.FC<{ assets: AssetFile[]; profileId?: string; get
   return (
     <span className="ag-stack">
       {shown.map((it) => (
-        <span key={it.key} className="ag-stack-item"><AssetThumb item={it} getUrl={getUrl} size={28} radius={6} checker={false} /></span>
+        <span key={it.key} className="ag-stack-item"><AssetThumb item={it} getUrl={getUrl} siblings={assets} size={28} radius={6} checker={false} /></span>
       ))}
       {more > 0 && <span className="ag-stack-item ag-stack-more">+{more}</span>}
     </span>
@@ -332,8 +346,8 @@ export const AssetGallery: React.FC<AssetActions & {
               onMouseEnter={() => setHover(it.key)} onMouseLeave={() => setHover((h) => (h === it.key ? null : h))}
               onContextMenu={(e) => { if (it.kind !== "file") return; e.preventDefault(); setMenu({ id: a.id, x: e.clientX, y: e.clientY }); }}>
               <button type="button" className="ag-tile-img ag-checker" onClick={() => onOpen(it.key)} aria-label={t("common.open") + " " + name}>
-                <AssetThumb item={it} getUrl={getUrl} sidecars={sidecars} size={isList ? 44 : size} play={hover === it.key} checker={false} />
-                {!isList && <TileBadge item={it} getUrl={getUrl} sidecars={sidecars} isIcon={isIcon} />}
+                <AssetThumb item={it} getUrl={getUrl} sidecars={sidecars} siblings={assets} size={isList ? 44 : size} play={hover === it.key} checker={false} />
+                {!isList && <TileBadge item={it} getUrl={getUrl} sidecars={sidecars} siblings={assets} isIcon={isIcon} />}
               </button>
               {it.kind === "file" && (
                 <span className="ag-qa">
@@ -351,9 +365,9 @@ export const AssetGallery: React.FC<AssetActions & {
                 ) : (
                   <b dir="auto" onDoubleClick={() => it.kind === "file" && setRenaming(a.id)}>{name}</b>
                 )}
-                <span><TileMeta item={it} getUrl={getUrl} sidecars={sidecars} /></span>
+                <span><TileMeta item={it} getUrl={getUrl} sidecars={sidecars} siblings={assets} /></span>
               </div>
-              {isList && <span className="ag-row-badge"><TileBadge item={it} getUrl={getUrl} sidecars={sidecars} isIcon={isIcon} /></span>}
+              {isList && <span className="ag-row-badge"><TileBadge item={it} getUrl={getUrl} sidecars={sidecars} siblings={assets} isIcon={isIcon} /></span>}
             </div>
           );
         })}
@@ -389,18 +403,24 @@ export const AssetGallery: React.FC<AssetActions & {
   );
 };
 
-const TileBadge: React.FC<{ item: AssetItem; getUrl: AssetUrlFn; sidecars: AssetFile[]; isIcon: boolean }> = ({ item, getUrl, sidecars, isIcon }) => {
+const TileBadge: React.FC<{ item: AssetItem; getUrl: AssetUrlFn; sidecars: AssetFile[]; siblings: AssetFile[]; isIcon: boolean }> = ({ item, getUrl, sidecars, siblings, isIcon }) => {
   const { t } = useLang();
-  const r = useResolvedItem(item, getUrl, sidecars);
+  const r = useResolvedItem(item, getUrl, sidecars, siblings);
   if (isIcon) return <span className="ag-badge is-icon"><UiIcon name="star" size={10} />{t("asset.iconTag")}</span>;
+  if (r.kind === "model") return <span className="ag-badge is-3d"><UiIcon name="cube" size={10} />3D{r.modelStats && r.modelStats.clips.length > 0 ? <> · <UiIcon name="play" size={8} />{r.modelStats.clips.length}</> : null}</span>;
   if (r.animated) return <span className="ag-badge"><UiIcon name="play" size={9} />{t("ag.frames").replace("{n}", String(r.sources.length))}</span>;
   return null;
 };
 
-const TileMeta: React.FC<{ item: AssetItem; getUrl: AssetUrlFn; sidecars: AssetFile[] }> = ({ item, getUrl, sidecars }) => {
+const TileMeta: React.FC<{ item: AssetItem; getUrl: AssetUrlFn; sidecars: AssetFile[]; siblings: AssetFile[] }> = ({ item, getUrl, sidecars, siblings }) => {
   const { t } = useLang();
-  const r = useResolvedItem(item, getUrl, sidecars);
+  const r = useResolvedItem(item, getUrl, sidecars, siblings);
   const a = r.first!;
+  if (r.kind === "model") {
+    const f = modelFormat(a.name);
+    const st = r.modelStats;
+    return <>{f ? formatLabel(f) : typeLabel(a.name)}{st ? <> · <bdi>{t("m3.trisN").replace("{n}", formatCount(st.triangles))}</bdi></> : <> · <bdi>{formatBytes(a.size)}</bdi></>}</>;
+  }
   if (item.kind === "seq") return <>{t("ag.seqMeta").replace("{n}", String(item.frames.length))}</>;
   if (r.animated) {
     const f = r.sources[0]?.rect;
@@ -467,11 +487,16 @@ export const AssetViewer: React.FC<AssetActions & {
   const items = useMemo(() => buildAssetItems(assets), [assets]);
   const idx = Math.max(0, items.findIndex((i) => i.key === openKey || (i.kind === "seq" && i.frames.some((f) => f.id === openKey))));
   const item = items[idx] ?? null;
-  const r = useResolvedItem(item, getUrl, sidecars);
+  const r = useResolvedItem(item, getUrl, sidecars, assets);
+  // A model's thumbnail is a strip of frames too; only sprites get the sprite transport.
+  const spriteAnim = r.animated && r.kind === "sprite";
+  const [modelStats, setModelStats] = useState<ModelStats | null>(null);
+  const [clipPick, setClipPick] = useState<{ index: number; n: number } | null>(null);
+  const [activeClip, setActiveClip] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [sheetView, setSheetView] = useState(false);
-  const [frame, setFrame] = usePlayback(r.sources.length, r.fps, playing && r.animated && !sheetView, r.durations);
+  const [frame, setFrame] = usePlayback(r.sources.length, r.fps, playing && spriteAnim && !sheetView, r.durations);
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState({ w: 600, h: 400 });
   const iconAsset = assets.find((a) => a.id === profileId);
@@ -494,9 +519,9 @@ export const AssetViewer: React.FC<AssetActions & {
     if (e.key === "Escape") { e.preventDefault(); onClose(); }
     else if (e.key === "ArrowRight") { e.preventDefault(); go(rtl ? -1 : 1); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); go(rtl ? 1 : -1); }
-    else if (e.key === " " && r.animated) { e.preventDefault(); setPlaying((p) => !p); }
-    else if (e.key === "," && r.animated) step(-1);
-    else if (e.key === "." && r.animated) step(1);
+    else if (e.key === " " && spriteAnim) { e.preventDefault(); setPlaying((p) => !p); }
+    else if (e.key === "," && spriteAnim) step(-1);
+    else if (e.key === "." && spriteAnim) step(1);
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyRef.current(e);
@@ -508,7 +533,7 @@ export const AssetViewer: React.FC<AssetActions & {
   const a = r.first;
   const isFile = item.kind === "file";
   const name = item.kind === "seq" ? item.name : a.name;
-  const fullSheet: Source | null = r.sources[0]?.img && isFile && r.animated ? { img: r.sources[0].img } : null;
+  const fullSheet: Source | null = r.sources[0]?.img && isFile && spriteAnim ? { img: r.sources[0].img } : null;
   const showSheet = sheetView && !!fullSheet;
   const cur = showSheet ? fullSheet! : r.sources[frame] ?? r.sources[0];
   const reasonText = r.fromJson ? t("ag.detJson") : r.grid?.reason === "manual" ? t("ag.detManual") : r.grid?.reason === "gaps" ? t("ag.detGaps") : r.grid?.reason === "name" ? t("ag.detName") : t("ag.detShape");
@@ -529,7 +554,7 @@ export const AssetViewer: React.FC<AssetActions & {
           <b dir="auto">{recordLabel}</b>
           <span className="muted">/</span>
           <b dir="auto" className="av-name">{name}</b>
-          {r.animated && <span className="av-pill"><UiIcon name="film" size={13} />{t("ag.sprite")}</span>}
+          {spriteAnim && <span className="av-pill"><UiIcon name="film" size={13} />{t("ag.sprite")}</span>}
           <span style={{ marginInlineStart: "auto" }} className="muted">{t("ag.nOfM").replace("{n}", String(idx + 1)).replace("{m}", String(items.length))}</span>
           <button type="button" className="av-ib" onClick={() => go(-1)} title={t("ag.prevFile")} aria-label={t("ag.prevFile")}><UiIcon name="chevronLeft" className="flip-rtl" /></button>
           <button type="button" className="av-ib" onClick={() => go(1)} title={t("ag.nextFile")} aria-label={t("ag.nextFile")}><UiIcon name="chevronRight" className="flip-rtl" /></button>
@@ -540,22 +565,25 @@ export const AssetViewer: React.FC<AssetActions & {
             {items.map((it, i) => (
               <button key={it.key} type="button" className={"av-strip-t" + (i === idx ? " is-on" : "")} onClick={() => onNavigate(it.key)}
                 title={it.kind === "seq" ? it.name : it.asset.name}>
-                <AssetThumb item={it} getUrl={getUrl} sidecars={sidecars} size={64} radius={6} />
+                <AssetThumb item={it} getUrl={getUrl} sidecars={sidecars} siblings={assets} size={64} radius={6} />
               </button>
             ))}
           </div>
           <div className="av-stage-col">
-            <div className="av-stage ag-checker" ref={stageRef}>
-              {r.kind === "audio" ? (
+            <div className={"av-stage " + (r.kind === "model" ? "m3-stagebg" : "ag-checker")} ref={stageRef}>
+              {r.kind === "model" ? (
+                <ModelStage3D asset={a} assets={assets} getUrl={getUrl} onStats={setModelStats} clipPick={clipPick} onClipChange={setActiveClip} />
+              ) : r.kind === "audio" ? (
                 <div className="av-media"><UiIcon name="music" size={42} /><audio controls src={getUrl(a.path)} style={{ width: 420 }} /></div>
               ) : r.kind === "video" ? (
                 <video controls src={getUrl(a.path)} style={{ maxWidth: "100%", maxHeight: "100%" }} />
               ) : r.kind === "file" ? (
-                <div className="av-media"><UiIcon name="file" size={42} /><span>{typeLabel(a.name)} · {formatBytes(a.size)}</span>
+                <div className="av-media"><UiIcon name={isUnsupportedModel(a) ? "cube" : "file"} size={42} /><span>{typeLabel(a.name)} · {formatBytes(a.size)}</span>
+                  {isUnsupportedModel(a) && <span className="m3-unsup" data-testid="m3-unsupported">{t("m3.unsupported")}</span>}
                   <button type="button" className="ag-btn" onClick={() => void downloadAsset(a, getUrl)}><UiIcon name="download" size={15} />{t("ag.download")}</button></div>
               ) : cur ? (
                 <div className="av-canvas-wrap" data-testid="asset-viewer-canvas" data-frame={showSheet ? "sheet" : String(frame)} data-frames={r.sources.length}>
-                  <FrameCanvas src={cur} box={stage} zoom={zoom} smooth={r.smooth} grid={showSheet ? { cols, rows } : null} style={{ outline: r.animated && !showSheet ? "1px dashed rgba(79,140,255,.55)" : undefined }} />
+                  <FrameCanvas src={cur} box={stage} zoom={zoom} smooth={r.smooth} grid={showSheet ? { cols, rows } : null} style={{ outline: spriteAnim && !showSheet ? "1px dashed rgba(79,140,255,.55)" : undefined }} />
                 </div>
               ) : r.failed ? (
                 <div className="av-media"><UiIcon name="image" size={42} /><span>{t("alert.openAssetFailed")}</span></div>
@@ -578,7 +606,7 @@ export const AssetViewer: React.FC<AssetActions & {
                 </div>
               )}
             </div>
-            {r.animated && (
+            {spriteAnim && (
               <div className="av-trans" dir="ltr">
                 <button type="button" className="av-ib" onClick={() => step(-1)} title={t("ag.prevFrame") + " (,)"} aria-label={t("ag.prevFrame")}><UiIcon name="stepBack" /></button>
                 <button type="button" className="av-play" onClick={() => { setSheetView(false); setPlaying((p) => !p); }} aria-label={playing ? t("ag.pause") : t("ag.play")} title={(playing ? t("ag.pause") : t("ag.play")) + " (Space)"} data-testid="asset-play">
@@ -610,6 +638,46 @@ export const AssetViewer: React.FC<AssetActions & {
               {r.w && r.h ? <>{r.w}×{r.h} px · </> : null}{typeLabel(a.name)} · {formatBytes(item.kind === "seq" ? item.frames.reduce((s, f) => s + (f.size || 0), 0) : a.size)}
               {IS_DESKTOP && <><br /><span className="av-path">{a.path}</span></>}
             </div>
+            {r.kind === "model" && (() => {
+              const fmt = modelFormat(a.name);
+              const st = modelStats;
+              const row = (label: string, value: React.ReactNode) => <><dt>{label}</dt><dd dir="ltr">{value}</dd></>;
+              return (
+                <>
+                  <div className="av-det"><UiIcon name="cube" size={15} /><span><b>{t("m3.detTitle").replace("{format}", fmt ? formatLabel(fmt) : typeLabel(a.name))}</b><br />{t("m3.controlsTip")}</span></div>
+                  {st ? (
+                    <dl className="m3-stats" data-testid="m3-stats">
+                      {row(t("m3.triangles"), formatCount(st.triangles))}
+                      {row(t("m3.vertices"), formatCount(st.vertices))}
+                      {row(t("m3.meshes"), st.meshes)}
+                      {row(t("m3.materials"), st.materials)}
+                      {row(t("m3.textures"), st.textures)}
+                      {st.bones > 0 && row(t("m3.bonesN"), st.bones)}
+                      {row(t("m3.size"), formatDims(st.size))}
+                    </dl>
+                  ) : <div className="av-note">{t("m3.loading")}</div>}
+                  {st && st.missing.length > 0 && (
+                    <div className="m3-warn" role="note" data-testid="m3-missing">
+                      <b>{t("m3.missingTitle").replace("{n}", String(st.missing.length))}</b>
+                      <ul dir="ltr">{st.missing.slice(0, 6).map((m) => <li key={m}>{m}</li>)}{st.missing.length > 6 && <li>…</li>}</ul>
+                      <span>{t("m3.missingTip")}</span>
+                    </div>
+                  )}
+                  {st && st.clips.length > 0 && (
+                    <div className="av-field">
+                      <span className="av-lbl">{t("m3.animations").replace("{n}", String(st.clips.length))}</span>
+                      <div className="m3-clips" data-testid="m3-clips">
+                        {st.clips.map((c, i) => (
+                          <button key={i} type="button" className={"m3-cliprow" + (i === activeClip ? " is-on" : "")} aria-current={i === activeClip || undefined} onClick={() => setClipPick({ index: i, n: Date.now() })}>
+                            <UiIcon name="play" size={11} /><span dir="auto">{c.name}</span><span className="muted" dir="ltr">{formatClipTime(c.duration)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             {item.kind === "seq" && (
               <>
                 <div className="av-det"><UiIcon name="wand" size={15} /><span><b>{t("ag.detSeqTitle").replace("{n}", String(item.frames.length))}</b><br />{t("ag.detSeq")}</span></div>
@@ -630,7 +698,7 @@ export const AssetViewer: React.FC<AssetActions & {
             )}
             {isFile && isImageAsset(a) && (
               <>
-                {r.animated ? (
+                {spriteAnim ? (
                   <div className="av-det" data-testid="asset-detected"><UiIcon name="wand" size={15} /><span><b>{t("ag.detTitle").replace("{n}", String(r.sources.length)).replace("{w}", String(Math.round(frameW))).replace("{h}", String(Math.round(frameH)))}</b><br />{reasonText}</span></div>
                 ) : (
                   <div className="av-note">{r.settings?.notSprite ? t("ag.markedPicture") : t("ag.notDetected")}</div>
@@ -655,7 +723,7 @@ export const AssetViewer: React.FC<AssetActions & {
                   <input type="checkbox" className="av-tog" checked={!!r.settings?.notSprite} onChange={(e) => setSprite({ notSprite: e.target.checked || undefined })} data-testid="asset-not-sprite" /></label>
               </>
             )}
-            {r.animated && <div className="av-hint">{t("ag.fpsNote")}</div>}
+            {spriteAnim && <div className="av-hint">{t("ag.fpsNote")}</div>}
             <div className="av-acts">
               {isImageAsset(a) && (
                 <button type="button" className="app-menu-item" disabled={a.id === profileId} onClick={() => onSetIcon(a.id)}>
@@ -691,10 +759,10 @@ const ViewerRename: React.FC<{ name: string; onRename: (base: string) => void }>
 };
 
 /** Renders nothing; tells the asset browser what an item turned out to be (sprite detection is async). */
-export type AssetKind = "image" | "sprite" | "audio" | "other";
+export type AssetKind = "image" | "sprite" | "model" | "audio" | "other";
 export const AssetKindProbe: React.FC<{ item: AssetItem; getUrl: AssetUrlFn; sidecars: AssetFile[]; onKind: (key: string, kind: AssetKind) => void }> = ({ item, getUrl, sidecars, onKind }) => {
-  const r = useResolvedItem(item, getUrl, sidecars);
-  const kind: AssetKind = r.kind === "sprite" ? "sprite" : r.kind === "image" ? "image" : r.kind === "audio" ? "audio" : "other";
+  const r = useResolvedItem(item, getUrl, sidecars, [], { noModelThumb: true });
+  const kind: AssetKind = r.kind === "sprite" ? "sprite" : r.kind === "image" ? "image" : r.kind === "model" ? "model" : r.kind === "audio" ? "audio" : "other";
   useEffect(() => { onKind(item.key, kind); }, [item.key, kind, onKind]);
   return null;
 };

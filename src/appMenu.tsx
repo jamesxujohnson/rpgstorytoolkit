@@ -3,6 +3,7 @@
 import React from "react";
 
 export type UiIconName =
+  | "cube" | "floor" | "rotate" | "wireframe" | "bones" | "focus"
   | "save" | "globe" | "settings" | "eyeOff" | "plus" | "conditions" | "replace" | "sparkle"
   | "upload" | "download" | "export" | "chevronRight" | "chevronDown" | "chevronsUpDown"
   | "trash" | "layout" | "sidebar" | "sun" | "moon" | "monitor" | "timeline" | "map"
@@ -154,6 +155,12 @@ const P: Record<UiIconName, React.ReactNode> = {
   splitView: <path d="M3 4h18v16H3zM12 4v16" />,
   swap: <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />,
   video: <path d="M3 6h13v12H3zM16 10l5-3v10l-5-3" />,
+  cube: <path d="M12 2.5 3.5 7v10l8.5 4.5 8.5-4.5V7zM3.5 7l8.5 4.5L20.5 7M12 11.5v10" />,
+  floor: <path d="M2 19 6.5 8h11L22 19zM4.2 13.5h15.6M10 8l-1.6 11M14 8l1.6 11" />,
+  rotate: <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />,
+  wireframe: <path d="M12 2.5 3.5 7v10l8.5 4.5 8.5-4.5V7zM3.5 7l17 10M20.5 7l-17 10M12 2.5v19" />,
+  bones: <path d="M12 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM12 7v7M7 10h10M12 14l-3.5 6.5M12 14l3.5 6.5" />,
+  focus: <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />,
 };
 
 export const UiIcon: React.FC<{ name: UiIconName; size?: number; className?: string; style?: React.CSSProperties }> = ({ name, size = 16, className, style }) => (
