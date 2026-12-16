@@ -14,10 +14,11 @@ test.beforeEach(async ({ context }) => {
 test("a new guest builds their own world and lands in it", async ({ page, sb }) => {
   await page.goto("/");
   await expect(page.getByTestId("welcome-flow")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("welcome-kind-tabletop").click();
+  await page.getByTestId("welcome-kind-rpg").click();
   await page.getByTestId("welcome-world").fill("Ashenreach");
   await page.getByTestId("welcome-premise").fill("A drowned kingdom where the tide gods have gone silent.");
   await page.getByRole("radio", { name: "Dark fantasy" }).click();
+  await page.getByRole("radio", { name: "Godot" }).click();
   await page.getByTestId("welcome-next").click();
   await page.getByTestId("welcome-character").fill("Mara Vell");
   await page.getByTestId("welcome-place").fill("Saltmere");
@@ -33,11 +34,13 @@ test("a new guest builds their own world and lands in it", async ({ page, sb }) 
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("guest-chip")).toBeVisible();
 
-  // Saved as the project: NPCs / Locations / Factions, the example is gone.
+  // Saved as the project: an RPG's tables, the example is gone.
   await expect.poll(() => sb.savedProject()?.name).toBe("Ashenreach");
   const saved = sb.savedProject();
-  expect(saved.collections.map((c: any) => c.name)).toEqual(["NPCs", "Locations", "Factions"]);
-  expect(saved.documents.map((d: any) => d.title)).toEqual(["Session 1", "World notes"]);
+  expect(saved.collections.map((c: any) => c.name)).toEqual(["Characters", "Locations", "Items", "Quests"]);
+  expect(saved.documents.map((d: any) => d.title)).toEqual(["Act 1", "World notes"]);
+  expect(saved.datasets.map((d: any) => d.name)).toEqual(["Dialogue"]);
+  expect(saved.documents[1].content).toContain("Engine: Godot");
 
   // The starter docs don't use up the guest's 3 free documents.
   const newDoc = page.getByTitle("New document").first();

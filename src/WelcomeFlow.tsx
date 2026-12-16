@@ -1,24 +1,27 @@
 import React from "react";
 import { useLang } from "./i18n";
 import { starterTextFor } from "./platform/starterText";
-import type { StarterAnswers, StarterKind } from "./platform/starterProject";
+import { starterPlan, STARTER_TABLE_COLORS, type GameKind, type StarterAnswers } from "./platform/starterProject";
 import { track } from "./analytics";
 
-// First-run welcome (web): three short steps about the visitor's own world, then a
+// First-run welcome: three short steps about the visitor's own game, then a
 // short "building" screen, then the app opens on a project made from the answers
 // (src/platform/starterProject.ts). Replaces the old persona pop-up for brand-new
 // guests. Styles: the `wf-*` block at the end of src/index.css.
 
-type Card = { id: StarterKind | "explore"; icon: string };
+// Step 1 asks what kind of game (RPG Story Toolkit is for game developers).
+type Card = { id: GameKind | "explore"; icon: string };
 const CARDS: Card[] = [
-  { id: "video-games", icon: "🎮" },
-  { id: "tabletop", icon: "🎲" },
-  { id: "books", icon: "📚" },
-  { id: "screen", icon: "🎬" },
-  { id: "fun", icon: "✨" },
+  { id: "rpg", icon: "⚔️" },
+  { id: "action", icon: "🕹️" },
+  { id: "narrative", icon: "💬" },
+  { id: "strategy", icon: "♟️" },
+  { id: "other", icon: "🎮" },
   { id: "explore", icon: "🧭" },
 ];
 const SETTINGS = ["highFantasy", "darkFantasy", "scifi", "horror", "cozy", "modern", "historical", "other"] as const;
+// Engine names stay as they are in every language; "other" is translated.
+const ENGINES = ["Godot", "Unity", "Unreal", "GameMaker", "RPG Maker", "other"] as const;
 
 // Gentle embers rising behind the page. Positions are fixed per mount.
 const Embers: React.FC = () => {
@@ -47,10 +50,11 @@ export const WelcomeFlow: React.FC<{
   const { t, lang } = useLang();
   const T = starterTextFor(lang);
   const [step, setStep] = React.useState<1 | 2 | 3 | 4>(1);
-  const [kind, setKind] = React.useState<StarterKind | null>(null);
+  const [kind, setKind] = React.useState<GameKind | null>(null);
   const [world, setWorld] = React.useState("");
   const [premise, setPremise] = React.useState("");
   const [setting, setSetting] = React.useState<(typeof SETTINGS)[number] | null>(null);
+  const [engine, setEngine] = React.useState<(typeof ENGINES)[number] | null>(null);
   const [character, setCharacter] = React.useState("");
   const [who, setWho] = React.useState("");
   const [place, setPlace] = React.useState("");
@@ -69,9 +73,10 @@ export const WelcomeFlow: React.FC<{
   }, [mode, onCancel]);
 
   const settingLabel = setting && setting !== "other" ? t("wf.setting." + setting) : "";
+  const engineLabel = engine === "other" ? t("wf.engine.other") : engine ?? "";
   const answers = (skipWho = false): StarterAnswers => ({
-    kind: kind ?? "fun",
-    world, premise, setting: settingLabel,
+    kind: kind ?? "other",
+    world, premise, setting: settingLabel, engine: engineLabel,
     character: skipWho ? "" : character, characterWho: skipWho ? "" : who,
     place: skipWho ? "" : place, placeKind: skipWho ? "" : placeKind,
   });
@@ -89,14 +94,15 @@ export const WelcomeFlow: React.FC<{
     window.setTimeout(() => setStep(2), 220);
   };
 
-  const tables = (() => {
-    const k = kind ?? "fun";
-    const people = k === "tabletop" ? T.tables.npcs : T.tables.characters;
-    const places = k === "books" ? T.tables.places : T.tables.locations;
-    const third = k === "video-games" ? T.tables.items : k === "screen" ? null : T.tables.factions;
-    return { people, places, third };
-  })();
-  const mainTitle = kind === "tabletop" ? T.docs.session : kind === "screen" ? T.docs.episode : T.docs.chapter;
+  // Same tables and first document as the project this builds (starterPlan).
+  const plan = starterPlan(kind ?? "other");
+  const tables = {
+    people: T.tables[plan.tables[0]],
+    places: T.tables[plan.tables[1]],
+    extra: plan.tables.slice(2).map((k) => ({ name: T.tables[k], color: STARTER_TABLE_COLORS[k] })),
+  };
+  const mainTitle = T.docs[plan.mainDoc];
+  const placeIsLevel = plan.tables[1] === "levels";
   const worldName = world.trim() || t("wf.yourWorld");
 
   // ── Building screen ──────────────────────────────────────────────────────
@@ -106,7 +112,7 @@ export const WelcomeFlow: React.FC<{
       character.trim() ? t("wf.b.added").replace("{name}", character.trim()).replace("{table}", tables.people) : t("wf.b.tables"),
       place.trim() ? t("wf.b.added").replace("{name}", place.trim()).replace("{table}", tables.places) : null,
       character.trim() || place.trim() ? t("wf.b.linked") : null,
-      kind === "video-games" ? t("wf.b.dialogue") : t("wf.b.notes"),
+      t("wf.b.dialogue"),
     ].filter(Boolean) as string[];
     return (
       <div className="wf wf-build" role="status" aria-live="polite" data-testid="welcome-building">
@@ -170,11 +176,12 @@ export const WelcomeFlow: React.FC<{
           <div className="wf-pv-h">{t("nav.database")}</div>
           <div className="wf-pv-it"><i className="wf-dot" style={{ background: "#4f8cff" }} />{tables.people}{character.trim() && <span className="wf-n wf-pop">1</span>}</div>
           <div className="wf-pv-it"><i className="wf-dot" style={{ background: "#22b07d" }} />{tables.places}{place.trim() && <span className="wf-n wf-pop">1</span>}</div>
-          {tables.third && <div className="wf-pv-it"><i className="wf-dot" style={{ background: kind === "video-games" ? "#b070ff" : "#e0a03a" }} />{tables.third}</div>}
+          {tables.extra.map((x) => <div key={x.name} className="wf-pv-it"><i className="wf-dot" style={{ background: x.color }} />{x.name}</div>)}
         </div>
         <div className="wf-pv-main" dir="auto">
           <div className="wf-pv-ttl">{step === 2 ? worldName : mainTitle}</div>
           {settingLabel && <div className="wf-tag wf-pop" key={settingLabel}>{settingLabel}</div>}
+          {engineLabel && <div className="wf-tag wf-pop" key={"e-" + engineLabel}>{engineLabel}</div>}
           {premise.trim() ? <p>{premise.trim()}</p> : <div className="wf-shim" style={{ width: "88%" }} />}
           {step === 3 && beginsLine()}
           <div className="wf-shim" style={{ width: "92%" }} />
@@ -253,7 +260,7 @@ export const WelcomeFlow: React.FC<{
                 placeholder={t("wf.premisePh")}
                 data-testid="welcome-premise"
               />
-              <div className="wf-hint">{t("wf.premiseHint")}</div>
+              <div className="wf-hint">{t("wf.premiseHint").replace("{doc}", mainTitle)}</div>
             </div>
             <div className="wf-fg wf-in d4">
               <div className="wf-label" id="wf-setting">{t("wf.settingLabel")}</div>
@@ -261,6 +268,16 @@ export const WelcomeFlow: React.FC<{
                 {SETTINGS.map((s) => (
                   <button key={s} type="button" role="radio" aria-checked={setting === s} className={"wf-chip" + (setting === s ? " is-sel" : "")} onClick={() => setSetting(setting === s ? null : s)}>
                     {t("wf.setting." + s)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="wf-fg wf-in d4">
+              <div className="wf-label" id="wf-engine">{t("wf.engineLabel")}</div>
+              <div className="wf-chips" role="radiogroup" aria-labelledby="wf-engine">
+                {ENGINES.map((en) => (
+                  <button key={en} type="button" role="radio" aria-checked={engine === en} className={"wf-chip" + (engine === en ? " is-sel" : "")} onClick={() => setEngine(engine === en ? null : en)} dir={en === "other" ? undefined : "ltr"}>
+                    {en === "other" ? t("wf.engine.other") : en}
                   </button>
                 ))}
               </div>
@@ -276,10 +293,10 @@ export const WelcomeFlow: React.FC<{
           <>
             <div className="wf-eyebrow wf-in">{t("wf.eyebrow3")}</div>
             <h1 className="wf-h1 wf-in d1">{t("wf.title3")}</h1>
-            <p className="wf-sub wf-in d2">{t("wf.sub3")}</p>
+            <p className="wf-sub wf-in d2">{t("wf.sub3").replace("{doc}", mainTitle)}</p>
             <div className="wf-two wf-in d3">
               <div className="wf-fg">
-                <label className="wf-label" htmlFor="wf-char">{kind === "tabletop" ? t("wf.characterNpc") : t("wf.character")}</label>
+                <label className="wf-label" htmlFor="wf-char">{t("wf.character")}</label>
                 <input id="wf-char" ref={firstFieldRef} className="wf-field" value={character} maxLength={80} onChange={(e) => setCharacter(e.target.value)} onKeyDown={(e) => onEnter(e, () => build())} placeholder={t("wf.characterPh")} data-testid="welcome-character" />
               </div>
               <div className="wf-fg">
@@ -289,7 +306,7 @@ export const WelcomeFlow: React.FC<{
             </div>
             <div className="wf-two wf-in d4">
               <div className="wf-fg">
-                <label className="wf-label" htmlFor="wf-place">{t("wf.place")}</label>
+                <label className="wf-label" htmlFor="wf-place">{placeIsLevel ? t("wf.placeLevel") : t("wf.place")}</label>
                 <input id="wf-place" className="wf-field" value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} onKeyDown={(e) => onEnter(e, () => build())} placeholder={t("wf.placePh")} data-testid="welcome-place" />
               </div>
               <div className="wf-fg">

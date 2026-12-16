@@ -10,15 +10,20 @@ export const PersonaPicker: React.FC<{
 }> = ({ value, onChange, columns = 2 }) => {
   const { t } = useLang();
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 10 }}>
-      {PERSONAS.map((p) => {
+    <div role="radiogroup" aria-label={t("persona.signupTitle")} style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 10 }}>
+      {PERSONAS.map((p, i) => {
         const sel = value === p.id;
+        // An odd last card spans the row instead of sitting alone in one column.
+        const lastAlone = i === PERSONAS.length - 1 && PERSONAS.length % columns !== 0;
         return (
           <button
             key={p.id}
             type="button"
+            role="radio"
+            aria-checked={sel}
             onClick={() => onChange(p.id)}
             style={{
+              gridColumn: lastAlone ? "1 / -1" : undefined,
               display: "flex",
               alignItems: "center",
               gap: 10,
@@ -42,7 +47,7 @@ export const PersonaPicker: React.FC<{
   );
 };
 
-// First-run overlay asking the user what they build. Returns the chosen persona id
+// First-run overlay asking what kind of game the user is making. Returns the chosen persona id
 // (or null when skipped) via onDone.
 export const PersonaPrompt: React.FC<{ onDone: (id: PersonaId | null) => void }> = ({ onDone }) => {
   const { t } = useLang();

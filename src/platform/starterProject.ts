@@ -6,7 +6,12 @@ import { starterTextFor } from './starterText';
 // A visitor's own first project, built from the welcome flow's answers (see
 // src/WelcomeFlow.tsx). Pure: no React/Tauri/Supabase, so it runs in tests too.
 
-export type StarterKind = 'video-games' | 'tabletop' | 'books' | 'screen' | 'comics' | 'fun' | 'blank';
+/** What the welcome flow offers (game genres; the app is for game developers since 16 Dec 2026). */
+export type GameKind = 'rpg' | 'action' | 'narrative' | 'strategy' | 'other';
+export const GAME_KINDS: GameKind[] = ['rpg', 'action', 'narrative', 'strategy', 'other'];
+/** Earlier welcome / persona answers, still accepted so nothing that stored one breaks. */
+export type LegacyStarterKind = 'video-games' | 'tabletop' | 'books' | 'screen' | 'comics' | 'fun';
+export type StarterKind = GameKind | LegacyStarterKind | 'blank';
 
 export interface StarterAnswers {
   kind: StarterKind;
@@ -18,6 +23,8 @@ export interface StarterAnswers {
   characterWho?: string;
   place?: string;
   placeKind?: string;
+  /** Engine name (Godot, Unity, ...), noted in World notes. */
+  engine?: string;
 }
 
 export interface StarterResult {
@@ -40,8 +47,15 @@ export function starterRecordId(name: string, fallback: string): string {
 
 const clean = (s: string | undefined, max = 400) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
-type TableKey = 'characters' | 'npcs' | 'locations' | 'places' | 'items' | 'factions';
+export type StarterTableKey = 'characters' | 'npcs' | 'locations' | 'places' | 'items' | 'factions' | 'quests' | 'enemies' | 'levels' | 'abilities' | 'units';
+type TableKey = StarterTableKey;
+// The first table holds the main character, the second the starting place.
 const TABLES: Record<StarterKind, TableKey[]> = {
+  rpg: ['characters', 'locations', 'items', 'quests'],
+  action: ['characters', 'levels', 'enemies', 'abilities'],
+  narrative: ['characters', 'locations'],
+  strategy: ['characters', 'locations', 'factions', 'units'],
+  other: ['characters', 'locations', 'items'],
   'video-games': ['characters', 'locations', 'items'],
   tabletop: ['npcs', 'locations', 'factions'],
   books: ['characters', 'places', 'factions'],
@@ -50,10 +64,21 @@ const TABLES: Record<StarterKind, TableKey[]> = {
   fun: ['characters', 'locations', 'factions'],
   blank: ['characters', 'locations'],
 };
-const COLORS: Record<TableKey, string> = {
-  characters: '#4f8cff', npcs: '#4f8cff', locations: '#22b07d', places: '#22b07d', items: '#b070ff', factions: '#e0a03a',
+export const STARTER_TABLE_COLORS: Record<TableKey, string> = {
+  characters: '#4f8cff', npcs: '#4f8cff', locations: '#22b07d', places: '#22b07d', levels: '#22b07d',
+  items: '#b070ff', factions: '#e0a03a', quests: '#e0a03a', enemies: '#e05a5a', abilities: '#b070ff', units: '#e05a5a',
 };
+const COLORS = STARTER_TABLE_COLORS;
 const isPeople = (k: TableKey) => k === 'characters' || k === 'npcs';
+
+const isGameKind = (k: StarterKind): k is GameKind => (GAME_KINDS as string[]).includes(k);
+
+/** What a kind builds: its tables (in order), the main document's title and whether it is a game. */
+export function starterPlan(kind: StarterKind): { tables: TableKey[]; mainDoc: 'act' | 'chapter' | 'session' | 'episode'; game: boolean } {
+  const game = isGameKind(kind) || kind === 'video-games';
+  const mainDoc = isGameKind(kind) ? 'act' : kind === 'tabletop' ? 'session' : kind === 'screen' || kind === 'comics' ? 'episode' : 'chapter';
+  return { tables: TABLES[kind] ?? TABLES.other, mainDoc, game };
+}
 
 export function createStarterProject(answers: StarterAnswers, lang: string = 'en'): StarterResult {
   const T = starterTextFor(lang);
@@ -68,9 +93,11 @@ export function createStarterProject(answers: StarterAnswers, lang: string = 'en
   const characterWho = clean(answers.characterWho, 160);
   const place = blank ? '' : clean(answers.place, 80);
   const placeKind = clean(answers.placeKind, 160);
+  const engine = blank ? '' : clean(answers.engine, 60);
+  const plan = starterPlan(kind);
 
   // Tables.
-  const collections: Collection[] = TABLES[kind].map((key) => ({
+  const collections: Collection[] = plan.tables.map((key) => ({
     id: crypto.randomUUID(),
     name: T.tables[key],
     folderPath: [],
@@ -101,7 +128,7 @@ export function createStarterProject(answers: StarterAnswers, lang: string = 'en
 
   // Main document: a heading, the premise, then "The story begins in {place}, with {character}."
   const mainDocId = crypto.randomUUID();
-  const mainTitle = kind === 'tabletop' ? T.docs.session : kind === 'screen' || kind === 'comics' ? T.docs.episode : T.docs.chapter;
+  const mainTitle = blank ? T.docs.chapter : T.docs[plan.mainDoc];
   const paras: string[] = [];
   if (premise) paras.push(premise);
   const links: Project['documents'][number]['entityLinks'] = [];
@@ -130,12 +157,13 @@ export function createStarterProject(answers: StarterAnswers, lang: string = 'en
     const notes = buildDoc(dir, [
       { h1: world || T.docs.worldNotes },
       ...(setting ? [{ p: T.setting.replace('{setting}', setting) }] : []),
+      ...(engine ? [{ p: T.engine.replace('{engine}', engine) }] : []),
       ...(premise ? [{ p: premise }] : [{ p: '' }]),
     ]);
     documents.push({ id: crypto.randomUUID(), title: T.docs.worldNotes, folderPath: [], content: notes.content, richContent: notes.rich, entityLinks: [], starter: true });
   }
 
-  const developer = kind === 'video-games';
+  const developer = plan.game;
   const project: Project = {
     id: crypto.randomUUID(),
     name: world || S.projectName,

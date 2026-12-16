@@ -1413,6 +1413,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     try { localStorage.setItem("evenstory_persona_asked", "1"); } catch { /* ignore */ }
     track("welcome_done", {
       kind: answers.kind,
+      engine: !answers.engine ? "none" : ["Godot", "Unity", "Unreal", "GameMaker", "RPG Maker"].includes(answers.engine) ? answers.engine : "other",
       mode: welcomeMode ?? "first",
       filled: [answers.world, answers.premise, answers.setting, answers.character, answers.place].filter((v) => v && v.trim()).length,
     });

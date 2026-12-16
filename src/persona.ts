@@ -3,24 +3,32 @@
 //   storyteller → both hidden (Assets reveals after the first asset upload)
 // Stored in localStorage so a guest's answer carries into account sign-up.
 
-export type PersonaId = "video-games" | "tabletop" | "books" | "screen" | "comics" | "fun";
+// Since 16 Dec 2026 the app is for game developers: the choices are kinds of game
+// (the same ids as the welcome flow's GameKind), all with the developer workspace.
+// The older ids stay valid so a stored answer is still read (and not asked again).
+export type GamePersonaId = "rpg" | "action" | "narrative" | "strategy" | "other";
+export type LegacyPersonaId = "video-games" | "tabletop" | "books" | "screen" | "comics" | "fun";
+export type PersonaId = GamePersonaId | LegacyPersonaId;
 export type Experience = "developer" | "storyteller";
 
-export const PERSONAS: { id: PersonaId; emoji: string; experience: Experience }[] = [
-  { id: "video-games", emoji: "🎮", experience: "developer" },
-  { id: "tabletop", emoji: "🎲", experience: "storyteller" },
-  { id: "books", emoji: "📚", experience: "storyteller" },
-  { id: "screen", emoji: "🎬", experience: "storyteller" },
-  { id: "comics", emoji: "🦸", experience: "storyteller" },
-  { id: "fun", emoji: "✨", experience: "storyteller" },
+export const PERSONAS: { id: GamePersonaId; emoji: string; experience: Experience }[] = [
+  { id: "rpg", emoji: "⚔️", experience: "developer" },
+  { id: "action", emoji: "🕹️", experience: "developer" },
+  { id: "narrative", emoji: "💬", experience: "developer" },
+  { id: "strategy", emoji: "♟️", experience: "developer" },
+  { id: "other", emoji: "🎮", experience: "developer" },
 ];
+const LEGACY: Record<LegacyPersonaId, Experience> = {
+  "video-games": "developer", tabletop: "storyteller", books: "storyteller", screen: "storyteller", comics: "storyteller", fun: "storyteller",
+};
+const isPersonaId = (v: string): v is PersonaId => PERSONAS.some((p) => p.id === v) || Object.prototype.hasOwnProperty.call(LEGACY, v);
 
 const KEY = "evenstory_persona";
 
 export function getPersona(): PersonaId | null {
   if (typeof window === "undefined") return null;
   const v = window.localStorage.getItem(KEY);
-  return v && PERSONAS.some((p) => p.id === v) ? (v as PersonaId) : null;
+  return v && isPersonaId(v) ? v : null;
 }
 
 export function setPersona(id: PersonaId) {
@@ -29,7 +37,7 @@ export function setPersona(id: PersonaId) {
 
 export function experienceFor(id: PersonaId | null): Experience {
   if (!id) return "developer"; // preserve existing default when unknown
-  return PERSONAS.find((p) => p.id === id)?.experience ?? "storyteller";
+  return PERSONAS.find((p) => p.id === id)?.experience ?? LEGACY[id as LegacyPersonaId] ?? "developer";
 }
 
 export function getExperience(): Experience {

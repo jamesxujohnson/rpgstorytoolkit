@@ -1594,6 +1594,7 @@ th:hover .wv-btn.is-shown, th .wv-btn.is-shown:focus-visible, th .wv-btn.is-show
 .wf-pop{animation:wf-pop .6s var(--wf-ease) both}
 @keyframes wf-pop{0%{opacity:0;transform:scale(.92) translateY(6px)}100%{opacity:1;transform:none}}
 .wf-pv-main .wf-tag.wf-pop{display:inline-block}
+.wf-tag+.wf-tag{margin-inline-start:6px}
 .wf-shim{height:10px;border-radius:6px;background:linear-gradient(90deg,#ffffff08,#ffffff14,#ffffff08);background-size:200% 100%;animation:wf-sh 1.6s linear infinite;margin:10px 0}
 @keyframes wf-sh{to{background-position:-200% 0}}
 /* building */
