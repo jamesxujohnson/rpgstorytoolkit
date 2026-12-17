@@ -131,6 +131,7 @@ h1{font:500 34px/1.15 var(--serif);letter-spacing:-.015em;margin:20px 0 8px}
 .card .cn span{white-space:nowrap}
 .card .ci{width:26px;height:26px;border-radius:6px;image-rendering:pixelated;flex:none}
 .tag{margin-inline-start:auto;font:600 10px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent);border-radius:99px;padding:5px 8px;white-space:nowrap}
+.tag.ph{color:#ff6154;border-color:#ff6154}
 .card .cd{color:var(--text2);font-size:14px;line-height:1.5}
 .card .cta{margin-top:auto;display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-weight:600;font-size:14px}
 .gh{font:600 12px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin:22px 4px 8px}
@@ -211,6 +212,7 @@ def body_script(t):
             # language links remember the choice
             "document.querySelectorAll('[data-lang]').forEach(function(a){a.addEventListener('click',function(){try{localStorage.setItem('" + LANG_KEY + "',a.getAttribute('data-lang'));}catch(e){}});});"
             # Steam (disabled): tap shows the tooltip on touch screens
+            "var pn=Date.now();if(pn>=Date.UTC(2027,0,5,8,1)&&pn<Date.UTC(2027,0,12,8,0))document.querySelectorAll('.tag[data-ph]').forEach(function(g){g.textContent=g.getAttribute('data-ph');g.classList.add('ph');});"
             "document.querySelectorAll('.l.off').forEach(function(r){r.addEventListener('click',function(){r.classList.add('show');setTimeout(function(){r.classList.remove('show');},1800);});});"
             # consent bar
             "var K='" + CONSENT_KEY + "',bar=document.getElementById('cookie');"
@@ -249,11 +251,11 @@ def steam_row(t):
             f'<span class="tip" aria-hidden="true">{esc(t["soon_tip"])}</span></div></li>')
 
 
-def card(href, img, px, ico, name, tag, desc, cta, w, h):
+def card(href, img, px, ico, name, tag, desc, cta, w, h, ph=''):
     return (f'<a class="card" href="{esc(href)}" data-name="{esc(name)}">'
             f'<img class="th{" px" if px else ""}" src="/assets/img/{img}" alt="" width="{w}" height="{h}" decoding="async">'
             f'<span class="cb"><span class="cn"><img class="ci" src="/assets/img/{ico}" alt="" width="26" height="26"><span>{esc(name)}</span>'
-            f'<span class="tag">{esc(tag)}</span></span><span class="cd">{esc(desc)}</span>'
+            f'<span class="tag"{(" data-ph=" + chr(34) + esc(ph) + chr(34)) if ph else ""}>{esc(tag)}</span></span><span class="cd">{esc(desc)}</span>'
             f'<span class="cta">{esc(cta)} {CTA_ARROW}</span></span></a>')
 
 
@@ -377,7 +379,7 @@ def home(lang):
     ]
     cards = ('<div class="cards" data-sec="projects">'
              + card(URL['evenrift'], 'evenrift.webp', True, 'evenrift-icon.png', 'Evenrift', t['in_dev'], t['ev_desc'], t['ev_cta'], 800, 450)
-             + card(rpgst_url(lang), 'rpgst.webp', False, 'rpgst-icon.png', 'RPG Story Toolkit', t['free'], t['rp_desc'], t['rp_cta'], 800, 450)
+             + card(rpgst_url(lang), 'rpgst.webp', False, 'rpgst-icon.png', 'RPG Story Toolkit', t['free'], t['rp_desc'], t['rp_cta'], 800, 450, ph=t['ph_live'])
              + '</div>')
     secs = ''
     for sec, title, rows in groups:

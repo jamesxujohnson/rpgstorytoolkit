@@ -2637,6 +2637,17 @@ html[data-theme="light"] .af-pill.is-reversed, html[data-theme="light"] .af-pill
 }
 .af-section { scroll-margin-top: 72px; }
 
+/* Product Hunt launch week pill in the top bar (LaunchChip.tsx, dates in launchNotice.ts) */
+.ph-chip{display:flex;align-items:center;gap:2px;border-radius:999px;padding:3px 4px 3px 10px;white-space:nowrap;background:var(--bg-elevated);border:1px solid #ff6154b3;box-shadow:0 4px 18px -8px #ff615499;animation:wf-pop .6s cubic-bezier(.2,.8,.2,1) both}
+.ph-chip-go{display:flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--text);cursor:pointer;font:inherit;font-size:12.5px;font-weight:650;padding:0}
+.ph-chip-go:hover{color:#ff8a7f}
+.ph-chip-dot{flex:none;width:7px;height:7px;border-radius:50%;background:#ff6154;box-shadow:0 0 0 3px #ff615433}
+.ph-chip-arrow{opacity:.7;font-size:11px}
+.ph-chip-x{border:0;background:transparent;color:var(--text-dim);cursor:pointer;font-size:12px;padding:0 5px;line-height:1}
+.ph-chip-x:hover{color:var(--text)}
+.ph-chip-go:focus-visible,.ph-chip-x:focus-visible{outline:2px solid #ff6154;outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion: reduce){.ph-chip{animation:none}}
+
 /* ===== Table view toolbar (tt-*): find, Show menu, colour, column ⋯ menu (17 Dec 2026) ===== */
 .tt-title { display: inline-flex; align-items: baseline; gap: 8px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; min-width: 0; }
 .tt-total { font-size: 12px; font-weight: 500; color: var(--text-dim); font-variant-numeric: tabular-nums; }

@@ -47,6 +47,7 @@ import { AssetGallery, AssetViewer, AssetStack, AssetThumb } from "./AssetViewer
 import { QuickOpen, type QuickItem } from "./QuickOpen";
 import { AssetBrowser } from "./AssetBrowser";
 import { AiConnectDialog } from "./AiConnectDialog";
+import { LaunchChip } from "./LaunchChip";
 import { AiConnectMenu } from "./AiConnectMenu";
 import Timeline from "./Timeline";
 import WorldMap from "./WorldMap";
@@ -13396,6 +13397,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 ✕
               </button>
             </div>
+          )}
+          {!isPhone && (
+            <LaunchChip
+              isPro={!!profile?.is_pro || (isDesktop && syncIsPro)}
+              openExternal={(url) => void platform.openExternal(url)}
+            />
           )}
           {saveMessage && <div style={{ fontSize: 12, opacity: 0.8 }}>{saveMessage}</div>}
         </div>

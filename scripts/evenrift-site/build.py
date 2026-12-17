@@ -626,7 +626,7 @@ def page(preview=False):
 <footer>
   <div class="fsoc">{fsoc}</div>
   <p>© 2026 Evenrift · Made by <a href="{ME}" target="_blank" rel="noopener">James Xu-Johnson</a> · <a href="mailto:hello@evenrift.com">hello@evenrift.com</a> · <a href="/privacy.html">Privacy</a> · <button type="button" class="cookie-link" id="cookie-reopen">Cookies</button></p>
-  <p>Story and data written in <a href="{RPGST}" target="_blank" rel="noopener">RPG Story Toolkit</a></p>
+  <p>Story and data written in <a href="{RPGST}" target="_blank" rel="noopener">RPG Story Toolkit</a><span id="ph-live" hidden> · <a href="https://www.producthunt.com/posts/rpg-story-toolkit" target="_blank" rel="noopener">live on Product Hunt this week</a></span></p><script>(function(){{var n=Date.now();if(n>=Date.UTC(2027,0,5,8,1)&&n<Date.UTC(2027,0,12,8,0)){{var e=document.getElementById("ph-live");if(e)e.hidden=false;}}}})();</script>
 </footer>
 
 <div class="cookie-bar" id="cookie-bar" role="dialog" aria-live="polite" aria-label="Cookies">
