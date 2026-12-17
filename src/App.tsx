@@ -150,6 +150,8 @@ import { WikiStatusLine, WikiStatusPill } from "./wiki/WikiStatusPill";
 import { wikiStatus } from "./wiki/wikiStatus";
 import { redactForWiki } from "./wiki/redact";
 import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
+import { TableFind, TableShowMenu, TableColorButton, ColumnMenuButton, SortMark } from "./TableToolbar";
+import { EMPTY_TABLE_VIEW, canReorder, visibleRows, type TableViewState } from "./tableView";
 import { LANGS, LanguageSelect, useLang } from "./i18n";
 import { PersonaPrompt } from "./PersonaPrompt";
 import { WelcomeFlow } from "./WelcomeFlow";
@@ -767,9 +769,10 @@ const SortableTableRow: React.FC<{
   selected: boolean;
   onClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
+  dragDisabled?: boolean;
   children: (handle: RowDragHandle) => React.ReactNode;
-}> = ({ id, rowKey, selected, onClick, onContextMenu, children }) => {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
+}> = ({ id, rowKey, selected, onClick, onContextMenu, dragDisabled, children }) => {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: dragDisabled });
   return (
     <tr
       ref={setNodeRef}
@@ -2428,6 +2431,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     );
 
   const activeCollection = project?.collections.find((c) => c.id === activeCollectionId) ?? null;
+  // Find box + column sort per table, for this session only (view state, never saved).
+  const [tableViews, setTableViews] = useState<Record<string, TableViewState>>({});
+  const activeTableView: TableViewState = (activeCollectionId && tableViews[activeCollectionId]) || EMPTY_TABLE_VIEW;
+  const patchTableView = (collectionId: Id, patch: Partial<TableViewState>) =>
+    setTableViews((prev) => ({ ...prev, [collectionId]: { ...(prev[collectionId] ?? EMPTY_TABLE_VIEW), ...patch } }));
+  const activeTableFields = useMemo(
+    () => (activeCollection ? activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false) : []),
+    [activeCollection],
+  );
+  const activeTableRows = useMemo(
+    () => (activeCollection ? visibleRows(activeCollection.rows, activeTableFields, activeTableView) : []),
+    [activeCollection, activeTableFields, activeTableView],
+  );
+  const tableCanReorder = canReorder(activeTableView);
   const showAssetBrowser = !!(activeCollection && assetBrowserCol === activeCollection.id && activeCollection.assetsEnabled !== false);
   const timelineEnabled = project?.view?.timelineEnabled ?? false;
   const timelineLabels = project?.timelineLabels ?? [];
@@ -7919,10 +7936,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       confirmText: t("dlg.addColumn"),
       cancelText: t("common.cancel"),
       options: [
-        { value: "string", label: "String (short text)" },
-        { value: "number", label: "Number (numeric value)" },
-        { value: "bool", label: "Bool (true / false)" },
-        { value: "text", label: "Text (long notes)" },
+        { value: "string", label: t("ft.string") },
+        { value: "number", label: t("ft.number") },
+        { value: "bool", label: t("ft.bool") },
+        { value: "text", label: t("ft.text") },
       ],
     });
     if (!typeInput) return;
@@ -11167,8 +11184,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 <div style={{ height: "100%", padding: "12px 16px", boxSizing: "border-box", overflow: "auto" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: 14 }}>
+                      <div className="tt-title">
                         {activeCollection ? activeCollection.name : t("tbl.noTable")}
+                        {activeCollection && <span className="tt-total" title={t("tv.total").replace("{n}", String(activeCollection.rows.length))}>{activeCollection.rows.length}</span>}
                       </div>
                       {activeCollection && activeCollection.assetsEnabled !== false && (
                         <div className="ab-viewseg" role="tablist" aria-label={t("ab.viewLabel")}>
@@ -11185,13 +11203,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     </div>
 
                     {activeCollection && (
-                      <input
-                        type="color"
-                        value={activeCollection.color}
-                        onChange={(e) => updateCollectionColor(activeCollection.id, e.target.value)}
-                        title={t("table.color")}
-                        style={{ width: 34, height: 28, border: "1px solid var(--border-2)", background: "transparent", borderRadius: 6 }}
-                      />
+                      <TableColorButton color={activeCollection.color} onChange={(c) => updateCollectionColor(activeCollection.id, c)} />
                     )}
                   </div>
 
@@ -11210,58 +11222,29 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       onDelete={(rid, id) => void confirmDeleteAsset(activeCollection.id, rid, id)}
                     />
                   ) : activeCollection ? (
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      <button type="button" className="toolBtn" onClick={addFieldToActiveCollection} title={t("table.addColumnTip")}>
+                    <div className="tt-bar" role="toolbar" aria-label={t("tv.toolbar")}>
+                      <TableFind
+                        value={activeTableView.query}
+                        onChange={(q) => patchTableView(activeCollection.id, { query: q })}
+                        shown={activeTableRows.length}
+                        total={activeCollection.rows.length}
+                      />
+                      <div className="tt-spacer" />
+                      <TableShowMenu
+                        assets={activeCollection.assetsEnabled !== false}
+                        description={activeCollection.descriptionEnabled !== false}
+                        onToggleAssets={() => toggleCollectionAssetsEnabled(activeCollection.id)}
+                        onToggleDescription={() => toggleCollectionDescriptionEnabled(activeCollection.id)}
+                      />
+                      <button type="button" className="tt-btn" onClick={addFieldToActiveCollection} title={t("table.addColumnTip")} data-testid="table-add-column">
                         <IconAddColumn />
-                        {t("tbl.column")}
+                        <span>{t("tbl.column")}</span>
                       </button>
-
-                      <button type="button" className="toolBtn" onClick={addRowToActiveCollection} title={t("table.addRowTip")}>
+                      <button type="button" className="tt-btn is-primary" data-testid="table-add-row" title={t("table.addRowTip")}
+                        onClick={() => { if (activeTableView.query) patchTableView(activeCollection.id, { query: "" }); addRowToActiveCollection(); }}>
                         <IconAddRow />
-                        {t("tbl.row")}
+                        <span>{t("tv.record")}</span>
                       </button>
-
-                      <select className="themed-select"
-                        value={activeCollection.assetsEnabled !== false ? "enabled" : "disabled"}
-                        onChange={(e) => {
-                          const shouldEnable = e.target.value === "enabled";
-                          const isEnabled = activeCollection.assetsEnabled !== false;
-                          if (shouldEnable !== isEnabled) {
-                            toggleCollectionAssetsEnabled(activeCollection.id);
-                          }
-                        }}
-                        title={t("table.assetsTip")}
-                        style={{
-                          height: 32,
-                          borderRadius: 6,
-                          border: "1px solid var(--border-3)",
-                          backgroundColor: "transparent",
-                          color: "var(--text-2)",
-                          cursor: "pointer",
-                          padding: "0 34px 0 10px",
-                          fontSize: 12,
-                          fontWeight: 600,
-                          fontFamily: "inherit",
-                          outline: "none",
-                        }}
-                      >
-                        <option value="enabled">{t("tbl.assetsShown")}</option>
-                        <option value="disabled">{t("tbl.assetsHidden")}</option>
-                      </select>
-
-                      <select className="themed-select"
-                        value={activeCollection.descriptionEnabled !== false ? "enabled" : "disabled"}
-                        onChange={(e) => {
-                          const shouldEnable = e.target.value === "enabled";
-                          const isEnabled = activeCollection.descriptionEnabled !== false;
-                          if (shouldEnable !== isEnabled) toggleCollectionDescriptionEnabled(activeCollection.id);
-                        }}
-                        title={t("table.descTip")}
-                        style={{ height: 32, borderRadius: 6, border: "1px solid var(--border-3)", backgroundColor: "transparent", color: "var(--text-2)", cursor: "pointer", padding: "0 34px 0 10px", fontSize: 12, fontWeight: 600, fontFamily: "inherit", outline: "none" }}
-                      >
-                        <option value="enabled">{t("tbl.descShown")}</option>
-                        <option value="disabled">{t("tbl.descHidden")}</option>
-                      </select>
                     </div>
                   ) : (
                     <div style={{ marginTop: 12, opacity: 0.7, fontSize: 12 }}>
@@ -11332,6 +11315,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 >
                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                                     <div style={{ fontWeight: 800, fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</div>
+                                    {activeTableView.sort?.fieldId === f.id && (
+                                      <SortMark dir={activeTableView.sort.dir} onClear={() => patchTableView(activeCollection.id, { sort: null })} />
+                                    )}
                                     {f.id !== "id" && f.id !== "name" && f.id !== "description" && (tableOnWiki(activeCollection) || !!activeCollection.wikiFields?.[f.id]) && (
                                       <WikiVisibilityButton
                                         scope="column"
@@ -11339,24 +11325,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                         onChange={(v) => setColumnWikiVisibility(activeCollection.id, f.id, v)}
                                       />
                                     )}
-                                    <button
-                                      type="button"
-                                      onClick={() => deleteFieldFromCollection(activeCollection.id, f.id)}
-                                      title={t("table.deleteColumn")}
-                                      style={{
-                                        borderRadius: 6,
-                                        border: "1px solid var(--border-3)",
-                                        background: "transparent",
-                                        color: "var(--text-2)",
-                                        cursor: "pointer",
-                                        fontSize: 11,
-                                        padding: "2px 6px",
-                                        opacity: f.id === "id" || f.id === "name" ? 0.35 : 1,
-                                        pointerEvents: f.id === "id" || f.id === "name" ? "none" : "auto",
-                                      }}
-                                    >
-                                      ×
-                                    </button>
+                                    <ColumnMenuButton
+                                      label={f.label}
+                                      sort={activeTableView.sort?.fieldId === f.id ? activeTableView.sort.dir : null}
+                                      canDelete={f.id !== "id" && f.id !== "name" && f.id !== "description"}
+                                      onSort={(dir) => patchTableView(activeCollection.id, { sort: dir ? { fieldId: f.id, dir } : null })}
+                                      onDelete={() => deleteFieldFromCollection(activeCollection.id, f.id)}
+                                    />
                                   </div>
 
                                   <div
@@ -11391,12 +11366,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                               if (target >= 0) moveRowToIndex(activeCollection.id, String(active.id), target);
                             }}
                           >
-                          <SortableContext items={activeCollection.rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
+                          <SortableContext items={activeTableRows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
                           <tbody>
-                            {activeCollection.rows.map((r) => (
+                            {activeTableRows.length === 0 && activeTableView.query.trim() && (
+                              <tr>
+                                <td colSpan={activeTableFields.length + 1 + (activeCollection.assetsEnabled !== false ? 1 : 0)} className="tt-empty" data-testid="table-no-match">
+                                  <span>{t("tv.noMatch").replace("{q}", activeTableView.query.trim())}</span>
+                                  <button type="button" className="tt-btn" onClick={() => patchTableView(activeCollection.id, { query: "" })}>{t("tv.clear")}</button>
+                                </td>
+                              </tr>
+                            )}
+                            {activeTableRows.map((r) => (
                               <SortableTableRow
                                 key={r.id}
                                 id={r.id}
+                                dragDisabled={!tableCanReorder}
                                 rowKey={`${activeCollection.id}:${r.id}`}
                                 selected={activeRowId === r.id}
                                 onClick={() => setActiveRowId(r.id)}
@@ -11417,22 +11401,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                     ref={dragHandle.ref}
                                     {...dragHandle.props}
                                     onClick={(e) => e.stopPropagation()}
-                                    title={t("table.dragRow")}
+                                    title={tableCanReorder ? t("table.dragRow") : t("tv.dragOff")}
+                                    aria-disabled={!tableCanReorder}
+                                    className="tt-grip"
                                     style={{
-                                      width: 24,
-                                      height: 28,
-                                      border: "none",
-                                      background: "transparent",
-                                      color: "var(--text-dim)",
-                                      cursor: dragHandle.isDragging ? "grabbing" : "grab",
-                                      touchAction: "none",
-                                      padding: 0,
-                                      fontSize: 14,
-                                      lineHeight: 1,
-                                      opacity: dragHandle.isDragging ? 0.9 : 0.35,
+                                      cursor: !tableCanReorder ? "default" : dragHandle.isDragging ? "grabbing" : "grab",
+                                      opacity: dragHandle.isDragging ? 0.9 : tableCanReorder ? undefined : 0.15,
                                     }}
                                   >
-                                    ⋮⋮
+                                    <UiIcon name="grip" size={14} />
                                   </button>
                                 </td>
 
