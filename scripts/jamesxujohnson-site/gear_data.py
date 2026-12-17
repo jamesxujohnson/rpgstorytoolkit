@@ -35,7 +35,7 @@ GEAR = [
   ('film', 'osmo', 'DJI Osmo Pocket 3', 'camera', 'amazon', 'DJI Osmo Pocket 3', 'B0CG19QXWD'),
   ('film', 'djimic', 'DJI Mic 2', 'mic', 'amazon', 'DJI Mic 2', 'B0CFZX734J'),
   ('film', 'yeti', 'Blue Yeti', 'mic', 'amazon', 'Blue Yeti USB microphone', 'B00N1YPXW2'),
-  ('film', 'teleprompter', 'Neewer teleprompter', 'prompter', 'amazon', 'NEEWER teleprompter', ''),
+  ('film', 'teleprompter', 'Neewer 14" teleprompter', 'prompter', 'amazon', 'NEEWER teleprompter', 'B08W2JSMHR'),
   ('film', 'backpack', 'Rains Trail Rolltop backpack W3 (green)', 'bag', 'amazon', 'Rains Trail Rolltop Backpack W3 Green', 'B0CDWQCX88'),
   ('film', 'airpods', 'AirPods Max', 'headphones', 'amazon', 'Apple AirPods Max', 'B0DGJC52FP'),
 ]
