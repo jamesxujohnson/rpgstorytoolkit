@@ -572,7 +572,10 @@ def gear(lang):
     chips = ''.join(f'<button type="button" class="chip" data-f="{f}" aria-pressed="{"true" if f == "all" else "false"}">{esc(lab)}</button>'
                     for f, lab in (('all', g['all_']), ('soft', g['soft']), ('desk', g['desk']), ('film', g['film'])))
     disc = (f'<p class="disc">{esc(g["disc"])} {esc(g["disc_amazon"])}</p>' if AMAZON_TAG else '')
-    dots = ''.join(f'<a class="dot" href="#g-{k}" style="left:{x}%;--y:{y}%;top:calc(var(--y) * 1.125 - 3.75%)" aria-label="{esc(by[k][2])}">{n}<span class="tt" dir="ltr">{esc(by[k][2])}</span></a>'
+    def dot_attrs(k):
+        href, rel, _, _ = gear_link(lang, by[k])
+        return f'href="{esc(href)}" target="_blank" rel="{rel}" data-gear="{k}" data-store="{esc(by[k][4])}"'
+    dots = ''.join(f'<a class="dot" {dot_attrs(k)} style="left:{x}%;--y:{y}%;top:calc(var(--y) * 1.125 - 3.75%)" aria-label="{esc(by[k][2])}">{n}<span class="tt" dir="ltr">{esc(by[k][2])}</span></a>'
                    for n, (k, x, y) in enumerate(HOTSPOTS, 1))
     hist_imgs = ''.join(f'<img src="/assets/img/gear/h-{f}.webp" data-y="{y}" alt="" width="640" height="360" loading="lazy" decoding="async">' for f, y in HISTORY)
     hist = (f'<div class="hist" role="group" aria-label="{esc(g["history"])}"><div class="st">'
