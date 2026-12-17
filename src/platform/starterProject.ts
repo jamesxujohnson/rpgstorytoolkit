@@ -1,4 +1,5 @@
-import type { Collection, CollectionRow, Project } from '../types';
+import type { Collection, CollectionRow, EngineChoice, Project } from '../types';
+import { suggestedFormats } from '../engineFormats';
 import { buildDoc, type Dir } from './seedProject';
 import { isRtlLang, seedTextFor } from './seedText';
 import { starterTextFor } from './starterText';
@@ -25,6 +26,8 @@ export interface StarterAnswers {
   placeKind?: string;
   /** Engine name (Godot, Unity, ...), noted in World notes. */
   engine?: string;
+  /** The engine picked, so the project's engine files start in that engine's own format. */
+  engineId?: EngineChoice;
 }
 
 export interface StarterResult {
@@ -164,9 +167,15 @@ export function createStarterProject(answers: StarterAnswers, lang: string = 'en
   }
 
   const developer = plan.game;
+  // The engine chip sets the engine files up for that engine (same ticks as picking it
+  // in File → Engine files), so the game's own format is there from the first save.
+  const engineFormats = !blank && answers.engineId
+    ? { engine: answers.engineId, ...suggestedFormats(answers.engineId) }
+    : undefined;
   const project: Project = {
     id: crypto.randomUUID(),
     name: world || S.projectName,
+    ...(engineFormats ? { engineFormats } : {}),
     documents,
     collections,
     documentFolders: [],

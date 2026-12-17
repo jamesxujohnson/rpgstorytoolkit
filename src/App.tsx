@@ -5657,7 +5657,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         if (!picked) return; // cancelled folder pick
         setLoadingInit(true);
         await resizeForLauncher(false);
-        // Name the vault folder after the imported project, not the default "My Story".
+        // Name the vault folder after the imported project, not the default "My Game".
         const vault = (await renameVaultFolder(imported.name)) ?? picked;
         await rekeyAndUploadAssets(imported, archive.assetBytes);
         await platform.saveProject(vault, imported);

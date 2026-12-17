@@ -38,6 +38,8 @@ test("a new guest builds their own world and lands in it", async ({ page, sb }) 
   await expect.poll(() => sb.savedProject()?.name).toBe("Ashenreach");
   const saved = sb.savedProject();
   expect(saved.collections.map((c: any) => c.name)).toEqual(["Characters", "Locations", "Items", "Quests"]);
+  // The Godot chip set the engine files up for Godot.
+  expect(saved.engineFormats).toMatchObject({ engine: "godot", data: ["json", "godot"] });
   expect(saved.documents.map((d: any) => d.title)).toEqual(["Act 1", "World notes"]);
   expect(saved.datasets.map((d: any) => d.name)).toEqual(["Dialogue"]);
   expect(saved.documents[1].content).toContain("Engine: Godot");

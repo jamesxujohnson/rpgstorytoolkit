@@ -3,7 +3,7 @@ import { currentSeedLang, isRtlLang, seedTextFor, type SeedBlock } from './seedT
 
 // English name; used as a fallback (e.g. vault folder names). A new project's own
 // name follows the app language (seedText.ts projectName).
-export const DEFAULT_PROJECT_NAME = 'My Story';
+export const DEFAULT_PROJECT_NAME = 'My Game';
 
 // ── Lexical rich-text helpers (kept tiny + dependency-free) ─────────────────
 export type Dir = 'ltr' | 'rtl';

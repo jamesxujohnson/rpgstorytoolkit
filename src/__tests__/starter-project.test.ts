@@ -77,6 +77,15 @@ describe('welcome flow starter project', () => {
     expect(r.project.name).toBe('Ashenreach');
   });
 
+  it('the engine picked sets up that engine\'s own files', () => {
+    const godot = createStarterProject({ kind: 'rpg', world: 'Ashenreach', engine: 'Godot', engineId: 'godot' }).project;
+    expect(godot.engineFormats).toEqual({ engine: 'godot', data: ['json', 'godot'], dialogue: [] });
+    const unreal = createStarterProject({ kind: 'action', engine: 'Unreal', engineId: 'unreal' }).project;
+    expect(unreal.engineFormats?.data).toEqual(['json', 'csv']);
+    expect(createStarterProject({ kind: 'rpg' }).project.engineFormats).toBeUndefined();
+    expect(createStarterProject({ kind: 'blank', engineId: 'unity' }).project.engineFormats).toBeUndefined();
+  });
+
   it('record IDs stay ASCII', () => {
     expect(starterRecordId('Élodie d’Arc', 'X')).toBe('ELODIE_D_ARC');
     expect(starterRecordId('角色', 'CHARACTER_1')).toBe('CHARACTER_1');

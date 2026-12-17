@@ -32,7 +32,7 @@ test("publishing a wiki shows the project to visitors, without redacted text", a
   expect(snapshot, "but not the redacted word").not.toContain("dragon");
 
   await page.goto(`/${slug}`);
-  await expect(page.getByRole("heading", { name: "My Story" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Game" }).first()).toBeVisible();
   await expect(page.getByText("The Road to Emberfall").first()).toBeVisible();
   await page.getByRole("link", { name: "Characters" }).first().click();
   await expect(page.getByText("Theron").first()).toBeVisible();

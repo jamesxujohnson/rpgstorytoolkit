@@ -3,6 +3,7 @@ import { useLang } from "./i18n";
 import { starterTextFor } from "./platform/starterText";
 import { starterPlan, STARTER_TABLE_COLORS, type GameKind, type StarterAnswers } from "./platform/starterProject";
 import { track } from "./analytics";
+import type { EngineChoice } from "./types";
 
 // First-run welcome: three short steps about the visitor's own game, then a
 // short "building" screen, then the app opens on a project made from the answers
@@ -22,6 +23,9 @@ const CARDS: Card[] = [
 const SETTINGS = ["highFantasy", "darkFantasy", "scifi", "horror", "cozy", "modern", "historical", "other"] as const;
 // Engine names stay as they are in every language; "other" is translated.
 const ENGINES = ["Godot", "Unity", "Unreal", "GameMaker", "RPG Maker", "other"] as const;
+const ENGINE_IDS: Record<(typeof ENGINES)[number], EngineChoice> = {
+  Godot: "godot", Unity: "unity", Unreal: "unreal", GameMaker: "gamemaker", "RPG Maker": "rpgmaker", other: "other",
+};
 
 // Gentle embers rising behind the page. Positions are fixed per mount.
 const Embers: React.FC = () => {
@@ -76,7 +80,7 @@ export const WelcomeFlow: React.FC<{
   const engineLabel = engine === "other" ? t("wf.engine.other") : engine ?? "";
   const answers = (skipWho = false): StarterAnswers => ({
     kind: kind ?? "other",
-    world, premise, setting: settingLabel, engine: engineLabel,
+    world, premise, setting: settingLabel, engine: engineLabel, engineId: engine ? ENGINE_IDS[engine] : undefined,
     character: skipWho ? "" : character, characterWho: skipWho ? "" : who,
     place: skipWho ? "" : place, placeKind: skipWho ? "" : placeKind,
   });
@@ -113,6 +117,7 @@ export const WelcomeFlow: React.FC<{
       place.trim() ? t("wf.b.added").replace("{name}", place.trim()).replace("{table}", tables.places) : null,
       character.trim() || place.trim() ? t("wf.b.linked") : null,
       t("wf.b.dialogue"),
+      engine && engine !== "other" ? t("wf.b.engine").replace("{engine}", engine) : null,
     ].filter(Boolean) as string[];
     return (
       <div className="wf wf-build" role="status" aria-live="polite" data-testid="welcome-building">
