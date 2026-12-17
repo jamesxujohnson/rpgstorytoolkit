@@ -7,8 +7,8 @@ import { useLang } from "./i18n";
 // the session; this component only draws them. Styles: `fs-*` / `ct-*` at the end
 // of src/index.css.
 
-export type FirstStepId = "world" | "records" | "link" | "page" | "map" | "account";
-export const FIRST_STEPS: FirstStepId[] = ["world", "records", "link", "page", "map", "account"];
+export type FirstStepId = "world" | "records" | "link" | "files" | "ai" | "account";
+export const FIRST_STEPS: FirstStepId[] = ["world", "records", "link", "files", "ai", "account"];
 
 export const FirstStepsCard: React.FC<{
   done: Record<FirstStepId, boolean>;
@@ -17,7 +17,9 @@ export const FirstStepsCard: React.FC<{
   onDismiss: () => void;
   /** Which steps to list (desktop leaves out "account"). */
   steps?: FirstStepId[];
-}> = ({ done, onAccount, onDismiss, steps = FIRST_STEPS }) => {
+  /** Steps that open something when clicked (e.g. files → Engine files, ai → Connect your AI). */
+  actions?: Partial<Record<FirstStepId, () => void>>;
+}> = ({ done, onAccount, onDismiss, steps = FIRST_STEPS, actions }) => {
   const { t } = useLang();
   const [collapsed, setCollapsed] = React.useState(() => {
     // Phones start with the small pill so the card doesn't cover the page.
@@ -73,6 +75,8 @@ export const FirstStepsCard: React.FC<{
             <li key={s} className={cls} data-step={s} aria-checked={done[s]} role="checkbox">
               {s === "account" && !done[s] && onAccount ? (
                 <button type="button" className="fs-q-btn" onClick={onAccount}>{body}</button>
+              ) : actions?.[s] ? (
+                <button type="button" className="fs-q-btn" onClick={actions[s]}>{body}</button>
               ) : body}
             </li>
           );

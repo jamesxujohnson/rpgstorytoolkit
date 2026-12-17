@@ -1453,7 +1453,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // First-steps card: on after the welcome flow (per browser). `links` = how many
   // record links the project had when it started, so "link a word" means a new one.
-  type FirstStepsState = { on: boolean; links: number; page?: boolean; map?: boolean; tipsDone?: boolean; done?: Partial<Record<FirstStepId, boolean>> };
+  type FirstStepsState = { on: boolean; links: number; files?: boolean; ai?: boolean; tipsDone?: boolean; done?: Partial<Record<FirstStepId, boolean>> };
   const [firstSteps, setFirstStepsState] = useState<FirstStepsState | null>(() => {
     try { const v = JSON.parse(localStorage.getItem("rpgst_first_steps") || "null"); return v && v.on ? v : null; } catch { return null; }
   });
@@ -1471,8 +1471,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       world: true,
       records: project.collections.reduce((n, c) => n + c.rows.length, 0) > 0,
       link: countLinks(project) > firstSteps.links || !!firstSteps.done?.link,
-      page: !!firstSteps.page,
-      map: !!firstSteps.map,
+      files: !!firstSteps.files,
+      ai: !!firstSteps.ai,
       account: !isGuest,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1486,9 +1486,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setFirstSteps((st) => (st ? { ...st, done: { ...(st.done ?? {}), ...Object.fromEntries(newly.map((s) => [s, true])) } } : st));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstStepsDone]);
-  // Desktop opens the map in its own window (worldMapOpen stays false), so it ticks here.
-  const markMapStep = () => { if (firstSteps && !firstSteps.map) setFirstSteps((st) => (st ? { ...st, map: true } : st)); };
-  useEffect(() => { if (worldMapOpen && firstSteps && !firstSteps.map) setFirstSteps((st) => (st ? { ...st, map: true } : st)); }, [worldMapOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "See your game files" ticks when the Engine files dialog opens, "Connect your AI" when the AI menu opens.
+  const markFirstStep = (k: "files" | "ai") => { if (firstSteps && !firstSteps[k]) setFirstSteps((st) => (st ? { ...st, [k]: true } : st)); };
+  const [aiMenuNonce, setAiMenuNonce] = useState(0);
 
   const finishWelcome = (answers: StarterAnswers) => {
     const { project: next, mainDocId } = createStarterProject(answers, lang);
@@ -2032,7 +2032,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Picking something in the drawer closes it.
   useEffect(() => { setDrawerOpen(false); }, [activeDocId, activeCollectionId, recordPage, focusView]);
   // First steps: opening a record as a page ticks that step.
-  useEffect(() => { if (recordPage && firstSteps && !firstSteps.page) setFirstSteps((st) => (st ? { ...st, page: true } : st)); }, [recordPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Warm signed URLs for every image asset of the open record page (for the carousel).
   useEffect(() => {
@@ -5421,6 +5420,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // be imported on the other platform.
   // ── Engine files (File → Engine files…) ──
   const openEngineFiles = () => {
+    markFirstStep("files");
     setEngineDetected(null);
     setEngineFilesOpen(true);
     if (isDesktop) void detectVaultEngine().then((d) => setEngineDetected(d)).catch(() => {});
@@ -10400,7 +10400,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     toggleConditions: () => setShowDialogueTree((v) => !v),
     cycleTheme: () => cycleTheme(),
     openTimeline: () => { trackFeature("timeline"); openTimelineWindow(); },
-    openWorldMap: () => { trackFeature("world_map"); markMapStep(); openWorldMapWindow(); },
+    openWorldMap: () => { trackFeature("world_map"); openWorldMapWindow(); },
   };
   const nativeMenuActionsRef = useRef(nativeMenuActions);
   nativeMenuActionsRef.current = nativeMenuActions;
@@ -12313,6 +12313,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           steps={isDesktop ? DESKTOP_FIRST_STEPS : undefined}
           onAccount={isGuest && onRequestSignup ? () => { track("account_prompt_accepted", { reason: "first_steps" }); onRequestSignup(); } : undefined}
           onDismiss={() => { track("first_steps_dismissed"); setFirstSteps(() => null); }}
+          actions={{ files: openEngineFiles, ai: () => setAiMenuNonce((n) => n + 1) }}
         />
       )}
       {!welcomeMode && firstSteps && !firstSteps.tipsDone && !isPhone && (
@@ -13136,7 +13137,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         // Web: Alt+click opens it beside instead of full width.
                         if (!isDesktop && e.altKey) { openBeside({ kind: "tool", tool }); return; }
                         if (tool === "timeline") { trackFeature("timeline"); isDesktop ? openTimelineWindow() : setTimelineVisible(true); }
-                        else { trackFeature("world_map"); if (isDesktop) { markMapStep(); openWorldMapWindow(); } else setWorldMapOpen(true); }
+                        else { trackFeature("world_map"); if (isDesktop) { openWorldMapWindow(); } else setWorldMapOpen(true); }
                       }}
                       role="menuitem" className="app-menu-item" data-testid={"tools-open-" + tool}
                     >
@@ -13407,6 +13408,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           {saveMessage && <div style={{ fontSize: 12, opacity: 0.8 }}>{saveMessage}</div>}
         </div>
         <AiConnectMenu
+          openNonce={aiMenuNonce}
+          onOpened={() => markFirstStep("ai")}
           isDesktop={isDesktop}
           isPro={!!profile?.is_pro || (isDesktop && syncIsPro)}
           synced={!!syncMeta}

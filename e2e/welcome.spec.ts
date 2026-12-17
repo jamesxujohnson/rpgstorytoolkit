@@ -34,6 +34,16 @@ test("a new guest builds their own world and lands in it", async ({ page, sb }) 
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("guest-chip")).toBeVisible();
 
+  // "See your game files" and "Connect your AI" open what they name and tick off.
+  await page.locator('[data-step="files"] button').click();
+  await expect(page.getByTestId("engine-files")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("engine-files")).toHaveCount(0);
+  await page.locator('[data-step="ai"] button').click();
+  await expect(page.locator(".aim-panel")).toBeVisible();
+  await expect(page.getByTestId("first-steps")).toContainText("4 of 6");
+  await page.keyboard.press("Escape");
+
   // Saved as the project: an RPG's tables, the example is gone.
   await expect.poll(() => sb.savedProject()?.name).toBe("Ashenreach");
   const saved = sb.savedProject();

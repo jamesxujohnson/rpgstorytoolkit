@@ -205,9 +205,8 @@ export const WelcomeFlow: React.FC<{
         {step === 1 && (
           <>
             <div className="wf-eyebrow wf-in d1">{t("wf.eyebrow1")}</div>
-            <h1 className="wf-h1 wf-in d2">{t("wf.title1")}</h1>
+            <h1 className="wf-h1 wf-in d2" id="wf-making">{t("wf.title1")}</h1>
             <p className="wf-sub wf-in d3">{mode === "restart" ? t("wf.subRestart") : t("wf.sub1")}</p>
-            <div className="wf-label wf-in d3" id="wf-making">{t("wf.making")}</div>
             <div className="wf-grid" role="radiogroup" aria-labelledby="wf-making">
               {CARDS.filter((c) => mode === "first" || c.id !== "explore").map((c, i) => (
                 <button

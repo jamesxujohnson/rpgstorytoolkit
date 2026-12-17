@@ -162,9 +162,15 @@ export const AiConnectMenu: React.FC<{
   onMore: () => void;
   /** Raw "who's connected" records; leave out when there's nothing to check (web guests / free). */
   loadPresence?: () => Promise<unknown>;
-}> = ({ isDesktop, isPro, synced, canConnect, openExternal, onUpgrade, onSyncToWeb, onMore, loadPresence }) => {
+  /** Bump to open the menu from elsewhere (the first-steps card). */
+  openNonce?: number;
+  /** Called whenever the menu opens. */
+  onOpened?: () => void;
+}> = ({ isDesktop, isPro, synced, canConnect, openExternal, onUpgrade, onSyncToWeb, onMore, loadPresence, openNonce, onOpened }) => {
   const { t } = useLang();
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (openNonce) setOpen(true); }, [openNonce]);
+  useEffect(() => { if (open) onOpened?.(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const presence = useAiPresence(loadPresence, isDesktop ? "desktop" : "web", open);
   const liveNames = presence.filter((p) => p.live).map((p) => p.name);
   const isLive = liveNames.length > 0;
