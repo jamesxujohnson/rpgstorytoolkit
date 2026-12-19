@@ -143,6 +143,12 @@ a.l:hover{background:var(--paper2);border-color:var(--text3)}
 .l b{font-weight:600;flex:1;white-space:nowrap}
 .l small{color:var(--text3);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
 .l .chev{color:var(--text3)}
+.l-gear{min-height:84px;padding-inline-start:8px;border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 16%,var(--paper)),var(--paper) 70%)}
+a.l-gear:hover{border-color:var(--accent);background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 24%,var(--paper2)),var(--paper2) 70%)}
+.l-gear .gt{width:96px;height:68px;border-radius:8px;object-fit:cover;flex:none}
+.l-gear b{font-size:17px}
+.l-gear .chev{color:var(--accent);margin-inline-start:auto}
+@media (max-width:560px){.l-gear small{display:none}.l-gear .gt{width:84px;height:60px}}
 .l.off{position:relative;cursor:not-allowed;border-style:dashed}
 .l.off .ib,.l.off b,.l.off small{opacity:.55}
 .l.off .tip{position:absolute;inset-inline-end:12px;bottom:calc(100% + 8px);box-shadow:0 6px 20px rgba(0,0,0,.3);background:var(--tip-bg);color:var(--tip-fg);font-size:13px;font-weight:500;padding:6px 10px;border-radius:8px;white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none}
@@ -513,7 +519,7 @@ def amazon_url(words, asin):
 def gear_row(lang):
     g = G[lang]
     href = '/' + ('' if lang == 'en' else lang + '/') + GEAR_PATH
-    return (f'<li><a class="l" href="{href}" data-name="{esc(G["en"]["row"])}"><span class="ib">{GEAR_HOME_ICON}</span>'
+    return (f'<li><a class="l l-gear" href="{href}" data-name="{esc(G["en"]["row"])}"><img class="gt" src="/assets/img/gear/desk-thumb.webp" alt="" width="96" height="72" decoding="async">'
             f'<b>{esc(g["row"])}</b><small>{esc(g["row_sub"])}</small>{IN_ARROW}</a></li>')
 
 
