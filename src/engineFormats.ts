@@ -500,7 +500,7 @@ export function rpgMakerPlugin(folder: string): string {
  *   $rpgst.Characters.ARIA.Name     a record by its ID
  *   $rpgst.tables.Characters[1]     the same records by number, like $dataItems
  *   $rpgst.conditions.Dialogue      a condition: { fields, results }
- *   $rpgst.lookup("Dialogue", "Aria", 1, 2)   the results at those keys
+ *   $rpgst.lookup("Dialogue", "ARIA", 1, 2)   lines at those keys: speaker ID, then your fields
  *
  * The files are written again every time you save in RPG Story Toolkit.
  */
