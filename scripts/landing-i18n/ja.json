@@ -390,5 +390,6 @@
  "lp.dskFiles": "ゲームプロジェクトに直接ファイルを出力",
  "lp.founder": "<b>James Xu-Johnson</b> · <a href=\"https://evenrift.com\" target=\"_blank\" rel=\"noopener\">Evenrift</a> を一人で開発中。このツールキットはそのゲームのために作られました",
  "lp.faqTitle": "ゲーム開発者からのよくある質問",
- "lp.ctaTitle": "ストーリーをゲームの一部に。"
+ "lp.ctaTitle": "ストーリーをゲームの一部に。",
+ "lp.guides": "エンジンごとの手順ガイド（英語）："
 }

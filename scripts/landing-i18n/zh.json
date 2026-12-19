@@ -390,5 +390,6 @@
  "lp.dskFiles": "文件直接写入游戏项目",
  "lp.founder": "<b>James Xu-Johnson</b> · <a href=\"https://evenrift.com\" target=\"_blank\" rel=\"noopener\">Evenrift</a> 的独立开发者，这个工具包正是为这款游戏而做",
  "lp.faqTitle": "游戏开发者常问的问题",
- "lp.ctaTitle": "让你的故事成为游戏的一部分。"
+ "lp.ctaTitle": "让你的故事成为游戏的一部分。",
+ "lp.guides": "各引擎的分步指南（英文）："
 }

@@ -392,7 +392,8 @@ def write_sitemap():
     for c in ['en'] + list(LANGS):
         urls.append('  <url>\n    <loc>%s/%s</loc>\n    <lastmod>%s</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>%s</priority>%s\n  </url>'
                     % (SITE, (c + '/') if c != 'en' else '', today, '1.0' if c == 'en' else '0.8', alts))
-    rest = re.findall(r'  <url>\s*<loc>%s/(?:privacy|terms|ai)</loc>.*?</url>' % SITE, old, re.S)
+    # Keep every other page (privacy, terms, ai, and the engine pages from scripts/landing-pages) as it is.
+    rest = re.findall(r'  <url>\s*<loc>%s/(?!(?:%s)/</loc>)[^<]+</loc>.*?</url>' % (SITE, '|'.join(LANGS)), old, re.S)
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
            + '\n'.join(urls + rest) + '\n</urlset>\n')

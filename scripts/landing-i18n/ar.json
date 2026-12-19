@@ -390,5 +390,6 @@
  "lp.dskFiles": "ملفات مباشرة في مشروع لعبتك",
  "lp.founder": "<b>James Xu-Johnson</b> · المطوّر الوحيد للعبة <a href=\"https://evenrift.com\" target=\"_blank\" rel=\"noopener\">Evenrift</a>، اللعبة التي صُنعت هذه الأداة من أجلها",
  "lp.faqTitle": "أسئلة يطرحها مطوّرو الألعاب",
- "lp.ctaTitle": "اجعل قصتك جزءًا من لعبتك."
+ "lp.ctaTitle": "اجعل قصتك جزءًا من لعبتك.",
+ "lp.guides": "دليل خطوة بخطوة لكل محرك (بالإنجليزية):"
 }

@@ -390,5 +390,6 @@
  "lp.dskFiles": "Archivos directo a tu proyecto de juego",
  "lp.founder": "<b>James Xu-Johnson</b> · desarrollador en solitario de <a href=\"https://evenrift.com\" target=\"_blank\" rel=\"noopener\">Evenrift</a>, el juego para el que se creó este toolkit",
  "lp.faqTitle": "Lo que preguntan los desarrolladores",
- "lp.ctaTitle": "Haz que tu historia forme parte de tu juego."
+ "lp.ctaTitle": "Haz que tu historia forme parte de tu juego.",
+ "lp.guides": "Guía paso a paso para cada motor (en inglés):"
 }
