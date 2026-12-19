@@ -10,7 +10,7 @@ export type UiIconName =
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
   | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check"
   | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid"
-  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine" | "move" | "gift";
+  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine" | "move" | "gift" | "link" | "keyboard" | "book" | "mail";
 
 const P: Record<UiIconName, React.ReactNode> = {
   save: (
@@ -172,6 +172,10 @@ const P: Record<UiIconName, React.ReactNode> = {
   rotate: <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />,
   wireframe: <path d="M12 2.5 3.5 7v10l8.5 4.5 8.5-4.5V7zM3.5 7l17 10M20.5 7l-17 10M12 2.5v19" />,
   bones: <path d="M12 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM12 7v7M7 10h10M12 14l-3.5 6.5M12 14l3.5 6.5" />,
+  link: <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />,
+  keyboard: <path d="M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />,
+  book: <path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5a2.5 2.5 0 0 0 0 5H20M8 7h8" />,
+  mail: <path d="M3 5h18v14H3zM3 6l9 7 9-7" />,
   focus: <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />,
 };
 

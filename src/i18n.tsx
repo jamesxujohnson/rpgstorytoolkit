@@ -4,6 +4,7 @@
 // the UI keeps working as keys get filled in over time.
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { AFF_TEXT } from "./affiliateText";
+import { HELP_UI_TEXT } from "./help/helpMenuText";
 
 export interface LangDef {
   code: string;
@@ -11815,6 +11816,10 @@ const DICTS: Record<string, Dict> = { en, zh, es, de, pt, hi, ar, ja };
 // The affiliate page's strings live in their own file; merged in place so the
 // English fallback in t() finds them too.
 for (const [code, extra] of Object.entries(AFF_TEXT)) {
+  if (DICTS[code]) Object.assign(DICTS[code], extra);
+}
+// Same for the Help menu / Help center chrome (src/help/helpMenuText.ts).
+for (const [code, extra] of Object.entries(HELP_UI_TEXT)) {
   if (DICTS[code]) Object.assign(DICTS[code], extra);
 }
 

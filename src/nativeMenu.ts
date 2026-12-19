@@ -1,5 +1,5 @@
 // The macOS menu bar of the desktop app. It mirrors the in-app File / View /
-// Tools menus (the top bar keeps them too), plus the standard Mac menus
+// Tools / Help menus (the top bar keeps them too), plus the standard Mac menus
 // (app menu, Edit, Window). Without it Tauri shows its default menu, whose
 // File menu holds only "Close Window".
 //
@@ -153,6 +153,16 @@ export function buildNativeMenuSpec(s: NativeMenuState, t: (key: string) => stri
     item("openWorldMap", t("tools.openWorldMap")),
   ];
 
+  const help: NativeMenuNode[] = [
+    item("helpCenter", t("help.center")),
+    item("helpEngines", t("help.engineSetup")),
+    item("helpGuide", t("file.guide")),
+    item("helpShortcuts", t("help.shortcuts")),
+    sep,
+    item("helpContact", t("help.contact")),
+    item("helpWebsite", t("help.website")),
+  ];
+
   return [
     app,
     { kind: "sub", text: t("menu.file"), items: file },
@@ -160,6 +170,7 @@ export function buildNativeMenuSpec(s: NativeMenuState, t: (key: string) => stri
     { kind: "sub", text: t("menu.view"), items: view },
     { kind: "sub", text: t("menu.tools"), items: tools },
     windowMenu,
+    { kind: "sub", text: t("help.menu"), items: help },
   ];
 }
 

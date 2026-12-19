@@ -7,6 +7,7 @@ import {
 } from "./engineFormats";
 import { colVaultSegments, docVaultSegments } from "./platform/slugify";
 import { RM_DB_FILES, suggestRmFile, type RmDbFile, type RmDatabaseMap } from "./rmDatabase";
+import { helpArticleForEngine, helpArticleForFormat } from "./help/helpContent";
 
 // File → Engine files… : which engine files the project writes (desktop: into the
 // vault on every save; web: into the Engine files ZIP). Picking an engine ticks the
@@ -51,7 +52,9 @@ export const EngineFilesDialog: React.FC<{
   onUnlinkRm?: () => void;
   countUnclaimed?: (map: RmDatabaseMap) => Promise<Record<string, number>>;
   onImportRm?: (f: EngineFormats) => void;
-}> = ({ project, isDesktop, rootName, detected, onSave, onDownload, onClose, rmProject, onPickRm, onUnlinkRm, countUnclaimed, onImportRm }) => {
+  // Opens the Help center at a setup guide (an article id from src/help/helpContent.ts).
+  onHelp?: (articleId: string) => void;
+}> = ({ project, isDesktop, rootName, detected, onSave, onDownload, onClose, rmProject, onPickRm, onUnlinkRm, countUnclaimed, onImportRm, onHelp }) => {
   const { t } = useLang();
   const saved = resolveFormats(project.engineFormats);
   const [data, setData] = React.useState<EngineDataFormat[]>(saved.data);
@@ -194,6 +197,12 @@ export const EngineFilesDialog: React.FC<{
             <span className="ef-how">
               {t(how)}
               {f === "godot" && <> <code dir="ltr">load("…/godot/tables/characters.tres").get_record("ARIA")</code></>}
+              {onHelp && (
+                <> <button type="button" className="ef-guide" data-testid={"ef-guide-" + f}
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); onHelp(helpArticleForFormat(f)); }}>
+                  {t("help.setupGuide")} <span className="flip-rtl" aria-hidden>→</span>
+                </button></>
+              )}
             </span>
           )}
         </span>
@@ -208,7 +217,15 @@ export const EngineFilesDialog: React.FC<{
         <div className="ef-main">
           <button type="button" className="so-close" onClick={onClose} aria-label={t("common.close")}>✕</button>
           <h3 id="ef-title">{t("ef.title")}</h3>
-          <p className="ef-sub">{isDesktop ? t("ef.sub") : t("ef.subWeb")}</p>
+          <p className="ef-sub">
+            {isDesktop ? t("ef.sub") : t("ef.subWeb")}
+            {onHelp && (
+              <> <button type="button" className="ef-guide" data-testid="ef-guide"
+                onClick={() => onHelp(helpArticleForEngine(engine))}>
+                {t("help.setupGuide")} <span className="flip-rtl" aria-hidden>→</span>
+              </button></>
+            )}
+          </p>
 
           <div className="ef-label" id="ef-engine">{t("ef.engine")}</div>
           <div className="ef-eng" role="group" aria-labelledby="ef-engine">

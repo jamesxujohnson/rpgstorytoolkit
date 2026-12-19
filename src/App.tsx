@@ -167,6 +167,9 @@ import { createStarterProject, type StarterAnswers } from "./platform/starterPro
 import { isSeedDocTitle } from "./platform/seedText";
 import { getPersona, setPersona, experienceFor, type PersonaId } from "./persona";
 import { track, trackFeature, trackFirstLink } from "./analytics";
+import { helpArticleForEngine, type HelpAction } from "./help/helpContent";
+const HelpCenter = React.lazy(() => import("./HelpCenter"));
+const SUPPORT_EMAIL = "hello@rpgstorytoolkit.com";
 import { ReferralDialog } from "./ReferralDialog";
 import { claimPendingReferral, fetchReferralStats } from "./referral";
 import { claimPendingAffiliate } from "./affiliate";
@@ -1078,6 +1081,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+  const [helpMenuOpen, setHelpMenuOpen] = useState(false);
+  const helpMenuRef = useRef<HTMLDivElement | null>(null);
+  // Help center: null = closed; { id: null } = the start page; else that article.
+  const [helpCenter, setHelpCenter] = useState<{ id: string | null } | null>(null);
 
   /** ---------- World Map ---------- */
   const [worldMapOpen, setWorldMapOpen] = useState(false);
@@ -3067,20 +3074,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Top-bar menus (File / View / Tools) behave like a menu bar: click opens, hovering
   // another trigger while one is open switches to it, ArrowDown opens and focuses the
   // first item, Esc closes and puts focus back on the trigger.
-  const openTopMenu = (which: "file" | "view" | "tools" | null) => {
+  const openTopMenu = (which: "file" | "view" | "tools" | "help" | null) => {
     setFileMenuOpen(which === "file");
     setViewMenuOpen(which === "view");
     setToolsMenuOpen(which === "tools");
+    setHelpMenuOpen(which === "help");
     if (which) { setProfileMenuOpen(false); setProjectSwitcherOpen(false); }
   };
-  const topMenuTriggerProps = (which: "file" | "view" | "tools", open: boolean) => ({
+  const topMenuTriggerProps = (which: "file" | "view" | "tools" | "help", open: boolean) => ({
     type: "button" as const,
     className: "topbar-btn" + (open ? " is-open" : ""),
     "aria-haspopup": "menu" as const,
     "aria-expanded": open,
     onClick: () => openTopMenu(open ? null : which),
     onMouseEnter: () => {
-      if (!open && (fileMenuOpen || viewMenuOpen || toolsMenuOpen)) openTopMenu(which);
+      if (!open && (fileMenuOpen || viewMenuOpen || toolsMenuOpen || helpMenuOpen)) openTopMenu(which);
     },
     onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => {
       if (e.key !== "ArrowDown") return;
@@ -3092,20 +3100,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   });
 
   useEffect(() => {
-    if (!(fileMenuOpen || viewMenuOpen || toolsMenuOpen || profileMenuOpen || projectSwitcherOpen)) return;
+    if (!(fileMenuOpen || viewMenuOpen || toolsMenuOpen || helpMenuOpen || profileMenuOpen || projectSwitcherOpen)) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       const wrap = (document.activeElement as HTMLElement | null)?.closest?.("[data-topmenu]");
       setFileMenuOpen(false);
       setViewMenuOpen(false);
       setToolsMenuOpen(false);
+      setHelpMenuOpen(false);
       setProfileMenuOpen(false);
       setProjectSwitcherOpen(false);
       wrap?.querySelector<HTMLElement>("button")?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fileMenuOpen, viewMenuOpen, toolsMenuOpen, profileMenuOpen, projectSwitcherOpen]);
+  }, [fileMenuOpen, viewMenuOpen, toolsMenuOpen, helpMenuOpen, profileMenuOpen, projectSwitcherOpen]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -3129,6 +3138,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         const el = toolsMenuRef.current;
         if (el && e.target instanceof Node && !el.contains(e.target)) {
           setToolsMenuOpen(false);
+        }
+      }
+
+      if (helpMenuOpen) {
+        const el = helpMenuRef.current;
+        if (el && e.target instanceof Node && !el.contains(e.target)) {
+          setHelpMenuOpen(false);
         }
       }
 
@@ -3157,7 +3173,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
-  }, [profileMenuOpen, viewMenuOpen, toolsMenuOpen, fileMenuOpen, openDocMenuId, openColMenuId, assetCtxMenu]);
+  }, [profileMenuOpen, viewMenuOpen, toolsMenuOpen, helpMenuOpen, fileMenuOpen, openDocMenuId, openColMenuId, assetCtxMenu]);
 
   /** =========================
    *  Load profile + project
@@ -6088,9 +6104,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     return () => window.removeEventListener("keydown", onKey, { capture: true });
   }, [anyCtxMenuOpen]);
 
-  // Cmd/Ctrl+K: quick open (documents, tables, records, conditions).
+  // Cmd/Ctrl+K: quick open (documents, tables, records, conditions). F1: help center.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        track("help_opened", { from: "f1" });
+        setHelpCenter((h) => (h ? null : { id: null }));
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "k") {
         e.preventDefault();
         setQuickOpen((v) => !v);
@@ -10327,6 +10349,34 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   /** =========================
    *  macOS menu bar (desktop): mirrors the File / View / Tools menus
    *  ========================= */
+  // Help center: open it (at an article, or the start page) and run an article's button.
+  const openHelp = (id: string | null, from: string) => {
+    setHelpMenuOpen(false);
+    track("help_opened", { from });
+    setHelpCenter({ id });
+  };
+  const helpActions: HelpAction[] = [
+    "quickOpen", "conditions", "timeline", "worldmap", "ai", "engineFiles", "guide",
+    ...(isDesktop ? (["sync"] as HelpAction[]) : []),
+    ...(!isGuest ? (["wiki"] as HelpAction[]) : []),
+  ];
+  const runHelpAction = (a: HelpAction) => {
+    setHelpCenter(null);
+    trackFeature("help_action", { action: a });
+    switch (a) {
+      case "quickOpen": setQuickOpen(true); break;
+      case "conditions": nativeMenuActionsRef.current.conditions?.(); break;
+      case "timeline": trackFeature("timeline"); if (isDesktop) openTimelineWindow(); else setTimelineVisible(true); break;
+      case "worldmap": trackFeature("world_map"); if (isDesktop) openWorldMapWindow(); else setWorldMapOpen(true); break;
+      case "wiki": void openWikiModal(); break;
+      case "sync": setSyncPanelOpen(true); break;
+      case "ai": setAiMenuNonce((n) => n + 1); break;
+      case "engineFiles": openEngineFiles(); break;
+      case "guide": setGuideOpen(true); break;
+      default: break;
+    }
+  };
+
   const nativeMenuActions: Record<string, () => void> = {
     checkUpdates: () => window.dispatchEvent(new Event("rpgst:check-updates")),
     save: () => {
@@ -10401,6 +10451,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     cycleTheme: () => cycleTheme(),
     openTimeline: () => { trackFeature("timeline"); openTimelineWindow(); },
     openWorldMap: () => { trackFeature("world_map"); openWorldMapWindow(); },
+    helpCenter: () => openHelp(null, "native_menu"),
+    helpEngines: () => openHelp(helpArticleForEngine(project?.engineFormats?.engine), "native_menu"),
+    helpGuide: () => setGuideOpen(true),
+    helpShortcuts: () => openHelp("shortcuts", "native_menu"),
+    helpContact: () => window.open("mailto:" + SUPPORT_EMAIL, "_blank", "noopener,noreferrer"),
+    helpWebsite: () => window.open("https://rpgstorytoolkit.com", "_blank", "noopener,noreferrer"),
   };
   const nativeMenuActionsRef = useRef(nativeMenuActions);
   nativeMenuActionsRef.current = nativeMenuActions;
@@ -12097,6 +12153,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         <StartOverDialog projectName={project.name} replaces={startOverReplaces} onChoose={(c) => void chooseStartOver(c)} onClose={() => setStartOverOpen(false)} />
       )}
       {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
+      {helpCenter && (
+        <React.Suspense fallback={null}>
+          <HelpCenter
+            initial={helpCenter.id}
+            isDesktop={isDesktop}
+            available={helpActions}
+            onClose={() => setHelpCenter(null)}
+            onAction={runHelpAction}
+          />
+        </React.Suspense>
+      )}
 
       {/* What came in from RPG Maker's database (desktop; tables synced into it). */}
       {rmReport && (() => {
@@ -12940,6 +13007,49 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             )}
           </div>
 
+          {/* Help menu */}
+          <div ref={helpMenuRef} data-topmenu="help" style={{ position: "relative" }}>
+            <button {...topMenuTriggerProps("help", helpMenuOpen)} data-testid="help-menu">
+              {t("help.menu")}
+              <UiIcon name="chevronDown" size={12} className="topbar-chev" />
+            </button>
+            {helpMenuOpen && (
+              <div className="app-menu" role="menu" aria-label={t("help.menu")} onKeyDown={menuKeyNav} style={{ width: 260 }}>
+                <button type="button" role="menuitem" className="app-menu-item" data-testid="help-open-center"
+                  onClick={() => openHelp(null, "menu")}>
+                  <UiIcon name="help" />{t("help.center")}<kbd className="app-menu-hint">F1</kbd>
+                </button>
+                <button type="button" role="menuitem" className="app-menu-item" data-testid="help-open-engines"
+                  onClick={() => openHelp(helpArticleForEngine(project.engineFormats?.engine), "menu_engine")}>
+                  <UiIcon name="engine" />{t("help.engineSetup")}
+                </button>
+                <button type="button" role="menuitem" className="app-menu-item"
+                  onClick={() => { setHelpMenuOpen(false); setGuideOpen(true); }}>
+                  <UiIcon name="book" />{t("file.guide")}
+                </button>
+                <button type="button" role="menuitem" className="app-menu-item"
+                  onClick={() => openHelp("shortcuts", "menu")}>
+                  <UiIcon name="keyboard" />{t("help.shortcuts")}
+                </button>
+                <div className="app-menu-sep" role="separator" />
+                <button type="button" role="menuitem" className="app-menu-item"
+                  onClick={() => { setHelpMenuOpen(false); window.open("mailto:" + SUPPORT_EMAIL, "_blank", "noopener,noreferrer"); }}>
+                  <UiIcon name="mail" />{t("help.contact")}
+                </button>
+                <button type="button" role="menuitem" className="app-menu-item"
+                  onClick={() => { setHelpMenuOpen(false); window.open("https://rpgstorytoolkit.com", "_blank", "noopener,noreferrer"); }}>
+                  <UiIcon name="globe" />{t("help.website")}
+                </button>
+                {isDesktop && (
+                  <button type="button" role="menuitem" className="app-menu-item"
+                    onClick={() => { setHelpMenuOpen(false); window.dispatchEvent(new Event("rpgst:check-updates")); }}>
+                    <UiIcon name="refresh" />{t("update.check")}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Wiki status: live / changes waiting / not published (hidden until a wiki exists) */}
           <WikiStatusPill status={wikiState} slug={project.view?.wiki?.slug} updatedAt={wikiUpdatedAt}
             onOpenSite={openWikiSite} onOpenSettings={() => void openWikiModal()}
@@ -13551,6 +13661,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           onUnlinkRm={() => void unlinkRmProject()}
           countUnclaimed={isDesktop ? countRpgMakerUnclaimed : undefined}
           onImportRm={(f) => void importRmEntries(f)}
+          onHelp={(id) => { setEngineFilesOpen(false); openHelp(id, "engine_files"); }}
         />
       )}
       {aiConnectOpen && (
