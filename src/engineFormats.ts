@@ -325,7 +325,7 @@ namespace RpgStoryToolkit
 
 export const UNITY_CONDITION_SCRIPT = `// A condition (Dialogue is one) from RPG Story Toolkit. Written again on every save.
 //   public RpgstCondition dialogue;
-//   foreach (var e in dialogue.Find("Aria", "1", "2")) Debug.Log(e.value);
+//   foreach (var e in dialogue.Find("ARIA", "1", "2")) Debug.Log(e.value);   // speaker record ID, then field values
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -477,33 +477,139 @@ export function tableRpgMaker(collection: Collection, collections: Collection[])
   ];
 }
 
+// The plugin's help in the Plugin Manager. RPG Maker shows the "/*:<code>" block that
+// matches the editor's language (ja, zh, es, pt, de here; the app's other languages
+// aren't RPG Maker editor languages) and the plain "/*:" block otherwise.
+const RM_PLUGIN_HELP: { code: string; desc: string; text: string; folderDesc: string; help: string[] }[] = [
+  {
+    code: "",
+    desc: "Loads your RPG Story Toolkit tables and conditions into $rpgst.",
+    text: "Data folder",
+    folderDesc: "The rpgmaker folder RPG Story Toolkit writes, relative to your game folder.",
+    help: [
+      "Copy this file into js/plugins and turn it on in the Plugin Manager.",
+      "The data loads with the database, before the title screen.",
+      "",
+      "  $rpgst.Characters.ARIA.Name     a record by its ID",
+      "  $rpgst.tables.Characters[1]     the same records by number, like $dataItems",
+      "  $rpgst.conditions.Dialogue      a condition: { fields, results }",
+      '  $rpgst.lookup("Dialogue", "ARIA", 1, 2)   lines at those keys: speaker ID, then your fields',
+      "",
+      "The files are written again every time you save in RPG Story Toolkit.",
+    ],
+  },
+  {
+    code: "ja",
+    desc: "RPG Story Toolkit のテーブルと条件を $rpgst に読み込みます。",
+    text: "データフォルダ",
+    folderDesc: "RPG Story Toolkit が書き出す rpgmaker フォルダ（ゲームフォルダからの相対パス）。",
+    help: [
+      "このファイルを js/plugins にコピーし、プラグイン管理でオンにしてください。",
+      "データはデータベースと一緒に、タイトル画面の前に読み込まれます。",
+      "",
+      "  $rpgst.Characters.ARIA.Name     ID でレコードを取得",
+      "  $rpgst.tables.Characters[1]     同じレコードを番号で取得（$dataItems と同じ形）",
+      "  $rpgst.conditions.Dialogue      条件: { fields, results }",
+      '  $rpgst.lookup("Dialogue", "ARIA", 1, 2)   そのキーのセリフ: 話者の ID、続けて各フィールドの値',
+      "",
+      "RPG Story Toolkit で保存するたびに、ファイルは書き直されます。",
+    ],
+  },
+  {
+    code: "zh",
+    desc: "将 RPG Story Toolkit 的数据表和条件载入 $rpgst。",
+    text: "数据文件夹",
+    folderDesc: "RPG Story Toolkit 写出的 rpgmaker 文件夹，相对于游戏文件夹。",
+    help: [
+      "把本文件复制到 js/plugins，并在插件管理器中启用。",
+      "数据会随数据库一起在标题画面之前载入。",
+      "",
+      "  $rpgst.Characters.ARIA.Name     按 ID 取一条记录",
+      "  $rpgst.tables.Characters[1]     按编号取同样的记录，与 $dataItems 相同",
+      "  $rpgst.conditions.Dialogue      一个条件：{ fields, results }",
+      '  $rpgst.lookup("Dialogue", "ARIA", 1, 2)   这些键下的台词：先是说话者 ID，再是各字段的值',
+      "",
+      "每次在 RPG Story Toolkit 中保存，这些文件都会重新写出。",
+    ],
+  },
+  {
+    code: "es",
+    desc: "Carga en $rpgst las tablas y condiciones de RPG Story Toolkit.",
+    text: "Carpeta de datos",
+    folderDesc: "La carpeta rpgmaker que escribe RPG Story Toolkit, relativa a la carpeta del juego.",
+    help: [
+      "Copia este archivo en js/plugins y actívalo en el Administrador de plugins.",
+      "Los datos se cargan con la base de datos, antes de la pantalla de título.",
+      "",
+      "  $rpgst.Characters.ARIA.Name     un registro por su ID",
+      "  $rpgst.tables.Characters[1]     los mismos registros por número, como $dataItems",
+      "  $rpgst.conditions.Dialogue      una condición: { fields, results }",
+      '  $rpgst.lookup("Dialogue", "ARIA", 1, 2)   líneas en esas claves: ID de quien habla y luego tus campos',
+      "",
+      "Los archivos se vuelven a escribir cada vez que guardas en RPG Story Toolkit.",
+    ],
+  },
+  {
+    code: "pt",
+    desc: "Carrega em $rpgst as tabelas e condições do RPG Story Toolkit.",
+    text: "Pasta de dados",
+    folderDesc: "A pasta rpgmaker que o RPG Story Toolkit grava, relativa à pasta do jogo.",
+    help: [
+      "Copie este arquivo para js/plugins e ative-o no Gerenciador de Plugins.",
+      "Os dados carregam junto com o banco de dados, antes da tela de título.",
+      "",
+      "  $rpgst.Characters.ARIA.Name     um registro pelo ID",
+      "  $rpgst.tables.Characters[1]     os mesmos registros por número, como $dataItems",
+      "  $rpgst.conditions.Dialogue      uma condição: { fields, results }",
+      '  $rpgst.lookup("Dialogue", "ARIA", 1, 2)   falas nessas chaves: ID de quem fala e depois seus campos',
+      "",
+      "Os arquivos são gravados de novo sempre que você salva no RPG Story Toolkit.",
+    ],
+  },
+  {
+    code: "de",
+    desc: "Lädt die Tabellen und Bedingungen aus RPG Story Toolkit in $rpgst.",
+    text: "Datenordner",
+    folderDesc: "Der rpgmaker-Ordner, den RPG Story Toolkit schreibt, relativ zum Spielordner.",
+    help: [
+      "Kopiere diese Datei nach js/plugins und schalte sie im Plugin-Manager ein.",
+      "Die Daten laden mit der Datenbank, vor dem Titelbildschirm.",
+      "",
+      "  $rpgst.Characters.ARIA.Name     ein Eintrag über seine ID",
+      "  $rpgst.tables.Characters[1]     dieselben Einträge per Nummer, wie $dataItems",
+      "  $rpgst.conditions.Dialogue      eine Bedingung: { fields, results }",
+      '  $rpgst.lookup("Dialogue", "ARIA", 1, 2)   Zeilen unter diesen Schlüsseln: ID der sprechenden Figur, dann deine Felder',
+      "",
+      "Die Dateien werden bei jedem Speichern in RPG Story Toolkit neu geschrieben.",
+    ],
+  },
+];
+
+function rpgMakerPluginHelp(folder: string): string {
+  return RM_PLUGIN_HELP.map((h) => [
+    `/*:${h.code}`,
+    " * @target MZ",
+    ` * @plugindesc ${h.desc}`,
+    " * @author RPG Story Toolkit",
+    " * @url https://rpgstorytoolkit.com",
+    " *",
+    " * @param folder",
+    ` * @text ${h.text}`,
+    ` * @desc ${h.folderDesc}`,
+    ` * @default ${folder}`,
+    " *",
+    " * @help",
+    ...h.help.map((l) => (l ? ` * ${l}` : " *")),
+    " */",
+  ].join("\n")).join("\n");
+}
+
 export function rpgMakerPlugin(folder: string): string {
   return `//=============================================================================
 // RPGST_Data.js
 // Loads tables and conditions written by RPG Story Toolkit.
 //=============================================================================
-/*:
- * @target MZ
- * @plugindesc Loads your RPG Story Toolkit tables and conditions into $rpgst.
- * @author RPG Story Toolkit
- * @url https://rpgstorytoolkit.com
- *
- * @param folder
- * @text Data folder
- * @desc The rpgmaker folder RPG Story Toolkit writes, relative to your game folder.
- * @default ${folder}
- *
- * @help
- * Copy this file into js/plugins and turn it on in the Plugin Manager.
- * The data loads with the database, before the title screen.
- *
- *   $rpgst.Characters.ARIA.Name     a record by its ID
- *   $rpgst.tables.Characters[1]     the same records by number, like $dataItems
- *   $rpgst.conditions.Dialogue      a condition: { fields, results }
- *   $rpgst.lookup("Dialogue", "ARIA", 1, 2)   lines at those keys: speaker ID, then your fields
- *
- * The files are written again every time you save in RPG Story Toolkit.
- */
+${rpgMakerPluginHelp(folder)}
 (() => {
   "use strict";
   const params = PluginManager.parameters("RPGST_Data");

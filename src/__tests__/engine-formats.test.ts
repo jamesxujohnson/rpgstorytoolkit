@@ -4,7 +4,7 @@ import { writeGameFiles, findEngineRoot, type VaultFs } from "../platform/vaultF
 import { buildDatasetFile } from "../dialogueExport";
 import {
   buildCollectionExport, buildEngineFiles, resolveFormats, conditionSlugs,
-  csvCell, godotValue, conditionInk, conditionYarn, tableCsv, conditionCsv,
+  csvCell, godotValue, conditionInk, conditionYarn, tableCsv, conditionCsv, rpgMakerPlugin,
 } from "../engineFormats";
 import type { Project } from "../types";
 
@@ -229,6 +229,19 @@ describe("engine formats", () => {
       expect(data[1].id).toBe(1);
       expect(typeof data[1].key).toBe("string");
     }
+  });
+
+  it("the RPG Maker plugin has help in each editor language, all with the same folder setting", () => {
+    const js = rpgMakerPlugin("my/folder");
+    const blocks = [...js.matchAll(/\/\*:(\w*)\n([\s\S]*?)\*\//g)];
+    expect(blocks.map((b) => b[1])).toEqual(["", "ja", "zh", "es", "pt", "de"]);
+    for (const [, , body] of blocks) {
+      expect(body).toContain("@target MZ");
+      expect(body).toContain("@param folder");
+      expect(body).toContain("@default my/folder");
+      expect(body).toContain('$rpgst.lookup("Dialogue", "ARIA", 1, 2)');
+    }
+    expect(() => new Function(js)).not.toThrow();
   });
 
   it("finds the Godot project the vault sits in", async () => {
