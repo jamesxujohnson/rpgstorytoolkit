@@ -153,7 +153,8 @@ import { redactForWiki } from "./wiki/redact";
 import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
 import { TableFind, TableShowMenu, TableColorButton, ColumnMenuButton, SortMark } from "./TableToolbar";
 import { EMPTY_TABLE_VIEW, canReorder, visibleRows, type TableViewState } from "./tableView";
-import { LANGS, LanguageSelect, useLang } from "./i18n";
+import { LANGS, useLang } from "./i18n";
+import { Launcher } from "./Launcher";
 import { PersonaPrompt } from "./PersonaPrompt";
 import { WelcomeFlow } from "./WelcomeFlow";
 import { FirstStepsCard, CoachTips, FIRST_STEPS, type FirstStepId } from "./FirstSteps";
@@ -934,7 +935,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Launcher: the signed-in account's web projects + which web ids are already local.
   const [launcherWebProjects, setLauncherWebProjects] = useState<ProjectSummary[]>([]);
   const [linkedWebIds, setLinkedWebIds] = useState<Set<string>>(new Set());
-  const [allProjectsModalOpen, setAllProjectsModalOpen] = useState(false);
   // The current vault's web-sync link (desktop), if any.
   const [syncMeta, setSyncMeta] = useState<{ webProjectId: string; accountId: string; lastSyncedAt?: string; syncedHash?: string } | null>(null);
   // Per-recent-vault sync status (desktop switcher labels).
@@ -10468,201 +10468,26 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   if (needsVaultPicker) {
     return (
-      <div style={{ minHeight: "100vh", maxHeight: "100vh", overflowY: "auto", boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", backgroundColor: "var(--bg)", color: "var(--text)", fontFamily: "system-ui", gap: 18, padding: "48px 32px" }}>
-        <div style={{ position: "fixed", top: 14, right: 18, zIndex: 10 }}><LanguageSelect compact /></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <img src="/rpgst_logo.png" alt="" style={{ width: 40, height: 40, borderRadius: 8 }} />
-          <div style={{ fontSize: 26, fontWeight: 800 }}>RPG Story Toolkit</div>
-        </div>
-        <div style={{ fontSize: 14, opacity: 0.7, textAlign: "center", maxWidth: 460 }}>
-          {t("launcher.subtitle")}
-        </div>
-
-        {initError && (
-          <div style={{ fontSize: 13, color: "var(--danger-text)", maxWidth: 460, textAlign: "center" }}>{initError}</div>
-        )}
-
-        {/* Recent vaults */}
-        {recentVaults.length > 0 && (
-          <div style={{ width: "100%", maxWidth: 520, display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 2 }}>
-              {t("launcher.recentProjects")}
-            </div>
-            {recentVaults.slice(0, 8).map((v) => {
-              const status = vaultStatus[v.path]; // undefined = checking, false = missing, true = ok
-              const missing = status === false;
-              return (
-                <div
-                  key={v.path}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    border: "1px solid var(--border-2)",
-                    borderRadius: 10,
-                    padding: "10px 12px",
-                    background: "var(--bg-elevated)",
-                    opacity: missing ? 0.6 : 1,
-                  }}
-                >
-                  <button
-                    type="button"
-                    disabled={vaultPickerBusy || missing}
-                    onClick={() => openVaultAndLoad(v.path)}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      textAlign: "start",
-                      border: "none",
-                      background: "transparent",
-                      color: "var(--text)",
-                      cursor: vaultPickerBusy || missing ? "default" : "pointer",
-                      padding: 0,
-                    }}
-                    title={v.path}
-                  >
-                    <div style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {v.name}
-                    </div>
-                    <div style={{ fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {missing ? t("launcher.missingProject") : v.path}
-                    </div>
-                  </button>
-                  {vaultSyncStatus[v.path] && (
-                    <span
-                      title={syncSession ? t("launcher.syncedTip") : t("launcher.linkedTip")}
-                      style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, borderRadius: 999, padding: "2px 8px", border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)" }}
-                    >
-                      {syncSession ? `☁ ${t("launcher.synced")}` : `☁ ${t("launcher.linked")}`}
-                    </span>
-                  )}
-                  <span
-                    title={t("launcher.localTip")}
-                    style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, borderRadius: 999, padding: "2px 8px", border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-dim)" }}
-                  >
-                    {t("launcher.local")}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveRecent(v.path)}
-                    title={t("launcher.removeFromRecents")}
-                    style={{ border: "none", background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 4 }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              );
-            })}
-            {recentVaults.length > 8 && (
-              <button
-                type="button"
-                onClick={() => setAllProjectsModalOpen(true)}
-                style={{ alignSelf: "center", marginTop: 2, border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 12, textDecoration: "underline", padding: "4px 8px" }}
-              >
-                +{recentVaults.length - 8} {t("launcher.more")}
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Web-only projects (signed in): on the account but not yet on this device */}
-        {syncSession && launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).length > 0 && (
-          <div style={{ width: "100%", maxWidth: 520, display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 2 }}>
-              {t("launcher.availableFromWeb")}
-            </div>
-            {launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).slice(0, 8).map((p) => (
-              <div
-                key={p.id}
-                style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--border-2)", borderRadius: 10, padding: "10px 12px", background: "var(--bg-elevated)" }}
-              >
-                <button
-                  type="button"
-                  disabled={vaultPickerBusy || transferBusy}
-                  onClick={() => doPullProject(p.id)}
-                  style={{ flex: 1, minWidth: 0, textAlign: "start", border: "none", background: "transparent", color: "var(--text)", cursor: "pointer", padding: 0 }}
-                  title={t("launcher.importTip")}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name || t("common.untitled")}</div>
-                  <div style={{ fontSize: 11, opacity: 0.6 }}>{t("launcher.notOnDevice")}</div>
-                </button>
-                <span
-                  title={t("launcher.webTip")}
-                  style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, borderRadius: 999, padding: "2px 8px", border: "1px solid var(--accent)", background: "var(--accent-bg-2)", color: "var(--accent-text)" }}
-                >
-                  ☁ {t("launcher.web")}
-                </span>
-              </div>
-            ))}
-            {launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).length > 8 && (
-              <button
-                type="button"
-                onClick={() => setAllProjectsModalOpen(true)}
-                style={{ alignSelf: "center", marginTop: 2, border: "none", background: "transparent", color: "var(--text-2)", cursor: "pointer", fontSize: 12, textDecoration: "underline", padding: "4px 8px" }}
-              >
-                +{launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).length - 8} {t("launcher.more")}
-              </button>
-            )}
-          </div>
-        )}
-
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <button
-            disabled={vaultPickerBusy}
-            onClick={handleCreateNewProject}
-            style={{ padding: "12px 24px", fontSize: 15, borderRadius: 8, cursor: vaultPickerBusy ? "default" : "pointer", border: "none", background: "var(--accent, #5b7fff)", color: "#fff", fontWeight: 600 }}
-          >
-            {vaultPickerBusy ? t("file.opening") : t("launcher.createProject")}
-          </button>
-          <button
-            disabled={vaultPickerBusy}
-            onClick={() => openVaultAndLoad(null)}
-            style={{ padding: "12px 24px", fontSize: 15, borderRadius: 8, cursor: vaultPickerBusy ? "default" : "pointer", border: "1px solid var(--border-2)", background: "var(--bg-elevated)", color: "var(--text)", fontWeight: 600 }}
-          >
-            {t("launcher.openProject")}
-          </button>
-          <button
-            disabled={vaultPickerBusy || transferBusy}
-            onClick={handleLauncherImport}
-            style={{ padding: "12px 24px", fontSize: 15, borderRadius: 8, cursor: (vaultPickerBusy || transferBusy) ? "default" : "pointer", border: "1px solid var(--border-2)", background: "var(--bg-elevated)", color: "var(--text)", fontWeight: 600 }}
-          >
-            {t("file.importProject")}
-          </button>
-        </div>
-        <div style={{ fontSize: 11, opacity: 0.55, textAlign: "center", maxWidth: 460, marginTop: -6 }}>
-          {t("launcher.help")}
-        </div>
-
-        {/* Web-account sign-in status (desktop) */}
-        <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border)", width: 460, maxWidth: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-          {!syncSession ? (
-            <>
-              <div style={{ fontSize: 12, opacity: 0.7, textAlign: "center" }}>
-                {t("launcher.signInPrompt")}
-              </div>
-              <button
-                onClick={() => setSignInModalOpen(true)}
-                style={{ padding: "10px 18px", fontSize: 14, borderRadius: 8, cursor: "pointer", border: "1px solid var(--border-2)", background: "var(--bg-elevated)", color: "var(--text)", fontWeight: 600 }}
-              >
-                {t("profile.signInToSync")}
-              </button>
-            </>
-          ) : (
-            <>
-              <div style={{ fontSize: 12, textAlign: "center" }}>
-                {t("launcher.signedInAs")} <b>{syncSession.user?.email ?? ""}</b>
-                {syncIsPro ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: "var(--accent-text)", background: "var(--accent-bg-2)", border: "1px solid var(--accent)", borderRadius: 999, padding: "1px 6px" }}>PRO</span> : null}
-              </div>
-              <button
-                onClick={desktopSignOut}
-                style={{ alignSelf: "center", border: "none", background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 11, textDecoration: "underline", padding: "2px 6px" }}
-              >
-                {t("launcher.signOut")}
-              </button>
-            </>
-          )}
-        </div>
-
+      <Launcher
+        recent={recentVaults}
+        status={vaultStatus}
+        linked={vaultSyncStatus}
+        webOnly={syncSession ? launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).map((p) => ({ id: p.id, name: p.name })) : []}
+        signedIn={!!syncSession}
+        email={syncSession?.user?.email ?? ""}
+        isPro={syncIsPro}
+        busy={vaultPickerBusy}
+        transferBusy={transferBusy}
+        error={initError}
+        onCreate={handleCreateNewProject}
+        onOpenFolder={() => openVaultAndLoad(null)}
+        onImport={handleLauncherImport}
+        onOpenRecent={(path) => openVaultAndLoad(path)}
+        onRemoveRecent={handleRemoveRecent}
+        onPullWeb={(id) => doPullProject(id)}
+        onSignIn={() => setSignInModalOpen(true)}
+        onSignOut={desktopSignOut}
+      >
         {/* Hidden input for Import project on the launcher (the main-app input isn't mounted here) */}
         <input
           ref={importFileInputRef}
@@ -10686,17 +10511,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>{t("launcher.importTitle")}</div>
               <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 14 }}>{t("launcher.importDesc")}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <button
-                  onClick={() => { setImportChooserOpen(false); pullProjectFromWeb(); }}
-                  style={{ textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "11px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
-                >
-                  {t("launcher.fromWebAccount")}
+                <button type="button" className="ln-choice" onClick={() => { setImportChooserOpen(false); pullProjectFromWeb(); }}>
+                  <UiIcon name="cloud" size={16} />{t("launcher.fromWebAccount")}
                 </button>
-                <button
-                  onClick={() => { setImportChooserOpen(false); importFileInputRef.current?.click(); }}
-                  style={{ textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "11px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
-                >
-                  {t("launcher.fromFile")} <bdi>(.{PROJECT_FILE_EXT})</bdi>
+                <button type="button" className="ln-choice" onClick={() => { setImportChooserOpen(false); importFileInputRef.current?.click(); }}>
+                  <UiIcon name="file" size={16} />{t("launcher.fromFile")} <bdi className="ln-choice-dim">.{PROJECT_FILE_EXT}</bdi>
                 </button>
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
@@ -10715,12 +10534,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               {webPickerProjects.length === 0 && <div style={{ fontSize: 13, opacity: 0.6, padding: "8px 0" }}>{t("launcher.noWebProjects")}</div>}
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 {webPickerProjects.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => doPullProject(p.id)}
-                    style={{ textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "10px 12px", fontSize: 13, cursor: "pointer", fontWeight: 600 }}
-                  >
-                    {p.name || t("common.untitled")}
+                  <button key={p.id} type="button" className="ln-choice" onClick={() => doPullProject(p.id)}>
+                    <UiIcon name="cloud" size={16} />{p.name || t("common.untitled")}
                   </button>
                 ))}
               </div>
@@ -10731,55 +10546,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           </div>
         )}
 
-        {/* All projects (full list) */}
-        {allProjectsModalOpen && (
-          <div style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200 }}>
-            <div style={{ width: 460, maxWidth: "92vw", maxHeight: "80vh", display: "flex", flexDirection: "column", background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 18 }}>
-              <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>{t("dlg.allProjects")}</div>
-              <div style={{ overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{t("launcher.onDevice")}</div>
-                  {recentVaults.length === 0 && <div style={{ fontSize: 12, opacity: 0.6 }}>{t("common.none")}</div>}
-                  {recentVaults.map((v) => (
-                    <button
-                      key={v.path}
-                      type="button"
-                      onClick={() => { setAllProjectsModalOpen(false); openVaultAndLoad(v.path); }}
-                      title={v.path}
-                      style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 12px", fontSize: 13, cursor: "pointer" }}
-                    >
-                      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}>{v.name}</span>
-                      <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, opacity: 0.85, color: vaultSyncStatus[v.path] ? "var(--accent-text)" : "var(--text-dim)" }}>
-                        {vaultSyncStatus[v.path] ? (syncSession ? "☁ " + t("launcher.synced") : "☁ " + t("launcher.linked")) : t("launcher.local")}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {syncSession && launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).length > 0 && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{t("launcher.availableFromWeb")}</div>
-                    {launcherWebProjects.filter((p) => !linkedWebIds.has(p.id)).map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => { setAllProjectsModalOpen(false); doPullProject(p.id); }}
-                        style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "start", borderRadius: 8, border: "1px solid var(--border-3)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 12px", fontSize: 13, cursor: "pointer" }}
-                      >
-                        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}>{p.name || t("common.untitled")}</span>
-                        <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, color: "var(--accent-text)" }}>☁ {t("launcher.web")}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
-                <button onClick={() => setAllProjectsModalOpen(false)} style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-2)", padding: "8px 12px", fontSize: 13, cursor: "pointer" }}>{t("common.close")}</button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      </Launcher>
     );
   }
 

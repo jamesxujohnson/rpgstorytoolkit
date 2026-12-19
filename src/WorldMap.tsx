@@ -2108,13 +2108,12 @@ const WorldMap: React.FC<WorldMapProps> = ({
         )}
         {/* Zoom controls */}
         {!imageBroken && (
-          <div style={{ position: "absolute", right: 14, bottom: 14, zIndex: 60, display: "flex", flexDirection: "column", gap: 6 }} onMouseDown={(e) => e.stopPropagation()}>
-            <button type="button" title={t("wmap.zoomIn")} onClick={() => { const vp = viewportRef.current; if (vp) zoomAt(vp.getBoundingClientRect().left + vp.clientWidth / 2, vp.getBoundingClientRect().top + vp.clientHeight / 2, 1.25); }}
-              style={{ width: 34, height: 34, borderRadius: 8, border: "1px solid var(--border-2)", background: "var(--bg-elevated)", color: "var(--text)", cursor: "pointer", fontSize: 18, lineHeight: 1 }}>+</button>
-            <button type="button" title={t("wmap.zoomOut")} onClick={() => { const vp = viewportRef.current; if (vp) zoomAt(vp.getBoundingClientRect().left + vp.clientWidth / 2, vp.getBoundingClientRect().top + vp.clientHeight / 2, 1 / 1.25); }}
-              style={{ width: 34, height: 34, borderRadius: 8, border: "1px solid var(--border-2)", background: "var(--bg-elevated)", color: "var(--text)", cursor: "pointer", fontSize: 18, lineHeight: 1 }}>−</button>
-            <button type="button" title={`${t("wmap.fitToView")} (F)`} onClick={fitToView}
-              style={{ width: 34, height: 34, borderRadius: 8, border: "1px solid var(--border-2)", background: "var(--bg-elevated)", color: "var(--text)", cursor: "pointer", fontSize: 13, lineHeight: 1 }}>⤢</button>
+          <div className="wm-zoom" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="wm-zoom-group">
+              <button type="button" className="wm-zoom-btn" title={t("wmap.zoomIn")} aria-label={t("wmap.zoomIn")} onClick={() => { const vp = viewportRef.current; if (vp) zoomAt(vp.getBoundingClientRect().left + vp.clientWidth / 2, vp.getBoundingClientRect().top + vp.clientHeight / 2, 1.25); }}><MapIcon name="plus" size={16} /></button>
+              <button type="button" className="wm-zoom-btn" title={t("wmap.zoomOut")} aria-label={t("wmap.zoomOut")} onClick={() => { const vp = viewportRef.current; if (vp) zoomAt(vp.getBoundingClientRect().left + vp.clientWidth / 2, vp.getBoundingClientRect().top + vp.clientHeight / 2, 1 / 1.25); }}><MapIcon name="minus" size={16} /></button>
+            </div>
+            <button type="button" className="wm-zoom-btn is-solo" title={`${t("wmap.fitToView")} (F)`} aria-label={t("wmap.fitToView")} onClick={fitToView}><MapIcon name="fit" size={15} /></button>
           </div>
         )}
         {/* Player view bar: what the players see is everything else on screen */}

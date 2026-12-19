@@ -498,6 +498,8 @@ const en: Dict = {
 
   "common.untitled": "Untitled",
   "launcher.subtitle": "Choose a project to work on. Each project is a folder the app reads and writes files into, so your game engine can pick them up in real time.",
+  "launcher.projects": "Projects", "launcher.search": "Search projects", "launcher.noMatch": "No projects match.", "launcher.clearSearch": "Clear search", "launcher.emptyTitle": "No projects yet", "launcher.createHint": "A new folder for your game", "launcher.openHint": "A project folder on this computer", "launcher.importHint": "From a file or your web account", "launcher.syncTitle": "Sync with the web",
+  "launcher.emptyBody": "Create a project to start. Each project is a folder on this computer that your game engine can read as you write.",
   "launcher.recentProjects": "Recent projects",
   "launcher.missingProject": "Can't find this project. It may have been moved or deleted.",
   "launcher.removeFromRecents": "Remove from recents",
@@ -1995,6 +1997,8 @@ const zh: Dict = {
   "cond.phTable": "数据表…", "cond.phRecord": "记录…", "cond.phColumn": "列…", "cond.phTextValue": "文本值",
   "common.untitled": "未命名",
   "launcher.subtitle": "选择要使用的项目。每个项目都是应用读写文件的文件夹，你的游戏引擎可以实时读取。",
+  "launcher.projects": "项目", "launcher.search": "搜索项目", "launcher.noMatch": "没有匹配的项目。", "launcher.clearSearch": "清除搜索", "launcher.emptyTitle": "还没有项目", "launcher.createHint": "为你的游戏新建一个文件夹", "launcher.openHint": "这台电脑上的项目文件夹", "launcher.importHint": "从文件或你的网页账户导入", "launcher.syncTitle": "与网页版同步",
+  "launcher.emptyBody": "创建一个项目即可开始。每个项目都是这台电脑上的一个文件夹，你写作时游戏引擎可以直接读取。",
   "launcher.recentProjects": "最近的项目", "launcher.missingProject": "找不到此项目。它可能已被移动或删除。", "launcher.removeFromRecents": "从最近列表移除",
   "launcher.synced": "已同步", "launcher.linked": "已关联", "launcher.local": "本地", "launcher.more": "更多",
   "launcher.availableFromWeb": "可从你的网页账户获取", "launcher.notOnDevice": "不在此设备上。点击以导入。", "launcher.web": "网页",
@@ -3449,6 +3453,8 @@ const es: Dict = {
   "cond.phTable": "Tabla…", "cond.phRecord": "Registro…", "cond.phColumn": "Columna…", "cond.phTextValue": "Valor de texto",
   "common.untitled": "Sin título",
   "launcher.subtitle": "Elige un proyecto. Cada proyecto es una carpeta en la que la app lee y escribe archivos, para que tu motor de juego pueda usarlos en tiempo real.",
+  "launcher.projects": "Proyectos", "launcher.search": "Buscar proyectos", "launcher.noMatch": "Ningún proyecto coincide.", "launcher.clearSearch": "Borrar búsqueda", "launcher.emptyTitle": "Aún no hay proyectos", "launcher.createHint": "Una carpeta nueva para tu juego", "launcher.openHint": "Una carpeta de proyecto en este equipo", "launcher.importHint": "Desde un archivo o tu cuenta web", "launcher.syncTitle": "Sincroniza con la web",
+  "launcher.emptyBody": "Crea un proyecto para empezar. Cada proyecto es una carpeta en este equipo que tu motor de juego puede leer mientras escribes.",
   "launcher.recentProjects": "Proyectos recientes", "launcher.missingProject": "No se encuentra este proyecto. Puede que se haya movido o eliminado.", "launcher.removeFromRecents": "Quitar de recientes",
   "launcher.synced": "Sincronizado", "launcher.linked": "Vinculado", "launcher.local": "Local", "launcher.more": "más",
   "launcher.availableFromWeb": "Disponible en tu cuenta web", "launcher.notOnDevice": "No está en este dispositivo. Haz clic para importar.", "launcher.web": "Web",
@@ -4903,6 +4909,8 @@ const de: Dict = {
   "cond.phTable": "Tabelle…", "cond.phRecord": "Datensatz…", "cond.phColumn": "Spalte…", "cond.phTextValue": "Textwert",
   "common.untitled": "Ohne Titel",
   "launcher.subtitle": "Wähle ein Projekt. Jedes Projekt ist ein Ordner, in den die App Dateien schreibt und liest, damit deine Spiel-Engine sie in Echtzeit nutzen kann.",
+  "launcher.projects": "Projekte", "launcher.search": "Projekte suchen", "launcher.noMatch": "Kein Projekt passt.", "launcher.clearSearch": "Suche löschen", "launcher.emptyTitle": "Noch keine Projekte", "launcher.createHint": "Ein neuer Ordner für dein Spiel", "launcher.openHint": "Ein Projektordner auf diesem Computer", "launcher.importHint": "Aus einer Datei oder deinem Web-Konto", "launcher.syncTitle": "Mit dem Web synchronisieren",
+  "launcher.emptyBody": "Lege ein Projekt an, um loszulegen. Jedes Projekt ist ein Ordner auf diesem Computer, den deine Engine schon beim Schreiben lesen kann.",
   "launcher.recentProjects": "Letzte Projekte", "launcher.missingProject": "Dieses Projekt wurde nicht gefunden. Es wurde möglicherweise verschoben oder gelöscht.", "launcher.removeFromRecents": "Aus den letzten entfernen",
   "launcher.synced": "Synchronisiert", "launcher.linked": "Verknüpft", "launcher.local": "Lokal", "launcher.more": "weitere",
   "launcher.availableFromWeb": "In deinem Web-Konto verfügbar", "launcher.notOnDevice": "Nicht auf diesem Gerät. Zum Importieren klicken.", "launcher.web": "Web",
@@ -6357,6 +6365,8 @@ const pt: Dict = {
   "cond.phTable": "Tabela…", "cond.phRecord": "Registro…", "cond.phColumn": "Coluna…", "cond.phTextValue": "Valor de texto",
   "common.untitled": "Sem título",
   "launcher.subtitle": "Escolha um projeto. Cada projeto é uma pasta onde o app lê e grava arquivos, para que seu motor de jogo possa usá-los em tempo real.",
+  "launcher.projects": "Projetos", "launcher.search": "Pesquisar projetos", "launcher.noMatch": "Nenhum projeto corresponde.", "launcher.clearSearch": "Limpar pesquisa", "launcher.emptyTitle": "Ainda não há projetos", "launcher.createHint": "Uma pasta nova para o seu jogo", "launcher.openHint": "Uma pasta de projeto neste computador", "launcher.importHint": "De um arquivo ou da sua conta web", "launcher.syncTitle": "Sincronize com a web",
+  "launcher.emptyBody": "Crie um projeto para começar. Cada projeto é uma pasta neste computador que o seu motor de jogo pode ler enquanto você escreve.",
   "launcher.recentProjects": "Projetos recentes", "launcher.missingProject": "Não foi possível encontrar este projeto. Ele pode ter sido movido ou excluído.", "launcher.removeFromRecents": "Remover dos recentes",
   "launcher.synced": "Sincronizado", "launcher.linked": "Vinculado", "launcher.local": "Local", "launcher.more": "mais",
   "launcher.availableFromWeb": "Disponível na sua conta web", "launcher.notOnDevice": "Não está neste dispositivo. Clique para importar.", "launcher.web": "Web",
@@ -7811,6 +7821,8 @@ const hi: Dict = {
   "cond.phTable": "टेबल…", "cond.phRecord": "रिकॉर्ड…", "cond.phColumn": "कॉलम…", "cond.phTextValue": "टेक्स्ट मान",
   "common.untitled": "बिना शीर्षक",
   "launcher.subtitle": "काम करने के लिए एक प्रोजेक्ट चुनें। हर प्रोजेक्ट एक फ़ोल्डर है जिसमें ऐप फ़ाइलें पढ़ता और लिखता है, ताकि आपका गेम इंजन उन्हें रियल-टाइम में पढ़ सके।",
+  "launcher.projects": "प्रोजेक्ट", "launcher.search": "प्रोजेक्ट खोजें", "launcher.noMatch": "कोई प्रोजेक्ट मेल नहीं खाता।", "launcher.clearSearch": "खोज साफ़ करें", "launcher.emptyTitle": "अभी कोई प्रोजेक्ट नहीं", "launcher.createHint": "आपके गेम के लिए एक नया फ़ोल्डर", "launcher.openHint": "इस कंप्यूटर पर एक प्रोजेक्ट फ़ोल्डर", "launcher.importHint": "किसी फ़ाइल या आपके वेब खाते से", "launcher.syncTitle": "वेब के साथ सिंक करें",
+  "launcher.emptyBody": "शुरू करने के लिए एक प्रोजेक्ट बनाएँ। हर प्रोजेक्ट इस कंप्यूटर पर एक फ़ोल्डर है, जिसे आपका गेम इंजन लिखते समय ही पढ़ सकता है।",
   "launcher.recentProjects": "हाल के प्रोजेक्ट", "launcher.missingProject": "यह प्रोजेक्ट नहीं मिला। शायद इसे स्थानांतरित या हटा दिया गया है।", "launcher.removeFromRecents": "हाल की सूची से हटाएँ",
   "launcher.synced": "सिंक हुआ", "launcher.linked": "लिंक किया गया", "launcher.local": "लोकल", "launcher.more": "और",
   "launcher.availableFromWeb": "आपके वेब खाते से उपलब्ध", "launcher.notOnDevice": "इस डिवाइस पर नहीं है। इम्पोर्ट के लिए क्लिक करें।", "launcher.web": "वेब",
@@ -9265,6 +9277,8 @@ const ar: Dict = {
   "cond.phTable": "جدول…", "cond.phRecord": "سجل…", "cond.phColumn": "عمود…", "cond.phTextValue": "قيمة نصية",
   "common.untitled": "بلا عنوان",
   "launcher.subtitle": "اختر مشروعًا للعمل عليه. كل مشروع هو مجلد يقرأ التطبيق ويكتب فيه الملفات، حتى يتمكن محرك لعبتك من قراءتها في الوقت الفعلي.",
+  "launcher.projects": "المشاريع", "launcher.search": "ابحث في المشاريع", "launcher.noMatch": "لا توجد مشاريع مطابقة.", "launcher.clearSearch": "مسح البحث", "launcher.emptyTitle": "لا توجد مشاريع بعد", "launcher.createHint": "مجلد جديد للعبتك", "launcher.openHint": "مجلد مشروع على هذا الكمبيوتر", "launcher.importHint": "من ملف أو من حسابك على الويب", "launcher.syncTitle": "المزامنة مع الويب",
+  "launcher.emptyBody": "أنشئ مشروعًا لتبدأ. كل مشروع مجلد على هذا الكمبيوتر يستطيع محرك لعبتك قراءته أثناء الكتابة.",
   "launcher.recentProjects": "المشاريع الأخيرة", "launcher.missingProject": "تعذّر العثور على هذا المشروع. ربما تم نقله أو حذفه.", "launcher.removeFromRecents": "إزالة من الأخيرة",
   "launcher.synced": "متزامن", "launcher.linked": "مرتبط", "launcher.local": "محلي", "launcher.more": "المزيد",
   "launcher.availableFromWeb": "متاح من حسابك على الويب", "launcher.notOnDevice": "غير موجود على هذا الجهاز. انقر للاستيراد.", "launcher.web": "ويب",
@@ -10719,6 +10733,8 @@ const ja: Dict = {
   "cond.phTable": "テーブル…", "cond.phRecord": "レコード…", "cond.phColumn": "列…", "cond.phTextValue": "テキスト値",
   "common.untitled": "無題",
   "launcher.subtitle": "作業するプロジェクトを選んでください。各プロジェクトはアプリがファイルを読み書きするフォルダで、ゲームエンジンがリアルタイムで読み込めます。",
+  "launcher.projects": "プロジェクト", "launcher.search": "プロジェクトを検索", "launcher.noMatch": "一致するプロジェクトはありません。", "launcher.clearSearch": "検索をクリア", "launcher.emptyTitle": "まだプロジェクトがありません", "launcher.createHint": "ゲーム用の新しいフォルダー", "launcher.openHint": "このコンピューター上のプロジェクトフォルダー", "launcher.importHint": "ファイルまたはウェブアカウントから", "launcher.syncTitle": "ウェブと同期",
+  "launcher.emptyBody": "プロジェクトを作成して始めましょう。各プロジェクトはこのコンピューター上のフォルダーで、書いている間もゲームエンジンが読み込めます。",
   "launcher.recentProjects": "最近のプロジェクト", "launcher.missingProject": "このプロジェクトが見つかりません。移動または削除された可能性があります。", "launcher.removeFromRecents": "最近の一覧から削除",
   "launcher.synced": "同期済み", "launcher.linked": "リンク済み", "launcher.local": "ローカル", "launcher.more": "その他",
   "launcher.availableFromWeb": "ウェブアカウントから利用可能", "launcher.notOnDevice": "この端末にはありません。クリックしてインポート。", "launcher.web": "ウェブ",
@@ -11848,32 +11864,73 @@ export function useLang(): LangCtx {
   return ctx;
 }
 
-// Compact language dropdown. `variant="bare"` for the dark app top bar.
+// Compact language picker: a quiet button (globe + language) that opens an app-menu list.
+// Used on screens outside the main app (desktop launcher, sign-in, affiliates page).
 export const LanguageSelect: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const { lang, setLang, t } = useLang();
+  const [open, setOpen] = useState(false);
+  const wrapRef = React.useRef<HTMLDivElement | null>(null);
+  const btnRef = React.useRef<HTMLButtonElement | null>(null);
+  const current = LANGS.find((l) => l.code === lang) ?? LANGS[0];
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    // Focus the current language when the menu opens, so arrows start from there.
+    requestAnimationFrame(() => wrapRef.current?.querySelector<HTMLElement>(".app-menu-item.is-active")?.focus());
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  const onMenuKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); btnRef.current?.focus(); return; }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".app-menu-item"));
+    e.preventDefault();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    let n = 0;
+    if (e.key === "End") n = items.length - 1;
+    else if (e.key === "ArrowDown") n = (i + 1) % items.length;
+    else if (e.key === "ArrowUp") n = (i - 1 + items.length) % items.length;
+    items[n]?.focus();
+  };
   return (
-    <select
-      aria-label={t("lang.label")}
-      title={t("lang.label")}
-      value={lang}
-      onChange={(e) => setLang(e.target.value)}
-      style={{
-        height: compact ? 28 : 32,
-        borderRadius: 6,
-        border: "1px solid var(--border-3)",
-        background: "transparent",
-        color: "var(--text-2)",
-        cursor: "pointer",
-        fontSize: 12,
-        fontWeight: 600,
-        padding: compact ? "0 6px" : "0 10px",
-        fontFamily: "inherit",
-        outline: "none",
-      }}
-    >
-      {LANGS.map((l) => (
-        <option key={l.code} value={l.code}>{l.native}</option>
-      ))}
-    </select>
+    <div ref={wrapRef} className="lang-pick">
+      <button
+        ref={btnRef}
+        type="button"
+        className={"lang-pick-btn" + (compact ? " is-compact" : "")}
+        aria-label={t("lang.label")}
+        title={t("lang.label")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z" />
+        </svg>
+        <span>{current.native}</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="app-menu lang-pick-menu" role="menu" aria-label={t("lang.label")} onKeyDown={onMenuKey}>
+          {LANGS.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              role="menuitemradio"
+              aria-checked={l.code === lang}
+              lang={l.code}
+              className={"app-menu-item" + (l.code === lang ? " is-active" : "")}
+              onClick={() => { setLang(l.code); setOpen(false); btnRef.current?.focus(); }}
+            >
+              <span className="app-menu-label">{l.native}</span>
+              {l.code === lang && (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 };

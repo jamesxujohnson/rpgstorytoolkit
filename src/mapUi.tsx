@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 type IconName =
   | "select" | "docPin" | "recordPin" | "text" | "measure" | "list" | "eye" | "player"
   | "fog" | "fit" | "search" | "chevron" | "close" | "check" | "file" | "database"
-  | "lasso" | "brush" | "cover" | "undo";
+  | "lasso" | "brush" | "cover" | "undo" | "plus" | "minus";
 
 const P: Record<IconName, React.ReactNode> = {
   select: <path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z" />,
@@ -81,6 +81,8 @@ const P: Record<IconName, React.ReactNode> = {
     </>
   ),
   undo: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   database: (
     <>
       <ellipse cx="12" cy="5" rx="9" ry="3" />
