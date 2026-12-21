@@ -34,7 +34,7 @@ URL = {
   # (TikTok -> @evenrift on 20 Dec 2026, Twitch -> jamesxujohnson on 19 Jan 2027).
   'twitch': 'https://www.twitch.tv/eveningado',
   'instagram': 'https://www.instagram.com/evenrift',
-  'tiktok': 'https://www.tiktok.com/@eveningado',
+  'tiktok': 'https://www.tiktok.com/@evenrift',
   'discord': 'https://discord.gg/hb7t4BkZm9',
   'reddit': 'https://www.reddit.com/r/evenrift',
   'substack': 'https://evenrift.substack.com/',

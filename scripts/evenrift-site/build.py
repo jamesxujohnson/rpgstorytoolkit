@@ -28,7 +28,7 @@ esc = html.escape
 YT = 'https://www.youtube.com/channel/UCiTKd2lKdDePRSkCI5q7zmA'
 IG = 'https://www.instagram.com/evenrift'
 # TikTok is renamed to @evenrift around 20 Dec 2026: change this one line then.
-TT = 'https://www.tiktok.com/@eveningado'
+TT = 'https://www.tiktok.com/@evenrift'
 DC = 'https://discord.gg/hb7t4BkZm9'
 NL = 'https://evenrift.substack.com/'
 RD = 'https://reddit.com/r/evenrift'
