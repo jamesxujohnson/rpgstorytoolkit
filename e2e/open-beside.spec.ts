@@ -92,3 +92,62 @@ test("sidebar picks go to the focused pane, and the sidebar marks only what it s
   await expect(page.locator(".treeRow.is-current")).toHaveCount(1);
   await expect(page.locator(".treeRow.is-current")).toContainText("Characters");
 });
+
+// View → Open beside…, for every kind of thing in the main pane and beside it.
+const pickBeside = async (page: any, query: string, option: string) => {
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByTestId("view-open-beside").click();
+  await page.getByTestId("quick-open").getByRole("combobox").fill(query);
+  await page.getByTestId("quick-open").getByRole("option").filter({ hasText: option }).first().click();
+};
+const sideRow = (page: any, name: string) => page.locator(".treeRow", { hasText: name }).first();
+const TARGETS = { document: "The Road to Emberfall", table: "Items", record: "Theron", condition: "Dialogue" };
+
+for (const [mainKind, main] of [["document", "Getting started"], ["table", "Locations"], ["record", "Aria"], ["condition", "Dialogue"]] as const) {
+  for (const [kind, target] of Object.entries(TARGETS)) {
+    if (mainKind === "condition" && kind === "condition") continue;
+    test(`View → Open beside: a ${kind} beside a ${mainKind}`, async ({ page }) => {
+      await openApp(page);
+      if (mainKind === "record" || mainKind === "condition") {
+        await page.keyboard.press("Control+k");
+        await page.getByTestId("quick-open").getByRole("combobox").fill(main);
+        await page.getByTestId("quick-open").getByRole("option").filter({ hasText: mainKind === "record" ? "Record" : "Condition" }).first().click();
+      } else await sideRow(page, main).click();
+      await expect(page.getByTestId("pane-bar-0")).toContainText(main);
+      await pickBeside(page, target, target);
+      await expect(page.getByTestId("pane-bar-1")).toContainText(target);
+      await expect(page.getByTestId("pane-bar-0")).toContainText(main);
+    });
+  }
+}
+
+test("two tables side by side: each toolbar works on its own table, and closing keeps the other", async ({ page, sb }) => {
+  await openApp(page);
+  await sideRow(page, "Locations").click();
+  await pickBeside(page, "Items", "Items");
+  const count = (i: number) => pane(page, i).locator(".tt-total");
+  const [a, b] = [Number(await count(0).textContent()), Number(await count(1).textContent())];
+
+  // + Record in the second table adds to that table only, and focuses its pane.
+  await pane(page, 1).getByTestId("table-add-row").click();
+  await expect(pane(page, 1)).toHaveClass(/is-focus/);
+  await expect(count(1)).toHaveText(String(b + 1));
+  await expect(count(0)).toHaveText(String(a));
+  await expect(page.locator(".treeRow.is-current")).toContainText("Items");
+  await saveNow(page);
+  await expect.poll(() => sb.savedProject().collections.find((c: any) => c.name === "Items").rows.length).toBe(b + 1);
+
+  // Picking the table that's already beside focuses it instead of showing it twice.
+  await sideRow(page, "Locations").click();
+  await expect(pane(page, 0)).toHaveClass(/is-focus/);
+  await expect(page.getByTestId("pane-bar-1")).toContainText("Items");
+
+  // A document picked now replaces the focused table; the other table stays.
+  await sideRow(page, "Getting started").click();
+  await expect(page.getByTestId("pane-bar-0")).toContainText("Getting started");
+  await expect(page.getByTestId("pane-bar-1")).toContainText("Items");
+
+  await page.getByTestId("pane-close-0").click();
+  await expect(pane(page, 1)).toHaveCount(0);
+  await expect(page.getByTestId("pane-bar-0")).toContainText("Items");
+});

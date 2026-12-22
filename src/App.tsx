@@ -499,7 +499,8 @@ const scrubDatasetRefs = (datasets: Dataset[], del: { collectionId?: Id; rowId?:
  *  ========================= */
 // Open beside: what a pane shows (see `split` in App).
 type PageRef = { docId: Id } | { collectionId: Id; rowId: Id };
-type PaneKind = "page" | "page2" | "data" | "tool";
+type DataRef = { collectionId: Id; assets: boolean } | { datasetId: Id };
+type PaneKind = "page" | "page2" | "data" | "data2" | "tool";
 type SplitState = { a: PaneKind; b: PaneKind; focus: 0 | 1 };
 type BesideTarget =
   | { kind: "doc"; id: Id }
@@ -510,6 +511,9 @@ type BesideTarget =
 const noopSelection = () => {};
 const samePageRef = (a: PageRef | null, b: PageRef | null) =>
   !!a && !!b && ("docId" in a ? "docId" in b && a.docId === b.docId : "rowId" in b && a.collectionId === b.collectionId && a.rowId === b.rowId);
+
+const sameDataRef = (a: DataRef | null, b: DataRef | null) =>
+  !!a && !!b && ("datasetId" in a ? "datasetId" in b && a.datasetId === b.datasetId : "collectionId" in b && a.collectionId === b.collectionId && a.assets === b.assets);
 
 type ProfileRow = {
   id: string;
@@ -1392,6 +1396,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     // Condition/Dialogue editor (which a stale dual/dataset layout could surface).
     commitSplit(null);
     commitOtherPage(null);
+    commitOtherData(null);
     setDualTool(null);
     setFocusView("doc");
     setActiveDatasetId(null);
@@ -1414,7 +1419,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       normalizedD.name = next.name;
       setProject(normalizedD);
       setIsDirty(true);
-      commitSplit(null); commitOtherPage(null); setDualTool(null); setFocusView("doc");
+      commitSplit(null); commitOtherPage(null); commitOtherData(null); setDualTool(null); setFocusView("doc");
       setActiveDatasetId(null); setRecordPage(null); setAssetBrowserCol(null);
       setShowAssetsTree(!!normalizedD.view?.uiShowAssetsTree);
       setShowDialogueTree(!!normalizedD.view?.uiShowDialogueTree);
@@ -1446,6 +1451,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setIsDirty(true);
     commitSplit(null);
     commitOtherPage(null);
+    commitOtherData(null);
     setDualTool(null);
     setFocusView("doc");
     setActiveDatasetId(null);
@@ -1525,7 +1531,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       replaceOpenProject(ex, ex.documents[0]?.id ?? "");
     } else {
       // Same landing as before the welcome existed: the example's guide, one pane.
-      commitSplit(null); commitOtherPage(null); setDualTool(null); setFocusView("doc");
+      commitSplit(null); commitOtherPage(null); commitOtherData(null); setDualTool(null); setFocusView("doc");
       setActiveDatasetId(null); setRecordPage(null);
       setActiveDocId(project?.documents[0]?.id ?? "");
     }
@@ -1949,11 +1955,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // document, record, table, condition or (web) the Timeline / World map can open in a
   // second pane (Alt+click, right-click → Open beside, Quick open, Tools menu).
   // Pane kinds: "page" = the active document / record page (owns the link tools),
-  // "page2" = a second document / record page, "data" = table, asset browser or
-  // condition, "tool" = Timeline or World map (web only; desktop keeps its windows).
-  // Clicking into a pane focuses it; a "page2" pane then becomes the active page.
+  // "page2" = a second document / record page, "data" = the active table, asset browser
+  // or condition, "data2" = a second one beside it, "tool" = Timeline or World map (web
+  // only; desktop keeps its windows). Clicking into a pane focuses it; a "page2" /
+  // "data2" pane then becomes the active page / data pane.
   const [split, setSplit] = useState<SplitState | null>(null);
   const [otherPage, setOtherPage] = useState<PageRef | null>(null);
+  const [otherData, setOtherData] = useState<DataRef | null>(null);
   // focusView = what the single pane shows when nothing is open beside.
   const [focusView, setFocusViewRaw] = useState<"doc" | "collection" | "dataset">("doc");
   // Phones (≤700px): no side panel; the sidebar opens as a drawer from the top bar.
@@ -1974,6 +1982,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   splitRef.current = split;
   const otherPageRef = useRef<PageRef | null>(otherPage);
   otherPageRef.current = otherPage;
+  const otherDataRef = useRef<DataRef | null>(otherData);
+  otherDataRef.current = otherData;
+  const activeDataRef = useRef<DataRef | null>(null);
   const focusViewRef = useRef(focusView);
   focusViewRef.current = focusView;
   const dataViewRef = useRef(dataView);
@@ -1982,6 +1993,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const closeLinkEditorRef = useRef<() => void>(() => {});
   const openBesideRef = useRef<(t: BesideTarget) => void>(() => {});
   const besideAltAtRef = useRef(0);
+  const focusOtherDataRef = useRef<(ref: DataRef) => boolean>(() => false);
   const commitSplit = useCallback((s: SplitState | null) => {
     splitRef.current = s;
     setSplit(s);
@@ -1990,6 +2002,29 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     otherPageRef.current = r;
     setOtherPage(r);
   }, []);
+  const commitOtherData = useCallback((r: DataRef | null) => {
+    otherDataRef.current = r;
+    setOtherData(r);
+  }, []);
+  // Show a table, asset browser or condition in the active data slot.
+  const setActiveData = useCallback((ref: DataRef) => {
+    const v = "datasetId" in ref ? "dataset" : "collection";
+    if ("datasetId" in ref) {
+      setActiveDatasetId(ref.datasetId);
+    } else {
+      setActiveCollectionId(ref.collectionId);
+      setAssetBrowserCol(ref.assets ? ref.collectionId : null);
+    }
+    dataViewRef.current = v;
+    setDataView(v);
+    activeDataRef.current = ref;
+  }, []);
+  // The second data pane becomes the active one (its pane is the only data pane left).
+  const promoteOtherData = useCallback(() => {
+    const o = otherDataRef.current;
+    if (o) setActiveData(o);
+    commitOtherData(null);
+  }, [setActiveData, commitOtherData]);
   // Show a page (document or record) in the active page slot.
   const setActivePage = useCallback((ref: PageRef | null) => {
     if (!ref) { setRecordPage(null); return; }
@@ -1997,8 +2032,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setActiveDocId(ref.docId);
       setRecordPage(null);
     } else {
+      // The active table stays as it is: it may be showing in the other pane.
       setRecordPage({ collectionId: ref.collectionId, rowId: ref.rowId });
-      setActiveCollectionId(ref.collectionId);
     }
     activePageRef.current = ref;
   }, []);
@@ -2029,10 +2064,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const f = s.focus;
     const o = (1 - f) as 0 | 1;
     if (kinds[f] === "page" && kinds[o] === "page2") { promoteOtherPage(); kinds[o] = "page"; }
+    if (kinds[f] === "data" && kinds[o] === "data2") { promoteOtherData(); kinds[o] = "data"; }
     if (kinds[f] === "tool") setDualTool(null);
     kinds[f] = want;
     commitSplit({ a: kinds[0], b: kinds[1], focus: f });
-  }, [commitSplit, promoteOtherPage]);
+  }, [commitSplit, promoteOtherPage, promoteOtherData]);
   const [activeDatasetId, setActiveDatasetId] = useState<Id | null>(null);
   // When set, the primary editor slot shows a record "as a page" instead of a document.
   const [recordPage, setRecordPage] = useState<{ collectionId: Id; rowId: Id } | null>(null);
@@ -2086,6 +2122,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     // Open beside panes are per session: every project opens with one pane.
     commitSplit(null);
     commitOtherPage(null);
+    commitOtherData(null);
     setDualTool(null);
     setFocusView(v.uiFocusView === "collection" ? "collection" : v.uiFocusView === "dataset" ? "dataset" : "doc");
     setActiveDatasetId(v.activeDatasetId ?? null);
@@ -2161,9 +2198,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         : !!project.collections.find((c) => c.id === o.collectionId)?.rows.some((r) => r.id === o.rowId));
       if (!exists || samePageRef(activePageRef.current, o)) { closePaneRef.current(i2 as 0 | 1); return; }
     }
+    const id2 = kinds.indexOf("data2");
+    if (id2 >= 0) {
+      const o = otherData;
+      const exists = !!o && ("datasetId" in o
+        ? getDatasets(project).some((d) => d.id === o.datasetId)
+        : project.collections.some((c) => c.id === o.collectionId));
+      if (!exists || sameDataRef(activeDataRef.current, o)) { closePaneRef.current(id2 as 0 | 1); return; }
+    }
     const it = kinds.indexOf("tool");
     if (it >= 0 && (!dualTool || isDesktop)) closePaneRef.current(it as 0 | 1, false);
-  }, [split, otherPage, activeDocId, recordPage, project?.documents, project?.collections, dualTool]);
+  }, [split, otherPage, otherData, activeDocId, recordPage, activeCollectionId, assetBrowserCol, activeDatasetId, dataView, project?.documents, project?.collections, project?.datasets, dualTool]);
   // Two panes start at half each; closing one gives the space back.
   const paneCount = splitKinds.length;
   useEffect(() => {
@@ -2440,18 +2485,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const activeCollection = project?.collections.find((c) => c.id === activeCollectionId) ?? null;
   // Find box + column sort per table, for this session only (view state, never saved).
   const [tableViews, setTableViews] = useState<Record<string, TableViewState>>({});
-  const activeTableView: TableViewState = (activeCollectionId && tableViews[activeCollectionId]) || EMPTY_TABLE_VIEW;
   const patchTableView = (collectionId: Id, patch: Partial<TableViewState>) =>
     setTableViews((prev) => ({ ...prev, [collectionId]: { ...(prev[collectionId] ?? EMPTY_TABLE_VIEW), ...patch } }));
-  const activeTableFields = useMemo(
-    () => (activeCollection ? activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false) : []),
-    [activeCollection],
-  );
-  const activeTableRows = useMemo(
-    () => (activeCollection ? visibleRows(activeCollection.rows, activeTableFields, activeTableView) : []),
-    [activeCollection, activeTableFields, activeTableView],
-  );
-  const tableCanReorder = canReorder(activeTableView);
   const showAssetBrowser = !!(activeCollection && assetBrowserCol === activeCollection.id && activeCollection.assetsEnabled !== false);
   const timelineEnabled = project?.view?.timelineEnabled ?? false;
   const timelineLabels = project?.timelineLabels ?? [];
@@ -2459,6 +2494,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const timelineLine = project?.timelineLine ?? { docs: [], pins: [] };
   const datasets = getDatasets(project);
   const activeDataset = datasets.find((d) => d.id === activeDatasetId) ?? datasets[0] ?? null;
+  // What the active data pane shows.
+  const activeData: DataRef | null = rightShowsDataset
+    ? activeDataset ? { datasetId: activeDataset.id } : null
+    : activeCollection ? { collectionId: activeCollection.id, assets: showAssetBrowser } : null;
+  activeDataRef.current = activeData;
 
   const wikiSettings = project?.view?.wiki;
 
@@ -2634,6 +2674,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Open a dataset in the dedicated Dataset view (focus mode swaps to it; dual mode
   // shows it in the right panel in place of the table editor).
   const openDataset = useCallback((id: Id) => {
+    if (focusOtherDataRef.current({ datasetId: id })) return;
     setActiveDatasetId(id);
     setFocusView("dataset");
     setTreeSelection(new Set(["dataset:" + id]));
@@ -2698,6 +2739,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       });
       if (!ok) return;
       setProject((prev) => (prev ? { ...prev, datasets: getDatasets(prev).filter((d) => d.id !== id) } : prev));
+      const o = otherDataRef.current;
+      if (o && "datasetId" in o && o.datasetId === id) return; // its pane closes by itself
       setActiveDatasetId((cur) => (cur === id ? null : cur));
       setFocusView((fv) => (fv === "dataset" ? "doc" : fv));
     },
@@ -9474,6 +9517,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
   const openAssetBrowser = (collectionId: Id) => {
     trackFeature("asset_browser");
+    if (focusOtherDataIfShowing({ collectionId, assets: true })) return;
     setRecordPage(null);
     setActiveCollectionId(collectionId);
     setAssetBrowserCol(collectionId);
@@ -9483,7 +9527,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   };
   const closeRecordPage = () => {
     // With one pane, return to the table the record came from (not an empty doc slot).
-    if (!splitRef.current) setFocusView("collection");
+    if (!splitRef.current) {
+      if (recordPage) setActiveCollectionId(recordPage.collectionId);
+      setFocusView("collection");
+    }
     setRecordPage(null);
     closeLinkEditor();
   };
@@ -9515,6 +9562,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     focusPane(s.a === "page2" ? 0 : 1);
     return true;
   };
+  const focusOtherDataIfShowing = (ref: DataRef): boolean => {
+    const s = splitRef.current;
+    if (!s || (s.a !== "data2" && s.b !== "data2") || !sameDataRef(otherDataRef.current, ref)) return false;
+    focusPane(s.a === "data2" ? 0 : 1);
+    return true;
+  };
+  focusOtherDataRef.current = focusOtherDataIfShowing;
   // Clicking into a pane focuses it (sidebar clicks then go there); clicking into the
   // second page makes it the active page, so the link tools follow the cursor.
   const focusPane = (i: 0 | 1) => {
@@ -9532,6 +9586,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       commitSplit({ a: kinds[0], b: kinds[1], focus: i });
       return;
     }
+    if (kinds[i] === "data2") {
+      const cur = activeDataRef.current;
+      const o = otherDataRef.current;
+      if (o) setActiveData(o);
+      commitOtherData(cur);
+      focusViewRef.current = dataViewRef.current;
+      setFocusViewRaw(dataViewRef.current);
+      kinds[i] = "data";
+      kinds[1 - i] = "data2";
+      commitSplit({ a: kinds[0], b: kinds[1], focus: i });
+      return;
+    }
     if (s.focus !== i) commitSplit({ ...s, focus: i });
   };
   // Close pane i; the other pane fills the space again.
@@ -9543,6 +9609,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const keep = kinds[1 - i];
     if (keep === "page2") promoteOtherPage();
     else commitOtherPage(null);
+    if (keep === "data2") promoteOtherData();
+    else commitOtherData(null);
     if (keep === "tool" && reopenTool && !isDesktop) {
       // A tool can't be the only pane: it goes back to its usual place.
       if (dualTool === "worldmap") setWorldMapOpen(true);
@@ -9550,7 +9618,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
     if (gone === "tool" || keep === "tool") setDualTool(null);
     commitSplit(null);
-    const main = keep === "data" ? dataViewRef.current : keep === "tool" ? (gone === "data" ? dataViewRef.current : "doc") : "doc";
+    const main = keep === "data" || keep === "data2" ? dataViewRef.current : keep === "tool" ? (gone === "data" ? dataViewRef.current : "doc") : "doc";
     focusViewRef.current = main;
     setFocusViewRaw(main);
   };
@@ -9575,18 +9643,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
     const ref: PageRef | null =
       tg.kind === "doc" ? { docId: tg.id } : tg.kind === "record" ? { collectionId: tg.collectionId, rowId: tg.rowId } : null;
-    const showData = () => {
-      if (tg.kind === "table") {
-        setAssetBrowserCol(tg.assets ? tg.id : null);
-        setActiveCollectionId(tg.id);
-        dataViewRef.current = "collection";
-        setDataView("collection");
-      } else if (tg.kind === "condition") {
-        setActiveDatasetId(tg.id);
-        dataViewRef.current = "dataset";
-        setDataView("dataset");
-      }
-    };
+    const data: DataRef | null =
+      tg.kind === "table" ? { collectionId: tg.id, assets: !!tg.assets } : tg.kind === "condition" ? { datasetId: tg.id } : null;
     const s = splitRef.current;
     if (!s) {
       const main: PaneKind = focusViewRef.current === "doc" ? "page" : "data";
@@ -9603,10 +9661,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         if (tg.tool === "worldmap") setWorldMapOpen(false); else setTimelineVisible(false);
         setDualTool(tg.tool);
         commitSplit({ a: main, b: "tool", focus: 0 });
-      } else {
-        showData();
-        if (main === "page") commitSplit({ a: "page", b: "data", focus: 0 });
-        else setFocusView(tg.kind === "condition" ? "dataset" : "collection"); // one data pane at a time
+      } else if (data) {
+        if (main === "page") {
+          setActiveData(data);
+          commitSplit({ a: "page", b: "data", focus: 0 });
+        } else {
+          if (sameDataRef(activeDataRef.current, data)) return;
+          commitOtherData(data);
+          commitSplit({ a: "data", b: "data2", focus: 0 });
+        }
       }
       return;
     }
@@ -9626,6 +9689,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         kinds[o] = "page2";
       } else {
         if (kinds[o] === "tool") setDualTool(null);
+        if (kinds[o] === "data2") commitOtherData(null);
         setActivePage(ref);
         kinds[o] = "page";
       }
@@ -9634,15 +9698,21 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setDualTool(tg.tool);
       if (!kinds.includes("tool")) {
         if (kinds[o] === "page2") commitOtherPage(null);
+        if (kinds[o] === "data2") commitOtherData(null);
         kinds[o] = "tool";
       }
-    } else {
-      showData();
-      if (!kinds.includes("data")) {
-        if (kinds[o] === "page2") commitOtherPage(null);
-        if (kinds[o] === "tool") setDualTool(null);
-        kinds[o] = "data";
+    } else if (data) {
+      // The focused pane keeps what it shows; the other one gets the new table / condition.
+      const beside: PaneKind = kinds[f] === "data" ? "data2" : "data";
+      if (beside === "data2") {
+        if (sameDataRef(activeDataRef.current, data)) return;
+        commitOtherData(data);
+      } else {
+        setActiveData(data);
       }
+      if (kinds[o] === "page2") commitOtherPage(null);
+      if (kinds[o] === "tool") setDualTool(null);
+      kinds[o] = beside;
     }
     commitSplit({ a: kinds[0], b: kinds[1], focus: f });
   };
@@ -10984,9 +11054,19 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     );
   };
 
-  // The data slot: the table editor, the asset browser or a condition.
-  const renderDataSlot = () => {
+  // The data slot: the table editor, the asset browser or a condition. A second one can
+  // sit beside the active one; clicking into it makes it the active one (focusPane), so
+  // the toolbar's actions always work on the pane they're in.
+  const renderDataSlot = (ref: DataRef | null) => {
     if (!project) return null;
+    const rightShowsDataset = !!ref && "datasetId" in ref;
+    const activeDataset = ref && "datasetId" in ref ? datasets.find((d) => d.id === ref.datasetId) ?? null : null;
+    const activeCollection = ref && "collectionId" in ref ? project.collections.find((c) => c.id === ref.collectionId) ?? null : null;
+    const showAssetBrowser = !!activeCollection && !!ref && "assets" in ref && ref.assets;
+    const activeTableView: TableViewState = (activeCollection && tableViews[activeCollection.id]) || EMPTY_TABLE_VIEW;
+    const activeTableFields = activeCollection ? activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false) : [];
+    const activeTableRows = activeCollection && !showAssetBrowser ? visibleRows(activeCollection.rows, activeTableFields, activeTableView) : [];
+    const tableCanReorder = canReorder(activeTableView);
     return (
       <>
                 {rightShowsDataset ? (
@@ -11595,15 +11675,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         title = d ? d.title || t("common.untitled") : t("tbl.noDoc");
         info = k === "page";
       }
-    } else if (k === "data") {
-      if (rightShowsDataset) {
+    } else if (k === "data" || k === "data2") {
+      const ref = k === "data" ? activeData : otherData;
+      if (ref ? "datasetId" in ref : rightShowsDataset) {
         icon = "conditions";
         crumb = t("nav.conditions");
-        title = activeDataset?.name ?? "";
+        title = ref && "datasetId" in ref ? datasets.find((d) => d.id === ref.datasetId)?.name ?? "" : "";
       } else {
-        icon = assetBrowserCol ? "image" : "table";
-        crumb = assetBrowserCol ? t("nav.assets") : (activeCollection?.folderPath ?? []).join(" / ");
-        title = activeCollection?.name ?? "";
+        const col = ref && "collectionId" in ref ? project.collections.find((c) => c.id === ref.collectionId) : null;
+        const assets = !!ref && "assets" in ref && ref.assets;
+        icon = assets ? "image" : "table";
+        crumb = assets ? t("nav.assets") : (col?.folderPath ?? []).join(" / ");
+        title = col?.name ?? "";
       }
     } else {
       icon = dualTool === "timeline" ? "timeline" : "map";
@@ -11668,6 +11751,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 if (e.altKey) besideAltAtRef.current = Date.now(); // Alt+click = open beside, not edit
                 focusPane(i);
               }}
+              // Tabbing into the second table / condition makes it the active one too.
+              onFocusCapture={() => { if (k === "data2") focusPane(i); }}
             >
               {renderPaneBar(k, i)}
               <div className="pane-body">
@@ -11676,8 +11761,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   : k === "page2"
                     ? renderPageSlot(otherPage, false)
                     : k === "data"
-                      ? renderDataSlot()
-                      : renderToolSlot()}
+                      ? renderDataSlot(activeData)
+                      : k === "data2"
+                        ? renderDataSlot(otherData)
+                        : renderToolSlot()}
               </div>
             </div>
           </Panel>
@@ -11922,6 +12009,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             onClick={(e) => {
                               if (e.altKey) { openBeside({ kind: "table", id: c.id }); return; }
                               if (handleTreeRowClick(e, "col", "colitem:" + c.id)) return;
+                              if (focusOtherDataIfShowing({ collectionId: c.id, assets: false })) return;
                               setAssetBrowserCol(null);
                               setActiveCollectionId(c.id);
                               setFocusView("collection");
@@ -15207,14 +15295,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           <QuickOpen onClose={() => setQuickOpen(false)} beside={quickOpen === "beside"} items={(() => {
             const out: QuickItem[] = [];
             for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => { if (focusOtherPageIfShowing({ docId: d.id })) return; pageIntoFocusedPane({ docId: d.id }); setActiveDocId(d.id); setFocusView("doc"); setRecordPage(null); }, onOpenBeside: () => openBeside({ kind: "doc", id: d.id }) });
-            for (const c of project.collections) out.push({ key: "t:" + c.id, group: "table", label: c.name, sub: (c.folderPath ?? []).join(" › "), color: c.color, onOpen: () => { setRecordPage(null); setAssetBrowserCol(null); setActiveCollectionId(c.id); setFocusView("collection"); }, onOpenBeside: () => openBeside({ kind: "table", id: c.id }) });
+            for (const c of project.collections) out.push({ key: "t:" + c.id, group: "table", label: c.name, sub: (c.folderPath ?? []).join(" › "), color: c.color, onOpen: () => { if (focusOtherDataIfShowing({ collectionId: c.id, assets: false })) return; setRecordPage(null); setAssetBrowserCol(null); setActiveCollectionId(c.id); setFocusView("collection"); }, onOpenBeside: () => openBeside({ kind: "table", id: c.id }) });
             for (const ds of getDatasets(project)) out.push({ key: "c:" + ds.id, group: "cond", label: ds.name, onOpen: () => openDataset(ds.id), onOpenBeside: () => openBeside({ kind: "condition", id: ds.id }) });
             for (const c of project.collections) for (const r of c.rows) {
               const id = String(r.values["id"] ?? "");
               const name = String(r.values["name"] ?? "");
               out.push({ key: "r:" + r.id, group: "record", label: name || id || r.id, sub: name && id ? `${c.name} · ${id}` : c.name, also: id, color: c.color, onOpen: () => openRecordPage(c.id, r.id), onOpenBeside: () => openBeside({ kind: "record", collectionId: c.id, rowId: r.id }) });
             }
-            return out;
+            // Beside picks: leave out what the focused pane already shows.
+            const shown = focusedPaneKind === "page" && activePage
+              ? ("docId" in activePage ? "d:" + activePage.docId : "r:" + activePage.rowId)
+              : focusedPaneKind === "data" && activeData
+                ? ("datasetId" in activeData ? "c:" + activeData.datasetId : activeData.assets ? "" : "t:" + activeData.collectionId)
+                : "";
+            return quickOpen === "beside" ? out.filter((x) => x.key !== shown) : out;
           })()} />
         )}
 
@@ -15322,7 +15416,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               </>
             ) : (
               <>
-                {item("table", t("common.open"), () => { setAssetBrowserCol(null); setActiveCollectionId(id); setFocusView("collection"); })}
+                {item("table", t("common.open"), () => { if (focusOtherDataIfShowing({ collectionId: id, assets: false })) return; setAssetBrowserCol(null); setActiveCollectionId(id); setFocusView("collection"); })}
                 {item("splitView", t("beside.open"), () => openBeside({ kind: "table", id }), { hint: ALT_CLICK, testId: "ctx-open-beside" })}
                 <div className="app-menu-sep" />
                 {item("pencil", t("common.rename"), () => setInlineRename({ kind: "col", id }), { hint: "F2" })}
