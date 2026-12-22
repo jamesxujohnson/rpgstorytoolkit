@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "RPG Story Toolkit",
   "mainBinaryName": "RPG Story Toolkit",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "identifier": "com.rpgstorytoolkit.app",
   "build": {
     "frontendDist": "../dist",
@@ -14,11 +14,14 @@
     "windows": [
       {
         "title": "RPG Story Toolkit",
-        "width": 1400,
-        "height": 900,
-        "minWidth": 940,
-        "minHeight": 600,
-        "resizable": true,
+        "width": 800,
+        "height": 820,
+        "minWidth": 560,
+        "minHeight": 560,
+        "resizable": false,
+        "center": true,
+        "visible": false,
+        "backgroundColor": "#111111",
         "fullscreen": false
       }
     ],

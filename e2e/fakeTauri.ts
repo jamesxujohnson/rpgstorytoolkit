@@ -9,6 +9,9 @@ export async function installFakeTauri(page: Page) {
     const dirs = new Set<string>(["/home", "/home/me"]);
     const trash: string[] = [];
     (window as any).__fs = { files, dirs, trash };
+    // Every window call in order, with the screen that was up when it was made.
+    const windowCalls: { cmd: string; screen: string; width?: number }[] = [];
+    (window as any).__windowCalls = windowCalls;
     let cb = 1;
     const norm = (p: string) => p.replace(/\/+$/, "");
     (window as any).__TAURI_INTERNALS__ = {
@@ -18,6 +21,10 @@ export async function installFakeTauri(page: Page) {
       convertFileSrc: (p: string) => p,
       invoke: async (cmd: string, args: any = {}) => {
         const p = args.path ? norm(args.path) : "";
+        if (cmd.startsWith("plugin:window|")) {
+          const screen = document.querySelector(".ln") ? "launcher" : document.querySelector(".app-splash") ? "splash" : "project";
+          windowCalls.push({ cmd: cmd.slice("plugin:window|".length), screen, width: args.value?.size?.width });
+        }
         switch (cmd) {
           case "plugin:dialog|open": return "/home/me";
           case "plugin:path|resolve_directory": return "/home/me";

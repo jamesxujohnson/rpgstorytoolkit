@@ -2702,7 +2702,8 @@ tr:hover .tt-grip:not([aria-disabled="true"]) { opacity: 0.8; }
 .ln-action { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 8px; border: none; border-radius: 9px; background: transparent; color: var(--text); text-align: start; cursor: pointer; font-family: inherit; }
 .ln-action:hover:not(:disabled), .ln-action:focus-visible { background: var(--bg-hover); outline: none; }
 .ln-action:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
-.ln-action:disabled { opacity: 0.55; cursor: default; }
+/* Dims only when something takes a while, so opening a project quickly doesn't flicker. */
+.ln-action:disabled { opacity: 0.55; cursor: default; transition: opacity 0.15s 0.25s; }
 .ln-action-icon { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; background: var(--bg-elevated); border: 1px solid var(--border-2); color: var(--text-2); }
 .ln-action.is-primary .ln-action-icon { background: var(--accent); border-color: var(--accent); color: #fff; }
 .ln-action-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }

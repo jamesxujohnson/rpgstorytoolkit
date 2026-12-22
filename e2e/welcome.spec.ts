@@ -75,3 +75,19 @@ test("just looking around keeps the example, and Start over can replace it", asy
   await expect.poll(() => sb.savedProject()?.documents?.length).toBe(1);
   expect(sb.savedProject().collections.map((c: any) => c.rows.length)).toEqual([0, 0]);
 });
+
+// The step puts the cursor in its first box a moment after it opens. Someone who is already
+// in another box by then must stay there, or their words land in the wrong one.
+test("the welcome doesn't pull the cursor out of a box you're already in", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("welcome-kind-rpg").click();
+  await page.getByTestId("welcome-world").fill("Ashenreach");
+  await page.getByTestId("welcome-next").evaluate(async (next: HTMLElement) => {
+    next.click();
+    const find = () => document.querySelector<HTMLInputElement>('[data-testid="welcome-place"]');
+    while (!find()) await new Promise((r) => setTimeout(r, 0));
+    find()!.focus();
+  });
+  await page.waitForTimeout(200);
+  await expect(page.getByTestId("welcome-place")).toBeFocused();
+});

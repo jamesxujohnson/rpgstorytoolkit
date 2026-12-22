@@ -67,3 +67,34 @@ test("desktop launcher lists, finds, removes and opens projects", async ({ page 
   await expect(page.getByRole("button", { name: "File", exact: true })).toBeVisible({ timeout: 20000 });
   await expect(launcher).toHaveCount(0);
 });
+
+// The window only changes size while it's hidden, and comes back with the new screen drawn,
+// so there is never an empty window of the wrong size.
+test("the window is hidden while it changes between the launcher and a project", async ({ page }) => {
+  await installFakeTauri(page);
+  await page.goto("/");
+  await expect(page.getByTestId("launcher")).toBeVisible({ timeout: 20000 });
+  type Call = { cmd: string; screen: string; width?: number };
+  const takeSwitch = async () => {
+    const calls = () => page.evaluate(() => (window as unknown as { __windowCalls: Call[] }).__windowCalls);
+    await expect.poll(async () => (await calls()).some((c) => c.cmd === "set_focus")).toBe(true);
+    const all = await calls();
+    await page.evaluate(() => { (window as unknown as { __windowCalls: Call[] }).__windowCalls.length = 0; });
+    const order = all.map((c) => c.cmd).filter((c) => ["hide", "set_size", "show"].includes(c));
+    expect(order).toEqual(["hide", "set_size", "show"]);
+    const at = (cmd: string) => all.find((c) => c.cmd === cmd)!;
+    return { before: at("hide").screen, width: at("set_size").width, after: at("show").screen };
+  };
+  expect(await takeSwitch()).toEqual({ before: "launcher", width: 800, after: "launcher" });
+
+  await page.getByTestId("launcher-create").click();
+  await page.getByTestId("welcome-blank").click({ timeout: 20000 });
+  expect(await takeSwitch()).toEqual({ before: "launcher", width: 1400, after: "project" });
+
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Switch project/ }).click();
+  const saveFirst = page.getByRole("button", { name: "Save & Continue" });
+  if (await saveFirst.isVisible({ timeout: 2000 }).catch(() => false)) await saveFirst.click();
+  await expect(page.getByTestId("launcher")).toBeVisible();
+  expect(await takeSwitch()).toEqual({ before: "project", width: 800, after: "launcher" });
+});

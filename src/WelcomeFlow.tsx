@@ -67,7 +67,13 @@ export const WelcomeFlow: React.FC<{
 
   React.useEffect(() => { track("welcome_step", { step }); }, [step]);
   React.useEffect(() => {
-    if (step === 2 || step === 3) window.setTimeout(() => firstFieldRef.current?.focus(), 60);
+    if (step !== 2 && step !== 3) return;
+    const timer = window.setTimeout(() => {
+      // Already typing in another box: moving the cursor would put their words in the wrong one.
+      if (document.activeElement instanceof HTMLInputElement) return;
+      firstFieldRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
   }, [step]);
   React.useEffect(() => {
     if (mode !== "restart" || !onCancel) return;

@@ -1,6 +1,8 @@
 // Opens (or focuses) a separate desktop window that renders the timeline only.
 // Desktop-only — relies on Tauri's multi-window support.
 
+import { windowBackground } from './mainWindow';
+
 const TIMELINE_LABEL = 'timeline';
 
 export async function openTimelineWindow(): Promise<void> {
@@ -21,6 +23,7 @@ export async function openTimelineWindow(): Promise<void> {
     minWidth: 560,
     minHeight: 320,
     resizable: true,
+    backgroundColor: windowBackground(),
   });
 
   win.once('tauri://error', (e) => {

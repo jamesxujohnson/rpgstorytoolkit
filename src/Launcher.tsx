@@ -17,6 +17,8 @@ export interface LauncherProps {
   email?: string;
   isPro: boolean;
   busy: boolean;
+  /** Path of the project being opened from the list. */
+  opening?: string | null;
   transferBusy: boolean;
   error?: string | null;
   onCreate: () => void;
@@ -86,7 +88,7 @@ export const Launcher: React.FC<LauncherProps> = (p) => {
         </div>
 
         <div className="ln-actions">
-          <ActionRow icon="plus" primary label={p.busy ? t("file.opening") : t("launcher.createProject")} hint={t("launcher.createHint")} disabled={p.busy} onClick={p.onCreate} testId="launcher-create" />
+          <ActionRow icon="plus" primary label={p.busy && !p.opening ? t("file.opening") : t("launcher.createProject")} hint={t("launcher.createHint")} disabled={p.busy} onClick={p.onCreate} testId="launcher-create" />
           <ActionRow icon="folder" label={t("launcher.openProject")} hint={t("launcher.openHint")} disabled={p.busy} onClick={p.onOpenFolder} testId="launcher-open" />
           <ActionRow icon="download" label={t("file.importProject")} hint={t("launcher.importHint")} disabled={p.busy || p.transferBusy} onClick={p.onImport} testId="launcher-import" />
         </div>
@@ -149,7 +151,7 @@ export const Launcher: React.FC<LauncherProps> = (p) => {
                 const missing = p.status[v.path] === false;
                 const isLinked = !!p.linked[v.path];
                 return (
-                  <div key={v.path} className={"ln-row" + (missing ? " is-missing" : "")} data-testid="launcher-project">
+                  <div key={v.path} className={"ln-row" + (missing ? " is-missing" : "")} aria-busy={p.opening === v.path || undefined} data-testid="launcher-project">
                     <button
                       type="button"
                       className="ln-row-main"
@@ -167,7 +169,7 @@ export const Launcher: React.FC<LauncherProps> = (p) => {
                           <UiIcon name="cloud" size={12} />{p.signedIn ? t("launcher.synced") : t("launcher.linked")}
                         </span>
                       )}
-                      <span className="ln-row-time">{formatRelative(v.lastOpened, now, lang)}</span>
+                      <span className="ln-row-time">{p.opening === v.path ? t("file.opening") : formatRelative(v.lastOpened, now, lang)}</span>
                     </button>
                     <button
                       type="button"

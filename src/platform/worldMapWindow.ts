@@ -1,6 +1,8 @@
 // Opens (or focuses) a separate desktop window that renders the world map editor.
 // Desktop-only — relies on Tauri's multi-window support.
 
+import { windowBackground } from './mainWindow';
+
 const WORLDMAP_LABEL = 'worldmap';
 
 export async function openWorldMapWindow(): Promise<void> {
@@ -20,6 +22,7 @@ export async function openWorldMapWindow(): Promise<void> {
     minWidth: 640,
     minHeight: 480,
     resizable: true,
+    backgroundColor: windowBackground(),
   });
 
   win.once('tauri://error', (e) => {

@@ -863,7 +863,7 @@ export const AuthGate: React.FC = () => {
     // Reuses the inline splash styles from index.html (global), so it matches the
     // pre-mount splash exactly and is themed for both light and dark mode.
     return (
-      <div className="app-splash">
+      <div className="app-splash is-continued">
         <img className="app-splash-logo" src="/rpgst_logo.png" alt="" />
         <div className="app-splash-name">RPG Story Toolkit</div>
         <div className="app-splash-bar" />

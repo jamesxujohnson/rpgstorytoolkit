@@ -88,6 +88,7 @@ import {
   importFromRpgMaker,
   type RecentVault,
 } from "./platform";
+import { switchMainWindow, syncWindowBackground, wantedMainWindow, type MainWindowKind } from "./platform/mainWindow";
 import { mergeProjects, DEVICE_VIEW_KEYS, type MergeConflict } from "./syncMerge";
 import { SyncPanel, SyncToast, SyncWaysDialog, type SyncToastData, type SyncWay } from "./SyncPanel";
 import { useOpenHere, type OpenHereState } from "./useOpenHere";
@@ -905,15 +906,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (themeMode === "system") {
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       root.setAttribute("data-theme", prefersDark ? "dark" : "light");
+      if (isDesktop) void syncWindowBackground();
 
       const mq = window.matchMedia("(prefers-color-scheme: dark)");
       const handler = (e: MediaQueryListEvent) => {
         root.setAttribute("data-theme", e.matches ? "dark" : "light");
+        if (isDesktop) void syncWindowBackground();
       };
       mq.addEventListener("change", handler);
       return () => mq.removeEventListener("change", handler);
     } else {
       root.setAttribute("data-theme", themeMode);
+      if (isDesktop) void syncWindowBackground();
     }
   }, [themeMode]);
 
@@ -1162,6 +1166,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [initError, setInitError] = useState<string | null>(null);
   const [needsVaultPicker, setNeedsVaultPicker] = useState(false);
   const [vaultPickerBusy, setVaultPickerBusy] = useState(false);
+  // Launcher: the project being opened (its row says "Opening…").
+  const [openingVault, setOpeningVault] = useState<string | null>(null);
+  // Desktop: the screen the main window is sized for right now (null = not shown yet).
+  const [windowKind, setWindowKind] = useState<MainWindowKind | null>(null);
   const [recentVaults, setRecentVaults] = useState<RecentVault[]>([]);
   // path -> exists? (undefined while still checking)
   const [vaultStatus, setVaultStatus] = useState<Record<string, boolean>>({});
@@ -4535,7 +4543,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!picked) return;
     setLoadingInit(true);
     setImportProgress({ title: t("import.title"), step: t("import.fetching"), done: 0, total: 0 });
-    await resizeForLauncher(false);
     try {
       const result = await webPlatform.loadProject(uid, projectId);
       if (!result) throw new Error(t("alert.webProjectNotFound"));
@@ -4574,6 +4581,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       lastSavedJsonRef.current = JSON.stringify(proj);
       setIsDirty(false);
       setImportProgress(null);
+      setLoadingInit(false);
       await appModal.alert(t("alert.importedLinked"), { title: t("alert.imported") });
     } catch (e: any) {
       setImportProgress(null);
@@ -4591,7 +4599,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const picked = await createVaultFolder();
     if (!picked) return;
     setLoadingInit(true);
-    await resizeForLauncher(false);
+    setVaultPickerBusy(true);
     try {
       const seed = createSeedProject(undefined, undefined, lang);
       const norm = normalizeLoadedProject(seed);
@@ -4609,10 +4617,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setActiveCollectionId(norm.collections[0]?.id ?? "");
       lastSavedJsonRef.current = JSON.stringify(norm);
       setIsDirty(false);
+      setLoadingInit(false);
       await appModal.alert(t("alert.syncedVaultBody"), { title: t("alert.syncedVault") });
     } catch (e: any) {
       appModal.alert(e?.message ?? t("alert.createSyncedFailed"), { title: t("dlg.sync") });
     } finally {
+      setVaultPickerBusy(false);
       setLoadingInit(false);
     }
   };
@@ -5353,8 +5363,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Open a vault (recent path, or null = pick a folder) then load its project.
   // With { create: true }, picking a folder creates a fresh vault subfolder
   // inside it instead of adopting the picked folder as the vault root.
+  // The launcher stays up until the project is loaded, then the window changes over once.
   const openVaultAndLoad = async (path: string | null, opts?: { create?: boolean }) => {
     setVaultPickerBusy(true);
+    setOpeningVault(path);
     setInitError(null);
     try {
       let resolved: string | null = null;
@@ -5370,11 +5382,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         if (!resolved) return;
         if (opts?.create) justCreatedVaultRef.current = true;
       }
-      setNeedsVaultPicker(false);
       setLoadingInit(true);
-      await resizeForLauncher(false);
-      await loadOrCreateProject(userId ?? "local");
-      setRecentVaults(getRecentVaults());
+      const opened = await loadOrCreateProject(userId ?? "local");
+      if (opened) setNeedsVaultPicker(false);
     } catch (e: any) {
       if (e?.message === NOT_A_VAULT_ERROR) {
         // Stay on the launcher and explain instead of bailing to an error screen.
@@ -5384,9 +5394,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         );
         return;
       }
+      // The launcher is still up and shows the error above the project list.
       setInitError(e?.message ?? t("alert.openProjectFailed"));
-      setNeedsVaultPicker(false);
     } finally {
+      setOpeningVault(null);
       setVaultPickerBusy(false);
       setLoadingInit(false);
     }
@@ -5722,7 +5733,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         const picked = await createVaultFolder();
         if (!picked) return; // cancelled folder pick
         setLoadingInit(true);
-        await resizeForLauncher(false);
         // Name the vault folder after the imported project, not the default "My Game".
         const vault = (await renameVaultFolder(imported.name)) ?? picked;
         await rekeyAndUploadAssets(imported, archive.assetBytes);
@@ -5753,6 +5763,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       setActiveCollectionId(imported.collections[0]?.id ?? "");
       lastSavedJsonRef.current = JSON.stringify(imported);
       setIsDirty(false);
+      setLoadingInit(false);
       await appModal.alert(t("alert.projectImported"), { title: t("alert.importComplete") });
     } catch (e: any) {
       appModal.alert(e?.message ?? t("alert.importFailedBody"), { title: t("alert.importFailed") });
@@ -5762,33 +5773,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
   };
 
-  // Shrink the window into a compact launcher, or restore it to full working size.
-  const resizeForLauncher = async (small: boolean) => {
-    if (!isDesktop) return;
-    try {
-      const { getCurrentWindow, LogicalSize } = await import("@tauri-apps/api/window");
-      const win = getCurrentWindow();
-      if (small) {
-        await win.setResizable(false);
-        await win.setMinSize(new LogicalSize(560, 560));
-        await win.setSize(new LogicalSize(800, 820));
-        await win.center();
-      } else {
-        await win.setResizable(true);
-        await win.setMinSize(new LogicalSize(940, 600));
-        await win.setSize(new LogicalSize(1400, 900));
-        await win.center();
-      }
-    } catch {
-      // Window API not available / not permitted — fall back to the in-window launcher.
-    }
-  };
-
-  // Drive the window size off whether the launcher is showing.
+  // Desktop: the launcher and an open project use different window sizes. The old screen
+  // stays up until the new one is ready; then the window is hidden, resized, drawn and shown.
+  const wantedWindow = isDesktop
+    ? wantedMainWindow({ picking: needsVaultPicker, loading: loadingInit, hasProject: !!project, failed: !!initError })
+    : null;
+  const requestedWindowRef = useRef<MainWindowKind | null>(null);
   useEffect(() => {
-    if (!isDesktop) return;
-    if (needsVaultPicker) resizeForLauncher(true);
-  }, [needsVaultPicker]);
+    if (!wantedWindow || wantedWindow === requestedWindowRef.current) return;
+    requestedWindowRef.current = wantedWindow;
+    void switchMainWindow(wantedWindow, () => flushSync(() => {
+      setWindowKind(wantedWindow);
+      if (wantedWindow === "project") setRecentVaults(getRecentVaults());
+    }));
+  }, [wantedWindow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -10626,7 +10624,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     );
   }
 
-  if (needsVaultPicker) {
+  // Each screen stays until the window has been hidden for the change to the other one.
+  const showLauncher = needsVaultPicker
+    ? windowKind !== "project"
+    : windowKind === "launcher" && wantedWindow === "project";
+
+  if (showLauncher) {
     return (
       <Launcher
         recent={recentVaults}
@@ -10637,6 +10640,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         email={syncSession?.user?.email ?? ""}
         isPro={syncIsPro}
         busy={vaultPickerBusy}
+        opening={openingVault}
         transferBusy={transferBusy}
         error={initError}
         onCreate={handleCreateNewProject}
@@ -10710,7 +10714,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     );
   }
 
-  if (loadingInit || !project) {
+  if ((loadingInit && !needsVaultPicker) || !project) {
     // On error, show the message; otherwise the themed splash (matches index.html + AuthGate).
     if (initError) {
       return (
@@ -10731,7 +10735,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       );
     }
     return (
-      <div className="app-splash">
+      <div className="app-splash is-continued">
         <img className="app-splash-logo" src="/rpgst_logo.png" alt="" />
         <div className="app-splash-name">RPG Story Toolkit</div>
         <div className="app-splash-bar" />
