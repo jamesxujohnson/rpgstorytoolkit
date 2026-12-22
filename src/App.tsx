@@ -152,6 +152,7 @@ import { wikiStatus } from "./wiki/wikiStatus";
 import { redactForWiki } from "./wiki/redact";
 import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
 import { TableFind, TableShowMenu, TableColorButton, ColumnMenuButton, SortMark } from "./TableToolbar";
+import { cellKindOf, cellMove, moveCellFocus, type CellMove } from "./tableCells";
 import { EMPTY_TABLE_VIEW, canReorder, visibleRows, type TableViewState } from "./tableView";
 import { LANGS, useLang } from "./i18n";
 import { Launcher } from "./Launcher";
@@ -767,6 +768,10 @@ const InlineRename: React.FC<{ value: string; onDone: (v: string | null) => void
 
 // Table row that can be reordered by dragging its handle (dnd-kit, so it works in the
 // Tauri webview too, where native HTML5 drag-and-drop is swallowed by the window).
+// Fallback height of a long-text cell where CSS field-sizing isn't supported (it grows with its text).
+const textCellRows = (v: string | number | undefined) =>
+  Math.min(8, String(v ?? "").split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 30)), 0));
+
 type RowDragHandle = {
   ref: (el: HTMLElement | null) => void;
   props: Record<string, unknown>;
@@ -788,6 +793,7 @@ const SortableTableRow: React.FC<{
       data-rowkey={rowKey}
       onClick={onClick}
       onContextMenu={onContextMenu}
+      className={"tc-row" + (selected ? " is-sel" : "")}
       style={{
         transform: CSS.Translate.toString(transform),
         transition,
@@ -1263,6 +1269,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
 
     requestAnimationFrame(() => {
+      if (pendingCellFocusRestoreRef.current !== info) return; // the user moved on
       const key = info.key.replace(/"/g, '\\"');
       const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
         `input[data-cellkey="${key}"], textarea[data-cellkey="${key}"]`
@@ -7028,13 +7035,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
     const startWidth = th.getBoundingClientRect().width;
     const startX = e.clientX;
+    const dirSign = document.documentElement.dir === "rtl" ? -1 : 1; // columns grow to the left in Arabic
 
     activeResizeRef.current = { fieldKey, startX, startWidth };
 
     // During drag: mutate the DOM directly — zero React re-renders, no cascade.
     const onMouseMove = (ev: MouseEvent) => {
       if (!activeResizeRef.current) return;
-      const nextWidth = Math.max(60, activeResizeRef.current.startWidth + (ev.clientX - activeResizeRef.current.startX));
+      const nextWidth = Math.max(60, activeResizeRef.current.startWidth + dirSign * (ev.clientX - activeResizeRef.current.startX));
       th.style.width = `${nextWidth}px`;
     };
 
@@ -7935,7 +7943,29 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
   // Linked String cells render as a light preview; only the clicked/focused one mounts
   // the Lexical editor (one editor per cell would be heavy in big tables).
-  const renderLinkedCell = (collectionId: Id, row: CollectionRow, fieldId: Id, style: React.CSSProperties) => {
+  // Keyboard moves inside a table or a record page's properties (tableCells.ts).
+  const runCellMove = (move: CellMove, el: Element | null): boolean => {
+    if (!move) return false;
+    pendingCellFocusRestoreRef.current = null; // don't pull focus back to the cell being left
+    if (move === "leave") { (el as HTMLElement | null)?.blur(); return true; }
+    if (move === "open") {
+      const [collectionId, rowId] = (el?.closest<HTMLElement>("[data-rowkey]")?.dataset.rowkey ?? "").split(":");
+      if (!collectionId || !rowId) return false;
+      openRecordPage(collectionId, rowId);
+      return true;
+    }
+    moveCellFocus(el, move);
+    return true;
+  };
+  const onCellKeyDown = (e: React.KeyboardEvent) => {
+    const el = e.target as HTMLElement;
+    // Portalled menus bubble here too, and a cell may have used the key already.
+    if (e.defaultPrevented || !el.closest("[data-cell]")) return;
+    const move = cellMove({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing }, cellKindOf(el));
+    if (runCellMove(move, el)) e.preventDefault();
+  };
+
+  const renderLinkedCell = (collectionId: Id, row: CollectionRow, fieldId: Id) => {
     const key = `${collectionId}:${row.id}:${fieldId}`;
     if (editingLinkedCell !== key) {
       return (
@@ -7943,7 +7973,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           value={String(row.values[fieldId] ?? "")}
           links={row.cellLinks?.[fieldId]?.links}
           records={linkableRecords}
-          style={style}
+          className="tc-in is-linked"
           onActivate={() => setEditingLinkedCell(key)}
         />
       );
@@ -7958,7 +7988,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         compact
         autoFocus
         onBlur={() => setEditingLinkedCell((k) => (k === key ? null : k))}
-        style={style}
+        className="tc-in is-linked"
+        onEnter={(e) => {
+          const move = cellMove({ key: "Enter", shiftKey: e?.shiftKey, ctrlKey: e?.ctrlKey, metaKey: e?.metaKey, isComposing: e?.isComposing }, "text");
+          runCellMove(move, document.activeElement);
+        }}
       />
     );
   };
@@ -10926,16 +10960,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                   style={{ flexShrink: 0, width: 88, height: 88, borderRadius: 12, border: "1px solid var(--border-2)", background: "var(--bg-panel)", overflow: "hidden", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>
                                   {profileUrl
                                     ? <img src={profileUrl} alt="" onError={() => profile && getSignedAssetUrl(profile.path)} style={{ width: "100%", height: "100%", objectFit: "cover", imageRendering: profile?.sprite?.smooth ? "auto" : "pixelated" }} />
-                                    : <span style={{ fontSize: 28, opacity: 0.35 }}>🖼️</span>}
+                                    : <UiIcon name="image" size={26} style={{ color: "var(--text-dim)", opacity: 0.6 }} />}
                                 </button>
                               )}
                             </div>
 
                             {/* Properties */}
                             {propFields.length > 0 && (
-                              <div style={{ border: "1px solid var(--border-2)", borderRadius: 10, background: "var(--bg-surface)", padding: 12 }}>
-                                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", marginBottom: 10 }}>{t("rec.properties")}</div>
-                                <div style={{ display: "grid", gridTemplateColumns: "minmax(90px, 140px) 1fr", gap: "8px 12px", alignItems: "center" }}>
+                              <div>
+                                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", marginBottom: 6 }}>{t("rec.properties")}</div>
+                                <div className="tc-props" data-cells="list" onKeyDown={onCellKeyDown}>
                                   {propFields.map((f) => {
                                     const raw = rpRow!.values[f.id];
                                     return (
@@ -10951,21 +10985,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                             />
                                           )}
                                         </div>
+                                        <div data-cell={f.id} className="tc-prop">
                                         {f.type === "bool" ? (
-                                          <input type="checkbox" checked={raw === "true" || raw === 1}
-                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.checked ? "true" : "false")}
-                                            style={{ width: 16, height: 16, justifySelf: "start" }} />
+                                          <input type="checkbox" className="tc-check" aria-label={f.label} checked={raw === "true" || raw === 1}
+                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.checked ? "true" : "false")} />
                                         ) : f.type === "text" ? (
-                                          <textarea value={String(raw ?? "")} rows={2}
-                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)}
-                                            style={{ width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "6px 8px", fontSize: 13, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+                                          <textarea className="tc-in" aria-label={f.label} value={String(raw ?? "")} rows={textCellRows(raw)}
+                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)} />
                                         ) : f.type === "string" && f.id !== "id" ? (
-                                          renderLinkedCell(cid, rpRow!, f.id, { width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "2px 2px", fontSize: 13, boxSizing: "border-box" })
+                                          renderLinkedCell(cid, rpRow!, f.id)
                                         ) : (
-                                          <input type={f.type === "number" ? "number" : "text"} value={String(raw ?? "")}
-                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)}
-                                            style={{ width: "100%", borderRadius: 6, border: "1px solid var(--border-2)", background: "var(--bg-panel)", color: "var(--text)", padding: "6px 8px", fontSize: 13, boxSizing: "border-box" }} />
+                                          <input className={"tc-in" + (f.id === "id" ? " is-id" : "")} aria-label={f.label} type={f.type === "number" ? "number" : "text"} value={String(raw ?? "")}
+                                            onChange={(e) => updateCollectionCell(cid, rid, f.id, e.target.value)} />
                                         )}
+                                        </div>
                                       </React.Fragment>
                                     );
                                   })}
@@ -11160,6 +11193,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     <div style={{ marginTop: 12, border: "1px solid var(--border)", borderRadius: 10, overflow: "hidden", width: "fit-content", maxWidth: "100%" }}>
                       <div style={{ overflowX: "auto" }}>
                         <table
+                          className="tc-table"
+                          data-cells="grid"
+                          onKeyDown={onCellKeyDown}
                           style={{
                             width: "max-content",
                             borderCollapse: "collapse",
@@ -11240,19 +11276,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
 
                                   <div
                                     onMouseDown={(e) => handleColumnResizeMouseDown(e, activeCollection.id, f.id)}
-                                    style={{
-                                      position: "absolute",
-                                      right: 0,
-                                      top: 0,
-                                      bottom: 0,
-                                      width: 8,
-                                      cursor: "col-resize",
-                                      // Visible grip line
-                                      borderRight: "2px solid var(--border-2)",
-                                      transition: "border-color 120ms",
-                                    }}
-                                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--accent)"; }}
-                                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border-2)"; }}
+                                    className="tc-resize"
                                   />
                                 </th>
                               ))}
@@ -11335,17 +11359,18 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 {activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false).map((f) => (
                                   <td
                                     key={f.id}
-                                    style={{
-                                      padding: "3px 10px",
-                                      borderBottom: "1px solid var(--border-row)",
-                                      verticalAlign: "middle",
-                                    }}
+                                    data-cell={f.id}
+                                    className={"tc-cell" + (f.id === "name" ? " is-name" : "")}
                                   >
                                     {f.id === "description" ? (
                                       <div
+                                        role="button"
+                                        tabIndex={0}
+                                        data-cell-focus=""
+                                        className={"tc-in is-desc" + (String(r.values["description"] ?? "").trim() ? "" : " is-empty")}
                                         onClick={() => openRecordPage(activeCollection.id, r.id)}
+                                        onKeyDown={(e) => { if ((e.key === "Enter" && !e.nativeEvent.isComposing) || e.key === " ") { e.preventDefault(); openRecordPage(activeCollection.id, r.id); } }}
                                         title={t("rec.editAsPage")}
-                                        style={{ fontSize: 13, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer", opacity: String(r.values["description"] ?? "").trim() ? 0.95 : 0.45 }}
                                       >
                                         {(() => {
                                           const desc = String(r.values["description"] ?? "").replace(/\s+/g, " ").trim();
@@ -11510,38 +11535,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                                 });
                                               }}
                                               title={suggestion ? t("table.suggestedId").replace("{id}", suggestion) : t("table.uniqueId")}
-                                              style={{
-                                                width: "100%",
-                                                borderRadius: 6,
-                                                border: suggestion ? "1px solid #e67e22" : "1px solid var(--border-2)",
-                                                background: "var(--bg-surface)",
-                                                color: "var(--text)",
-                                                padding: "6px 8px",
-                                                fontSize: 13,
-                                                fontWeight: 400,
-                                                boxSizing: "border-box",
-                                                position: "relative",
-                                                zIndex: 2,
-                                              }}
+                                              className={"tc-in is-id" + (suggestion ? " is-dup" : "")}
+                                              aria-label={f.label}
                                             />
 
                                             {suffix && (
                                               <div
-                                                style={{
-                                                  position: "absolute",
-                                                  inset: 0,
-                                                  pointerEvents: "none",
-                                                  display: "flex",
-                                                  alignItems: "center",
-                                                  padding: "6px 8px",
-                                                  fontSize: 13,
-                                                  fontWeight: 400,
-                                                  boxSizing: "border-box",
-                                                  whiteSpace: "nowrap",
-                                                  overflow: "hidden",
-                                                  zIndex: 3,
-                                                  color: "var(--text)",
-                                                }}
+                                                className="tc-in is-id tc-suffix"
                                               >
                                                 <span style={{ visibility: "hidden" }}>{currentValue}</span>
                                                 <span style={{ color: "var(--text-dim)" }}>{suffix}</span>
@@ -11559,7 +11559,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                           onChange={(e) =>
                                             updateCollectionCell(activeCollection.id, r.id, f.id, e.target.checked ? "true" : "false")
                                           }
-                                          style={{ width: 16, height: 16 }}
+                                          className="tc-check"
+                                          aria-label={f.label}
                                         />
                                       ) : f.type === "text" ? (
                                         <textarea
@@ -11574,34 +11575,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                             };
                                             updateCollectionCell(activeCollection.id, r.id, f.id, e.target.value);
                                           }}
-                                          rows={4}
-                                          style={{
-                                            width: "100%",
-                                            minHeight: 84,
-                                            borderRadius: 6,
-                                            border: "1px solid var(--border-2)",
-                                            background: "var(--bg-surface)",
-                                            color: "var(--text)",
-                                            padding: "6px 8px",
-                                            fontSize: 13,
-                                            lineHeight: 1.4,
-                                            boxSizing: "border-box",
-                                            resize: "vertical",
-                                            fontFamily: "inherit",
-                                          }}
+                                          rows={textCellRows(r.values[f.id])}
+                                          className="tc-in"
+                                          aria-label={f.label}
                                         />
                                       ) : f.type === "string" && f.id !== "name" ? (
-                                        renderLinkedCell(activeCollection.id, r, f.id, {
-                                          width: "100%",
-                                          minWidth: 160,
-                                          borderRadius: 6,
-                                          border: "1px solid var(--border-2)",
-                                          background: "var(--bg-surface)",
-                                          color: "var(--text)",
-                                          padding: "2px 2px",
-                                          fontSize: 13,
-                                          boxSizing: "border-box",
-                                        })
+                                        renderLinkedCell(activeCollection.id, r, f.id)
                                       ) : (
                                         <input
                                           data-cellkey={`${activeCollection.id}:${r.id}:${f.id}`}
@@ -11616,18 +11595,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                             };
                                             updateCollectionCell(activeCollection.id, r.id, f.id, e.target.value);
                                           }}
-                                          style={{
-                                            width: "100%",
-                                            borderRadius: 6,
-                                            border: "1px solid var(--border-2)",
-                                            background: "var(--bg-surface)",
-                                            color: "var(--text)",
-                                            padding: "6px 8px",
-                                            fontSize: 13,
-                                            boxSizing: "border-box",
-                                          }}
+                                          className="tc-in"
+                                          aria-label={f.label}
                                         />
                                       )
+                                    )}
+                                    {f.id === "name" && (
+                                      <button type="button" className="tc-open" tabIndex={-1} data-testid="row-open" title={t("tc.openTip")}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (e.altKey) openBeside({ kind: "record", collectionId: activeCollection.id, rowId: r.id });
+                                          else openRecordPage(activeCollection.id, r.id);
+                                        }}>
+                                        <UiIcon name="externalLink" size={12} className="flip-rtl" />{t("lk.open")}
+                                      </button>
                                     )}
                                   </td>
                                 ))}

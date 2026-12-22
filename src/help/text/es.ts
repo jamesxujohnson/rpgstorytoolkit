@@ -53,7 +53,8 @@ const es: Record<string, HelpArticleText> = {
       { h: "Trabajar con ella" },
       { list: [
         "**Buscar en la tabla** filtra por cualquier palabra; el **⋯** de una columna la ordena. Ninguno cambia el orden guardado.",
-        "Clic derecho en una fila → **Editar como página** para una página completa con todas las propiedades y una descripción enriquecida.",
+        "Pasa el ratón por una fila y pulsa **Abrir** (o **Ctrl/⌘+Intro** en una celda) para una página completa con todas las propiedades y una descripción enriquecida.",
+        "Muévete como en una hoja de cálculo: **Intro** o **↓** baja una fila, **Mayús+Intro** o **↑** sube, **Tab** pasa a la celda siguiente y **Esc** sale de la celda.",
         "La columna **Recursos** guarda las imágenes, sprites, audio y modelos 3D de cada registro.",
         "Arrastra filas para reordenarlas; ese es el orden en tus archivos del motor.",
       ] },

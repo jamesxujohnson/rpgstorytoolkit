@@ -39,7 +39,10 @@ function usePopover(width: number, align: "start" | "end" = "start") {
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", onMove);
     window.addEventListener("scroll", onMove, true);
-    requestAnimationFrame(() => popRef.current?.querySelector<HTMLElement>(".app-menu-item.is-active, .app-menu-item:not(:disabled), button")?.focus());
+    requestAnimationFrame(() => {
+      const pop = popRef.current;
+      (pop?.querySelector<HTMLElement>('[role="menuitemradio"].is-active') ?? pop?.querySelector<HTMLElement>(".app-menu-item:not(:disabled), button"))?.focus();
+    });
     return () => {
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("keydown", onKey, true);
@@ -230,5 +233,40 @@ export const SortMark: React.FC<{ dir: TableSort["dir"]; onClear: () => void }> 
       title={t("tv.clearSort")} aria-label={t("tv.clearSort")} onClick={(e) => { e.stopPropagation(); onClear(); }}>
       <Arrow dir={dir} />
     </button>
+  );
+};
+
+/** A toolbar choice (filter, grouping) as an app-menu instead of the browser's own dropdown. */
+export const ToolbarSelect: React.FC<{
+  label: string; // named in the tooltip and for screen readers
+  showLabel?: boolean; // also written before the value
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (v: string) => void;
+  testId?: string;
+}> = ({ label, showLabel, value, options, onChange, testId }) => {
+  const { open, pos, btnRef, popRef, toggle, close } = usePopover(220);
+  const current = options.find((o) => o.value === value) ?? options[0];
+  return (
+    <>
+      <button ref={btnRef} type="button" className="tt-btn" aria-haspopup="menu" aria-expanded={open}
+        title={label} aria-label={`${label}: ${current?.label ?? ""}`} data-testid={testId} onClick={toggle}>
+        {showLabel && <span className="ts-label">{label}</span>}
+        <span className="ts-value" dir="auto">{current?.label}</span>
+        <UiIcon name="chevronDown" size={12} />
+      </button>
+      {open && pos && createPortal(
+        <div ref={popRef} className="app-menu ts-menu" role="menu" aria-label={label} onKeyDown={(e) => menuKeyNav(e)}
+          style={{ position: "fixed", top: pos.top, left: pos.left, right: "auto", width: 220, zIndex: 4000 }}>
+          {options.map((o) => (
+            <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === value}
+              className={`app-menu-item${o.value === value ? " is-active" : ""}`} onClick={() => { close(); onChange(o.value); }}>
+              <span className="tt-grow" dir="auto">{o.label}</span>{o.value === value && <Check />}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 };

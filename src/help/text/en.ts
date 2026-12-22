@@ -54,7 +54,8 @@ const en: Record<string, HelpArticleText> = {
       { h: "Work with it" },
       { list: [
         "**Find in table** filters by any word; a column's **⋯** sorts it. Neither changes the saved order.",
-        "Right-click a row → **Edit as a page** for a full page with every property and a rich description.",
+        "Point at a row and press **Open** (or **Ctrl/⌘+Enter** in a cell) for a full page with every property and a rich description.",
+        "Move like in a spreadsheet: **Enter** or **↓** goes to the row below, **Shift+Enter** or **↑** above, **Tab** to the next cell, **Esc** leaves the cell.",
         "The **Assets** column holds each record's images, sprites, audio and 3D models.",
         "Drag rows to reorder them; that order is the order in your engine files.",
       ] },

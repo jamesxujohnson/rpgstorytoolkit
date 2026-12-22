@@ -74,3 +74,51 @@ test("the table toolbar finds, sorts, hides columns and sets the colour", async 
   // Sorting is view only: the saved order is untouched.
   expect(chars.rows.map((r) => r.values.id)).toEqual(["ARIA", "THERON", "VESK"]);
 });
+
+test("cells are typed into and moved between from the keyboard, and Open shows the record's page", async ({ page, sb }) => {
+  await openApp(page);
+  await page.getByText("Characters", { exact: true }).click();
+  const cell = (row: number, col: string) => page.locator("tr[data-rowkey]").nth(row).locator(`[data-cell="${col}"]`);
+  const nameIn = (row: number) => cell(row, "name").locator("input");
+  const roleCol = await page.locator("tr[data-rowkey]").first().locator("[data-cell]").nth(2).getAttribute("data-cell");
+
+  // Type a name, Enter goes to the row below, arrows and Shift+Enter move too.
+  await nameIn(0).fill("Aria Vale");
+  await nameIn(0).press("Enter");
+  await expect(nameIn(1)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(nameIn(2)).toBeFocused();
+  await page.keyboard.press("Shift+Enter");
+  await expect(nameIn(1)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(nameIn(1)).not.toBeFocused();
+
+  // Short text cells (which can hold links) move the same way.
+  await cell(0, roleCol!).click();
+  await expect(cell(0, roleCol!).locator('[contenteditable="true"]')).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" of dawn");
+  await page.keyboard.press("Enter");
+  await expect(cell(1, roleCol!).locator('[contenteditable="true"]')).toBeFocused();
+  await page.keyboard.type("!");
+
+  await saveNow(page);
+  const rows = sb.savedProject().collections.find((c: any) => c.name === "Characters").rows;
+  expect(rows).toHaveLength(3);
+  expect(rows[0].values.name).toBe("Aria Vale");
+  expect(rows[0].values[roleCol!]).toBe("Protagonist of dawn");
+  expect(rows[1].values[roleCol!]).toBe("Ranger!");
+
+  // Ctrl+Enter opens the record from a cell; Open on a hovered row does it with the mouse.
+  await cell(1, roleCol!).click();
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByTestId("pane-bar-0")).toContainText("Theron");
+  await page.getByTestId("pane-bar-0").locator("button").first().click();
+  await page.locator("tr[data-rowkey]").nth(2).hover();
+  await page.locator("tr[data-rowkey]").nth(2).getByTestId("row-open").click();
+  await expect(page.getByTestId("pane-bar-0")).toContainText("Vesk");
+  // Properties move with Enter as well.
+  await page.locator('.tc-props [data-cell="id"] input').click();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(`.tc-props [data-cell="${roleCol}"] [contenteditable="true"]`)).toBeFocused();
+});

@@ -23,6 +23,7 @@ import {
   ensureFieldValues,
 } from "./datasetFields";
 import { buildDatasetFile, fieldLevelValue } from "./dialogueExport";
+import { ToolbarSelect } from "./TableToolbar";
 import LinkedTextField, { type LinkableRecord } from "./editor/LinkedTextField";
 import { toSlug } from "./platform/slugify";
 import { UiIcon, type UiIconName } from "./appMenu";
@@ -839,20 +840,25 @@ const DatasetView: React.FC<Props> = ({ dataset, collections, onChange, onRename
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("cond.search")} aria-label={t("cond.search")} />
           {query && <IconBtn icon="x" title={t("cond.close")} onClick={() => setQuery("")} size={13} />}
         </label>
-        <select className="themed-select cv-select" aria-label={t("cond.speaker")} value={speaker} onChange={(e) => setSpeaker(e.target.value)}>
-          <option value="">{t("cond.allSpeakers")}</option>
-          {speakers.map((s) => <option key={s.key} value={s.key}>{speakerName(s.entry) || "—"}</option>)}
-        </select>
+        <ToolbarSelect
+          label={t("cond.speaker")}
+          testId="cond-speaker-filter"
+          value={speaker}
+          onChange={setSpeaker}
+          options={[{ value: "", label: t("cond.allSpeakers") }, ...speakers.map((s) => ({ value: s.key, label: speakerName(s.entry) || "—" }))]}
+        />
         {viewMode === "script" && fieldDefs.length > 0 && (
-          <label className="cv-groupby">
-            <span>{t("cond.groupBy")}</span>
-            <select className="themed-select cv-select" value={groupDepth} onChange={(e) => setGroupDepth(Number(e.target.value))}>
-              <option value={0}>{t("cond.groupNone")}</option>
-              {fieldDefs.slice(0, 3).map((_, i) => (
-                <option key={i} value={i + 1}>{fieldDefs.slice(0, i + 1).map((d) => d.label).join(" › ")}</option>
-              ))}
-            </select>
-          </label>
+          <ToolbarSelect
+            label={t("cond.groupBy")}
+            showLabel
+            testId="cond-group-by"
+            value={String(groupDepth)}
+            onChange={(v) => setGroupDepth(Number(v))}
+            options={[
+              { value: "0", label: t("cond.groupNone") },
+              ...fieldDefs.slice(0, 3).map((_, i) => ({ value: String(i + 1), label: fieldDefs.slice(0, i + 1).map((d) => d.label).join(" › ") })),
+            ]}
+          />
         )}
         <span style={{ flex: 1 }} />
         <span className="cv-count">

@@ -29,6 +29,7 @@ const LANG_KEY = "evenstory_lang";
 // Curated translation dictionary. Keys missing from a language fall back to English.
 type Dict = Record<string, string>;
 const en: Dict = {
+  "tc.openTip": "Open this record as a page (Ctrl/⌘+Enter). Alt+click opens it beside.",
   "tv.find": "Find in table", "tv.count": "{n} of {m}", "tv.clear": "Clear", "tv.noMatch": "No records match “{q}”", "tv.show": "Show", "tv.showTip": "Choose which extra columns this table shows", "tv.hiddenN": "{n} hidden", "tv.columns": "Columns", "tv.description": "Description", "tv.colour": "Colour", "tv.customColour": "Custom colour…", "tv.columnMenu": "{c}: sort or delete", "tv.sortAsc": "Sort A → Z, 1 → 9", "tv.sortDesc": "Sort Z → A, 9 → 1", "tv.clearSort": "Clear sort", "tv.dragOff": "Clear the search and sort to drag rows into a new order", "tv.total": "{n} records", "tv.toolbar": "Table tools", "tv.record": "Record", "ft.string": "String (short text)", "ft.number": "Number (numeric value)", "ft.bool": "Bool (true / false)", "ft.text": "Text (long notes)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Engine files…",
@@ -1620,6 +1621,7 @@ const en: Dict = {
 };
 
 const zh: Dict = {
+  "tc.openTip": "将此记录作为页面打开（Ctrl/⌘+Enter）。Alt+点击可在旁边打开。",
   "tv.find": "在表中查找", "tv.count": "{n} / {m}", "tv.clear": "清除", "tv.noMatch": "没有记录匹配“{q}”", "tv.show": "显示", "tv.showTip": "选择此表显示哪些附加列", "tv.hiddenN": "已隐藏 {n}", "tv.columns": "列", "tv.description": "描述", "tv.colour": "颜色", "tv.customColour": "自定义颜色…", "tv.columnMenu": "{c}：排序或删除", "tv.sortAsc": "排序 A → Z，1 → 9", "tv.sortDesc": "排序 Z → A，9 → 1", "tv.clearSort": "取消排序", "tv.dragOff": "清除搜索和排序后才能拖动行调整顺序", "tv.total": "{n} 条记录", "tv.toolbar": "数据表工具", "tv.record": "记录", "ft.string": "字符串（短文本）", "ft.number": "数字（数值）", "ft.bool": "布尔（真 / 假）", "ft.text": "文本（长备注）",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "引擎文件…",
@@ -3076,6 +3078,7 @@ const zh: Dict = {
 };
 
 const es: Dict = {
+  "tc.openTip": "Abrir este registro como página (Ctrl/⌘+Intro). Alt+clic lo abre al lado.",
   "tv.find": "Buscar en la tabla", "tv.count": "{n} de {m}", "tv.clear": "Borrar", "tv.noMatch": "Ningún registro coincide con «{q}»", "tv.show": "Mostrar", "tv.showTip": "Elige qué columnas extra muestra esta tabla", "tv.hiddenN": "{n} ocultas", "tv.columns": "Columnas", "tv.description": "Descripción", "tv.colour": "Color", "tv.customColour": "Color personalizado…", "tv.columnMenu": "{c}: ordenar o eliminar", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Quitar orden", "tv.dragOff": "Borra la búsqueda y el orden para arrastrar filas", "tv.total": "{n} registros", "tv.toolbar": "Herramientas de tabla", "tv.record": "Registro", "ft.string": "Cadena (texto corto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadero / falso)", "ft.text": "Texto (notas largas)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Archivos para el motor…",
@@ -4532,6 +4535,7 @@ const es: Dict = {
 };
 
 const de: Dict = {
+  "tc.openTip": "Diesen Eintrag als Seite öffnen (Strg/⌘+Enter). Alt+Klick öffnet ihn daneben.",
   "tv.find": "In Tabelle suchen", "tv.count": "{n} von {m}", "tv.clear": "Leeren", "tv.noMatch": "Keine Einträge passen zu „{q}“", "tv.show": "Anzeigen", "tv.showTip": "Wähle, welche Zusatzspalten diese Tabelle zeigt", "tv.hiddenN": "{n} ausgeblendet", "tv.columns": "Spalten", "tv.description": "Beschreibung", "tv.colour": "Farbe", "tv.customColour": "Eigene Farbe…", "tv.columnMenu": "{c}: sortieren oder löschen", "tv.sortAsc": "Sortieren A → Z, 1 → 9", "tv.sortDesc": "Sortieren Z → A, 9 → 1", "tv.clearSort": "Sortierung aufheben", "tv.dragOff": "Suche und Sortierung leeren, um Zeilen zu verschieben", "tv.total": "{n} Einträge", "tv.toolbar": "Tabellenwerkzeuge", "tv.record": "Eintrag", "ft.string": "String (kurzer Text)", "ft.number": "Zahl (numerischer Wert)", "ft.bool": "Bool (wahr / falsch)", "ft.text": "Text (lange Notizen)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Engine-Dateien…",
@@ -5988,6 +5992,7 @@ const de: Dict = {
 };
 
 const pt: Dict = {
+  "tc.openTip": "Abrir este registro como página (Ctrl/⌘+Enter). Alt+clique abre ao lado.",
   "tv.find": "Buscar na tabela", "tv.count": "{n} de {m}", "tv.clear": "Limpar", "tv.noMatch": "Nenhum registro corresponde a “{q}”", "tv.show": "Mostrar", "tv.showTip": "Escolha quais colunas extras esta tabela mostra", "tv.hiddenN": "{n} ocultas", "tv.columns": "Colunas", "tv.description": "Descrição", "tv.colour": "Cor", "tv.customColour": "Cor personalizada…", "tv.columnMenu": "{c}: ordenar ou excluir", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Remover ordenação", "tv.dragOff": "Limpe a busca e a ordenação para arrastar linhas", "tv.total": "{n} registros", "tv.toolbar": "Ferramentas da tabela", "tv.record": "Registro", "ft.string": "String (texto curto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadeiro / falso)", "ft.text": "Texto (notas longas)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Arquivos para o motor…",
@@ -7444,6 +7449,7 @@ const pt: Dict = {
 };
 
 const hi: Dict = {
+  "tc.openTip": "इस रिकॉर्ड को पेज के रूप में खोलें (Ctrl/⌘+Enter)। Alt+क्लिक से बगल में खुलता है।",
   "tv.find": "टेबल में खोजें", "tv.count": "{m} में से {n}", "tv.clear": "साफ़ करें", "tv.noMatch": "“{q}” से कोई रिकॉर्ड मेल नहीं खाता", "tv.show": "दिखाएँ", "tv.showTip": "चुनें कि यह टेबल कौन से अतिरिक्त कॉलम दिखाए", "tv.hiddenN": "{n} छिपे", "tv.columns": "कॉलम", "tv.description": "विवरण", "tv.colour": "रंग", "tv.customColour": "अपना रंग…", "tv.columnMenu": "{c}: क्रम लगाएँ या हटाएँ", "tv.sortAsc": "क्रम A → Z, 1 → 9", "tv.sortDesc": "क्रम Z → A, 9 → 1", "tv.clearSort": "क्रम हटाएँ", "tv.dragOff": "पंक्तियाँ खींचने के लिए खोज और क्रम हटाएँ", "tv.total": "{n} रिकॉर्ड", "tv.toolbar": "टेबल टूल", "tv.record": "रिकॉर्ड", "ft.string": "स्ट्रिंग (छोटा टेक्स्ट)", "ft.number": "संख्या (अंकीय मान)", "ft.bool": "बूल (सही / गलत)", "ft.text": "टेक्स्ट (लंबे नोट्स)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "इंजन फ़ाइलें…",
@@ -8900,6 +8906,7 @@ const hi: Dict = {
 };
 
 const ar: Dict = {
+  "tc.openTip": "افتح هذا السجل كصفحة (Ctrl/⌘+Enter). Alt+نقرة تفتحه بجانب الصفحة.",
   "tv.find": "ابحث في الجدول", "tv.count": "{n} من {m}", "tv.clear": "مسح", "tv.noMatch": "لا توجد سجلات تطابق «{q}»", "tv.show": "إظهار", "tv.showTip": "اختر الأعمدة الإضافية التي يعرضها هذا الجدول", "tv.hiddenN": "{n} مخفية", "tv.columns": "الأعمدة", "tv.description": "الوصف", "tv.colour": "اللون", "tv.customColour": "لون مخصص…", "tv.columnMenu": "{c}: ترتيب أو حذف", "tv.sortAsc": "ترتيب A → Z، 1 → 9", "tv.sortDesc": "ترتيب Z → A، 9 → 1", "tv.clearSort": "إلغاء الترتيب", "tv.dragOff": "امسح البحث والترتيب لسحب الصفوف", "tv.total": "{n} سجلات", "tv.toolbar": "أدوات الجدول", "tv.record": "سجل", "ft.string": "نص قصير (String)", "ft.number": "رقم (قيمة عددية)", "ft.bool": "منطقي (صح / خطأ)", "ft.text": "نص (ملاحظات طويلة)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "ملفات المحرك…",
@@ -10356,6 +10363,7 @@ const ar: Dict = {
 };
 
 const ja: Dict = {
+  "tc.openTip": "このレコードをページとして開く（Ctrl/⌘+Enter）。Alt+クリックで横に開きます。",
   "tv.find": "テーブル内を検索", "tv.count": "{m} 件中 {n} 件", "tv.clear": "クリア", "tv.noMatch": "「{q}」に一致するレコードはありません", "tv.show": "表示", "tv.showTip": "このテーブルに表示する追加の列を選ぶ", "tv.hiddenN": "{n} 件非表示", "tv.columns": "列", "tv.description": "説明", "tv.colour": "色", "tv.customColour": "カスタムカラー…", "tv.columnMenu": "{c}：並べ替えまたは削除", "tv.sortAsc": "並べ替え A → Z、1 → 9", "tv.sortDesc": "並べ替え Z → A、9 → 1", "tv.clearSort": "並べ替えを解除", "tv.dragOff": "行をドラッグするには検索と並べ替えを解除してください", "tv.total": "{n} 件のレコード", "tv.toolbar": "テーブルツール", "tv.record": "レコード", "ft.string": "文字列（短いテキスト）", "ft.number": "数値", "ft.bool": "真偽値（true / false）", "ft.text": "テキスト（長いメモ）",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "エンジン用ファイル…",

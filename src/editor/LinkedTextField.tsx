@@ -33,6 +33,7 @@ import { collectLinksAndText, wrapRangeAsChip } from "./linkEngine";
 import { chipModeFor, growOverLabelOverlap } from "./chipText";
 import type { EntityLink, Id } from "../types";
 import { useLang } from "../i18n";
+import { UiIcon } from "../appMenu";
 import RecordPicker, { type PickerAnchor, type PickerHandle } from "./RecordPicker";
 import { pushRecentLink, readRecentLinks, recKey, suggestForText, type PickerRecord, type PickerTable } from "./recordPickerLogic";
 
@@ -55,11 +56,12 @@ type Props = {
   onChange: (next: LinkedTextChange) => void;
   placeholder?: string;
   style?: React.CSSProperties;
+  className?: string;
   // Table-cell look: one line that scrolls instead of wrapping, no link button ("/" still links).
   compact?: boolean;
   autoFocus?: boolean; // focus on mount, caret at the end
   onBlur?: () => void;
-  onEnter?: () => void; // Enter with no record menu open (e.g. start the next line)
+  onEnter?: (e: KeyboardEvent | null) => void; // Enter with no record menu open (e.g. start the next line)
   onBackspaceEmpty?: () => void; // Backspace in an empty field (e.g. remove the line)
 };
 
@@ -131,7 +133,7 @@ const ControllerPlugin: React.FC<{
   onSlash: (query: string | null, tail?: number) => void;
   menuOpen: boolean;
   onMenuKey: (e: MenuKey) => boolean;
-  onEnter?: () => void;
+  onEnter?: (e: KeyboardEvent | null) => void;
   onBackspaceEmpty?: () => void;
 }> = ({ onEditor, onSlash, menuOpen, onMenuKey, onEnter, onBackspaceEmpty }) => {
   const [editor] = useLexicalComposerContext();
@@ -167,7 +169,7 @@ const ControllerPlugin: React.FC<{
       editor.registerCommand(KEY_ENTER_COMMAND, (e) => {
         e?.preventDefault();
         if (menuOpenRef.current) onMenuKeyRef.current({ key: "Enter", shiftKey: e?.shiftKey });
-        else onEnterRef.current?.();
+        else onEnterRef.current?.(e);
         return true;
       }, COMMAND_PRIORITY_HIGH),
       editor.registerCommand(KEY_BACKSPACE_COMMAND, (e) => {
@@ -197,7 +199,7 @@ const ControllerPlugin: React.FC<{
   return null;
 };
 
-const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records, onChange, placeholder, style, compact, autoFocus, onBlur, onEnter, onBackspaceEmpty }) => {
+const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records, onChange, placeholder, style, className, compact, autoFocus, onBlur, onEnter, onBackspaceEmpty }) => {
   const { t } = useLang();
   const wrapRef = React.useRef<HTMLDivElement | null>(null);
   const editorRef = React.useRef<LexicalEditor | null>(null);
@@ -390,7 +392,7 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
   );
 
   return (
-    <div ref={wrapRef} style={{ position: "relative", display: "flex", alignItems: "center", ...style }}>
+    <div ref={wrapRef} className={className} style={{ position: "relative", display: "flex", alignItems: "center", ...style }}>
       <LexicalComposer initialConfig={initialConfig}>
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <PlainTextPlugin
@@ -436,7 +438,7 @@ const LinkedTextField: React.FC<Props> = ({ fieldKey, value, richValue, records,
         className="ltf-link"
         style={{ position: "absolute", insetInlineEnd: 3, top: "50%", transform: "translateY(-50%)", width: 22, height: 20, border: "none", borderRadius: 4, background: "transparent", color: "var(--text-dim)", cursor: "pointer", fontSize: 12, padding: 0 }}
       >
-        🔗
+        <UiIcon name="link" size={13} />
       </button>}
       {menuNode}
     </div>
@@ -450,8 +452,9 @@ export const LinkedTextPreview: React.FC<{
   links?: EntityLink[];
   records: LinkableRecord[];
   style?: React.CSSProperties;
+  className?: string;
   onActivate: () => void;
-}> = ({ value, links, records, style, onActivate }) => {
+}> = ({ value, links, records, style, className, onActivate }) => {
   const parts: React.ReactNode[] = [];
   let pos = 0;
   [...(links ?? [])]
@@ -472,6 +475,8 @@ export const LinkedTextPreview: React.FC<{
   return (
     <div
       tabIndex={0}
+      className={className}
+      data-cell-focus=""
       onClick={onActivate}
       onFocus={onActivate}
       style={{ display: "flex", alignItems: "center", cursor: "text", ...style }}

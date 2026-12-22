@@ -53,7 +53,8 @@ const pt: Record<string, HelpArticleText> = {
       { h: "No dia a dia" },
       { list: [
         "**Buscar na tabela** filtra por qualquer palavra; o **⋯** de uma coluna a ordena. Nenhum dos dois muda a ordem salva.",
-        "Clique com o botão direito em uma linha → **Editar como página** para uma página completa com todas as propriedades e uma descrição formatada.",
+        "Passe o mouse sobre uma linha e clique em **Abrir** (ou **Ctrl/⌘+Enter** em uma célula) para uma página completa com todas as propriedades e uma descrição formatada.",
+        "Navegue como em uma planilha: **Enter** ou **↓** desce uma linha, **Shift+Enter** ou **↑** sobe, **Tab** vai para a próxima célula e **Esc** sai da célula.",
         "A coluna **Recursos** guarda as imagens, sprites, áudios e modelos 3D de cada registro.",
         "Arraste linhas para reordená-las; essa é a ordem nos seus arquivos do motor.",
       ] },

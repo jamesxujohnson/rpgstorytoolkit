@@ -69,3 +69,22 @@ test("search filters lines, and fields are edited in their popover", async ({ pa
   await saveNow(page);
   expect(dialogue(sb).fieldDefs).toHaveLength(3);
 });
+
+test("the speaker filter and Group by are menus", async ({ page }) => {
+  await openApp(page);
+  await page.getByText("Dialogue", { exact: true }).click();
+  await expect(page.getByText("We should reach the gate").first()).toBeVisible();
+  await page.getByTestId("cond-speaker-filter").click();
+  await page.getByRole("menuitemradio", { name: "Theron" }).click();
+  await expect(page.getByTestId("cond-speaker-filter")).toContainText("Theron");
+  await expect(page.getByText("We should reach the gate")).toHaveCount(0);
+  // Keyboard: open, up to "All speakers", Enter.
+  await page.getByTestId("cond-speaker-filter").press("Enter");
+  await expect(page.getByRole("menuitemradio", { name: "Theron" })).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("We should reach the gate").first()).toBeVisible();
+  await page.getByTestId("cond-group-by").click();
+  await page.getByRole("menuitemradio").first().click();
+  await expect(page.getByTestId("cond-group-by")).toHaveAttribute("aria-label", /: No/);
+});
