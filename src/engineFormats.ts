@@ -183,6 +183,7 @@ const packed = (list: string[]) => `PackedStringArray(${list.map((s) => godotVal
 export const GODOT_TABLE_SCRIPT = `class_name RpgstTable
 extends Resource
 ## A table from RPG Story Toolkit. Written again on every save: edit the table in the app.
+## MIT licence, (c) 2026 James Xu-Johnson: free to change and ship in any game, commercial or not.
 ##
 ## var characters: RpgstTable = load("res://…/godot/tables/characters.tres")
 ## var aria := characters.get_record("ARIA")   # { "ID": "ARIA", "Name": "Aria", … }
@@ -208,6 +209,7 @@ func has_record(id: String) -> bool:
 export const GODOT_CONDITION_SCRIPT = `class_name RpgstCondition
 extends Resource
 ## A condition (Dialogue is one) from RPG Story Toolkit. Written again on every save.
+## MIT licence, (c) 2026 James Xu-Johnson: free to change and ship in any game, commercial or not.
 ##
 ## var dialogue: RpgstCondition = load("res://…/godot/conditions/dialogue.tres")
 ## for line in dialogue.lookup(["ARIA", "1", "2"]):   # subject (record ID), then each field's value
@@ -275,6 +277,7 @@ export const UNITY_TABLE_SCRIPT = `// A table from RPG Story Toolkit. The .asset
 //   public RpgstTable characters;            // drag unity/Tables/characters.asset here
 //   var aria = characters.Find("ARIA");
 //   string name = aria.Get("Name"); int hp = aria.GetInt("Health");
+// MIT licence, (c) 2026 James Xu-Johnson: free to change and ship in any game, commercial or not.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -326,6 +329,7 @@ namespace RpgStoryToolkit
 export const UNITY_CONDITION_SCRIPT = `// A condition (Dialogue is one) from RPG Story Toolkit. Written again on every save.
 //   public RpgstCondition dialogue;
 //   foreach (var e in dialogue.Find("ARIA", "1", "2")) Debug.Log(e.value);   // speaker record ID, then field values
+// MIT licence, (c) 2026 James Xu-Johnson: free to change and ship in any game, commercial or not.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -608,6 +612,7 @@ export function rpgMakerPlugin(folder: string): string {
   return `//=============================================================================
 // RPGST_Data.js
 // Loads tables and conditions written by RPG Story Toolkit.
+// MIT licence, (c) 2026 James Xu-Johnson: free to change and ship in any game, commercial or not.
 //=============================================================================
 ${rpgMakerPluginHelp(folder)}
 (() => {

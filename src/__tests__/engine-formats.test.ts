@@ -244,6 +244,16 @@ describe("engine formats", () => {
     expect(() => new Function(js)).not.toThrow();
   });
 
+  it("every script the app writes into a game says it is MIT licensed", async () => {
+    const p = createSeedProject("Licence test", undefined, "en");
+    const files = buildEngineFiles({ ...p, engineFormats: { data: ["godot", "unity", "rpgmaker"] } });
+    const scripts = files.filter((f) => /\.(gd|cs|js)$/.test(f.path));
+    expect(scripts.map((f) => f.path.split("/").pop()).sort()).toEqual(
+      ["RPGST_Data.js", "RpgstCondition.cs", "RpgstTable.cs", "rpgst_condition.gd", "rpgst_table.gd"],
+    );
+    for (const f of scripts) expect(f.content).toContain("MIT licence");
+  });
+
   it("finds the Godot project the vault sits in", async () => {
     const fs = memFs({ "/games/evenrift/project.godot": "" });
     expect(await findEngineRoot(fs, "/games/evenrift/data/story")).toEqual({ engine: "godot", rel: "data/story", dir: "/games/evenrift" });
