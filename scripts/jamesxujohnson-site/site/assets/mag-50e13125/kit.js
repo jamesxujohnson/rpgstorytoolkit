@@ -19,7 +19,7 @@ function sky(S, o) {
     vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: NOISE + `varying vec3 p; uniform vec3 a,b,c,d,sun,sc; uniform vec3 ca,cb; uniform float disc,stars,clouds,t,glow;
     void main(){ vec3 n=normalize(p); float y=max(n.y,0.); vec3 k=mix(d,c,smoothstep(0.,.1,y)); k=mix(k,b,smoothstep(.06,.3,y)); k=mix(k,a,smoothstep(.22,.75,y));
-      float s=max(dot(n,sun),0.); k+=sc*glow*(pow(s,6.)*.16+pow(s,40.)*.3); 
+      float s=max(dot(n,sun),0.); k+=sc*glow*(pow(s,6.)*.16+pow(s,40.)*.2); 
       if(stars>0.){ vec2 q=vec2(atan(n.x,-n.z)*70.,n.y*80.); vec2 i=floor(q); float r=h2(i); vec2 o2=fract(q)-.5-(vec2(h2(i+3.),h2(i+7.))-.5)*.7; k+=stars*step(.93,r)*smoothstep(.1,.0,length(o2))*smoothstep(.08,.4,y)*(.5+.5*sin(t*1.5+r*400.)); }
       if(clouds>0.){ vec2 q=vec2(atan(n.x,-n.z)*3.6+t*.004,n.y*4.6); float bank=smoothstep(.02,.1,n.y)*.0+1.; float f=fbm(q*1.6+vec2(2.3,0.)); float shape=f+.42-abs(q.y-.55-.7*ns(vec2(q.x*.8,4.)))*.62; float al=smoothstep(.55,.66,shape)*clouds; float lit=fbm(q*1.6+vec2(2.3,0.)+vec2(sun.x,.55)*.16); vec3 cc=mix(ca,cb,smoothstep(-.08,.13,f-lit+.03)); k=mix(k,mix(cc,d,.35*(1.-smoothstep(.0,.16,y))),al); }
       k=mix(k,sc,disc*smoothstep(.9990,.9993,s)); gl_FragColor=vec4(k,1.); }` });

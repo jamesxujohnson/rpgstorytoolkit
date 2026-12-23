@@ -25,14 +25,14 @@ const rgbAt = alt => { let i = 0; while (i < LOOKS.length - 2 && alt > LOOKS[i +
 const lookAt = alt => { const o = rgbAt(alt), c = v => new THREE.Color(v[0] / 255, v[1] / 255, v[2] / 255); for (const q in o) if (Array.isArray(o[q])) o[q] = Array.isArray(o[q][0]) ? o[q].map(c) : c(o[q]); return o; };
 const ease3 = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const toLin = (t, c) => t.copy(c).convertSRGBToLinear();
-// Paints a sky (its uniforms) for one height of the sun, and says where the light comes from. moonAt is where the moon hangs in this place.
+// Paints a sky (its uniforms) for one height of the sun, and says where the light comes from. moonAt is where the moon hangs in this place. James wants the light only: no sun or moon drawn.
 const paintSky = (u, s, o, moonAt = [-.36, .36, -1]) => {
   const moon = s.alt < -8.5, a = Math.max(s.alt, .8) * Math.PI / 180, back = 1 - ease3(9, 30, s.alt), dir = (moon ? new THREE.Vector3(...moonAt) : new THREE.Vector3(s.arc * (.62 - .3 * back) * (back > .5 ? .75 : 1), Math.tan(Math.min(a, 1.1)) * .9 + .01, .45 - 1.45 * back)).normalize();
   if (s.am && s.alt < 12) { const k = .28 * (1 - ease3(4, 12, s.alt)); o.sky[2].lerp(new THREE.Color('#e9b6c6'), k); o.sky[3].lerp(new THREE.Color('#fbe0c8'), k); }
-  if (u) { ['a', 'b', 'c', 'd'].forEach((q, i) => u[q].value.copy(o.sky[i])); u.sun.value.copy(dir); u.sc.value.copy(o.sun); u.glow.value = moon ? .28 : s.alt < 0 ? o.glow * ease3(-8.5, -2, s.alt) : o.glow; u.disc.value = moon ? ease3(-8.5, -12, s.alt) : ease3(-1.2, .2, s.alt) * .95; u.stars.value = o.stars; if (u.clouds.value) { u.ca.value.copy(o.ca); u.cb.value.copy(o.cb); u.clouds.value = o.clouds; } }
+  if (u) { ['a', 'b', 'c', 'd'].forEach((q, i) => u[q].value.copy(o.sky[i])); u.sun.value.copy(dir); u.sc.value.copy(o.sun); u.glow.value = moon ? .28 : s.alt < 0 ? o.glow * ease3(-8.5, -2, s.alt) : o.glow; u.disc.value = 0; u.stars.value = o.stars; if (u.clouds.value) { u.ca.value.copy(o.ca); u.cb.value.copy(o.cb); u.clouds.value = o.clouds; } }
   return { dir, moon, back, day: ease3(-10, 12, s.alt), low: moon ? .55 : 1 - .72 * ease3(8, 26, s.alt) };
 };
-// Every place keeps the visitor's own time. The slider in the "Change view" card only previews other hours.
+// Every place keeps the visitor's own time. The slider in the "Where do you want to read?" card only previews other hours.
 const keepTime = paint => {
   let preview = null; const now = () => { const n = new Date(); return n.getHours() + Math.floor(n.getMinutes() / 15) / 4; };
   const go = () => { const d = new Date(); if (preview !== null) d.setHours(Math.floor(preview), Math.round(preview % 1 * 60), 0, 0); const s = sunAt(d); if (typeof Snd !== 'undefined') Snd.dark = s.alt < -3; paint(s); };

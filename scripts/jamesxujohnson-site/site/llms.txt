@@ -1,10 +1,14 @@
 # James Xu-Johnson
 
-> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is Kept, his 3D magazine about story-driven games worth keeping: his own picks, no paid placement and no voting. A link page is also available in Chinese, Spanish, German, Portuguese, Hindi, Arabic and Japanese.
+> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is Kept, his 3D magazine about story-driven games worth keeping: his own picks, no paid placement and no voting. It is also available in Chinese (/zh/), Spanish (/es/), German (/de/), Portuguese (/pt/), Hindi (/hi/), Arabic (/ar/) and Japanese (/ja/).
 
 ## The magazine
 
-- [Kept, issue one](https://jamesxujohnson.com/read/): the whole issue as plain text. Shadow of the Colossus, ICO, Final Fantasy VII and XII, Monster Hunter, Crisis Core.
+- [Kept, issue one](https://jamesxujohnson.com/read/): the whole issue as an ordinary page.
+- [Shadow of the Colossus review](https://jamesxujohnson.com/read/#shadow-of-the-colossus): I put it down early. It wouldn’t leave. If you liked it, he suggests ICO.
+- [Final Fantasy VII review](https://jamesxujohnson.com/read/#final-fantasy-vii): Cosy, on a planet that’s dying.
+- [Three to play next](https://jamesxujohnson.com/read/#play-next): Monster Hunter, Final Fantasy XII and Crisis Core.
+- [My influences](https://jamesxujohnson.com/map/): the games and films behind Evenrift, and how they connect.
 
 ## Projects
 
