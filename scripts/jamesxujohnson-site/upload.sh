@@ -35,7 +35,7 @@ touch $T/replace
 echo "2/5 Backup of $(wc -l < $T/replace) files that will be replaced"
 ssh $H "mkdir -p ~/$BK/new && cd $R && tar czf ~/$BK/before.tar.gz -T - && ls -l ~/$BK/before.tar.gz" < $T/replace
 echo "3/5 Upload $(wc -l < $T/todo) files, check them, then move them into place"
-COPYFILE_DISABLE=1 tar czf - -C site -T $T/todo | ssh $H "tar xzf - -C ~/$BK/new"
+COPYFILE_DISABLE=1 tar czf - -C site -T $T/todo | ssh $H "tar --warning=no-unknown-keyword -xzf - -C ~/$BK/new"
 awk 'NR==FNR{want[$0]=1;next} {f=substr($0,67)} f in want' $T/todo $T/new.sha > $T/check.sha
 ssh $H "cd ~/$BK/new && sha256sum -c --quiet -" < $T/check.sha
 # assets first, then pages, .htaccess last
@@ -62,7 +62,7 @@ while IFS= read -r f; do
 done < $T/todo
 [ $bad = 0 ] && echo "   every file matches"
 echo "5/5 IndexNow"
-grep 'index\.html$\|^privacy\.html$' $T/todo | while IFS= read -r f; do
+grep -E 'index\.html$|^privacy\.html$' $T/todo | while IFS= read -r f; do
   u="$S/${f%index.html}"
   grep -q "<loc>$u</loc>" site/sitemap.xml || continue
   echo "   $u -> $(curl -s -o /dev/null -w '%{http_code}' "https://api.indexnow.org/indexnow?url=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$u")&key=$KEY")"
