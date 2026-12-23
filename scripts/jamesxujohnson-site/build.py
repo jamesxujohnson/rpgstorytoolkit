@@ -723,7 +723,8 @@ RewriteEngine On
 RewriteCond %{HTTP_HOST} ^www\\.jamesxujohnson\\.com$ [NC]
 RewriteRule ^(.*)$ https://jamesxujohnson.com/$1 [R=301,L]
 # The quiet room and the road were taken out on 23 Dec 2026
-RewriteRule ^(room|road)(/.*)?$ https://jamesxujohnson.com/ [R=301,L]
+RewriteRule ^road(/.*)?$ https://evenrift.com/ [R=301,L]
+RewriteRule ^room(/.*)?$ https://jamesxujohnson.com/ [R=301,L]
 
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"

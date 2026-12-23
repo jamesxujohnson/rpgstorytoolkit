@@ -1,5 +1,6 @@
 // Every sound is made here in code, so there is nothing to download and nothing to license.
-// Browsers stay silent until the first click or key press. The mute choice is remembered.
+// It starts as the page loads where the browser allows that. Most block it on a first visit until a click, tap or key press,
+// so until then the sound button says "Play sound". The mute choice is remembered.
 const Snd = { ctx: null, on: true, loops: {} };
 try { Snd.on = localStorage.getItem('jxj_sound') !== 'off'; } catch { }
 const soundOn = () => Snd.on;
@@ -56,6 +57,9 @@ const start = () => {
     if (WORLD === 'train') { addLoop('rumble', 'lowpass', 130, .5); loop('rumble', .3); loop('wind', .05); every(2300, 2300, () => snd('rail')); }
   }
 };
-const wake = () => { if (!Snd.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; Snd.ctx = new A(); start(); } if (Snd.ctx.state !== 'running') Snd.ctx.resume(); };
-for (const e of ['pointerup', 'keydown']) addEventListener(e, () => Snd.on && wake(), true);
-document.addEventListener('visibilitychange', () => { if (Snd.ctx) document.hidden ? Snd.ctx.suspend() : Snd.on && Snd.ctx.resume(); });
+const wake = () => { if (!Snd.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; Snd.ctx = new A(); Snd.ctx.onstatechange = () => dispatchEvent(new Event('soundstate')); start(); } if (Snd.ctx.state !== 'running') Snd.ctx.resume(); };
+// On, but the browser hasn't let it start yet
+const soundWaiting = () => Snd.on && !(Snd.ctx && Snd.ctx.state === 'running');
+let pressed = false; // whether the press now under way is the one that starts the sound
+for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, () => { if (e !== 'pointerup') pressed = soundWaiting(); if (Snd.on) wake(); }, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) Snd.ctx?.suspend(); else if (Snd.on) wake(); });
