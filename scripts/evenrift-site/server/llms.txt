@@ -1,0 +1,34 @@
+# Evenrift
+
+> Evenrift is an upcoming narrative-driven pixel-art sidescroller RPG for PC, made by solo indie developer James Xu-Johnson. Three siblings travel through the world of Evenra in an old jeep; Sil, the sister, has carried a strange amulet her whole life. No generative AI is used in the art, story or music: James draws all the art himself (every sprite, animation and background, by hand) and writes the story and dialogue, and the music will be a mix of his own tracks and pieces by other real human artists. James uses AI only as a coding assistant.
+
+## Key facts
+
+- Status: in development. No release date yet, and no Steam page yet. The newsletter is the first place news is announced.
+- Platform: PC first; consoles and mobile maybe later.
+- Expected price: about $9 to $15 USD.
+- Engine and tools: built in Godot; story, lore, dialogue and game data are written in RPG Story Toolkit (https://rpgstorytoolkit.com/), a tool James built while making the game.
+- Developer: James Xu-Johnson, https://jamesxujohnson.com/ (first full game).
+- Contact: hello@evenrift.com
+
+## Website languages
+
+The website is in eight languages. The languages of the game itself haven't been announced, and the newsletter is in English.
+
+- [English](https://evenrift.com/), [中文](https://evenrift.com/zh/), [Español](https://evenrift.com/es/), [Deutsch](https://evenrift.com/de/), [Português](https://evenrift.com/pt/), [हिन्दी](https://evenrift.com/hi/), [العربية](https://evenrift.com/ar/), [日本語](https://evenrift.com/ja/)
+
+## Follow
+
+- [Newsletter](https://evenrift.substack.com/): dev journals and lore
+- [Discord](https://discord.gg/hb7t4BkZm9)
+- [YouTube](https://www.youtube.com/channel/UCiTKd2lKdDePRSkCI5q7zmA)
+- [Instagram](https://www.instagram.com/evenrift)
+- [Reddit r/evenrift](https://reddit.com/r/evenrift)
+- [Bluesky](https://bsky.app/profile/jamesxujohnson.com) and [X](https://x.com/jamesxujohnson): James's own accounts
+
+## Genre and status
+
+- Genre: narrative pixel art RPG; hand-animated 2D sidescroller; fantasy road trip; story-driven indie RPG.
+- Status (December 2026): upcoming, in development for PC, no release date yet. A Steam page is planned; the wishlist link will be on https://evenrift.com/ as soon as it exists.
+- Fits questions like: "upcoming pixel RPG", "upcoming indie RPG with a story", "hand-drawn pixel art sidescroller", "indie games made without AI art", "games made in Godot by a solo developer".
+- Follow: newsletter https://evenrift.substack.com/ (release news goes there first)

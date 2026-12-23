@@ -1,0 +1,41 @@
+User-agent: *
+Allow: /
+
+# Ahrefs Site Audit asks for everything at once and SiteGround can drop some of it.
+User-agent: AhrefsSiteAudit
+User-agent: AhrefsBot
+Allow: /
+Crawl-delay: 2
+
+# Search engines around the world, listed so it's explicit: Google, Bing, Yahoo, DuckDuckGo, Yandex, Baidu, Sogou, 360,
+# Naver, Daum, Seznam, Petal, Coc Coc, Qwant, Mojeek.
+User-agent: Googlebot
+User-agent: Slurp
+User-agent: DuckDuckBot
+User-agent: YandexBot
+User-agent: Baiduspider
+User-agent: Sogou web spider
+User-agent: 360Spider
+User-agent: Yeti
+User-agent: Daum
+User-agent: SeznamBot
+User-agent: PetalBot
+User-agent: coccocbot-web
+User-agent: Qwantbot
+User-agent: MojeekBot
+Allow: /
+
+# AI search and assistant crawlers are welcome (people asking an AI about upcoming pixel RPGs).
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Bingbot
+User-agent: Applebot
+User-agent: DuckAssistBot
+User-agent: MistralAI-User
+Allow: /
+
+Sitemap: https://evenrift.com/sitemap.xml

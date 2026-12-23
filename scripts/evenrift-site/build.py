@@ -2,6 +2,8 @@
 """Build evenrift.com's home page (redesign "C", James picked it 13 Dec 2026).
 
 Usage: python3 build.py            -> out/index.html
+       python3 build.py --road     -> the live site: out-road/index.html, a page per language (out-road/zh/index.html, ...),
+                                      and sitemap.xml. robots.txt and llms.txt are plain files in server/
 
 The page is plain static HTML with inline CSS/JS, like the old one. Everything the old
 page measured or promised carries over (see README.md, "Rules kept"):
@@ -11,7 +13,9 @@ page measured or promised carries over (see README.md, "Rules kept"):
   canonical/OG/Twitter, VideoGame + FAQPage JSON-LD, skip link, reduced motion,
   self-hosted fonts (no Google Fonts: blocked in mainland China).
 """
-import html, json, os, sys
+import html, json, os, re, sys
+
+import lang
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ICONS = json.load(open(os.path.join(HERE, 'icons.json')))
@@ -23,6 +27,15 @@ def icon(name, size=20):
             f'<path fill="currentColor" d="{ICONS[name]}"/></svg>')
 
 esc = html.escape
+SITE = 'https://evenrift.com'
+L = 'en'   # the language being built; set by site()
+
+def tr(s):
+    """The English string in the language being built. Every string the visitor sees goes through this."""
+    return s if L == 'en' else lang.S[s][lang.ORDER.index(L)]
+
+def url(code): return SITE + ('/' if code == 'en' else f'/{code}/')
+def js(s): return "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 # ── Links (only accounts that exist; Patreon unpublished, Mastodon deleted) ──────
 YT = 'https://www.youtube.com/channel/UCiTKd2lKdDePRSkCI5q7zmA'
@@ -104,7 +117,6 @@ OG_DESC = ('A hand-animated, narrative-driven pixel sidescroller RPG by solo dev
 OG_ALT = 'Pixel art from Evenrift: three siblings at a campfire beside an old jeep under pink clouds'
 
 HEAD_GTAG = r"""  <!-- Google tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-NKRQ8GDFHZ"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
@@ -128,7 +140,14 @@ HEAD_GTAG = r"""  <!-- Google tag (gtag.js) -->
       if (stored === 'granted' || stored === 'denied') gtag('consent', 'update', { analytics_storage: stored });
     })();
 
-    gtag('config', 'G-NKRQ8GDFHZ');
+    // someone the English page sent here by language: keep where they really came from
+    var ref = null; try { ref = sessionStorage.getItem('evenrift_ref'); sessionStorage.removeItem('evenrift_ref'); } catch (e) {}
+    gtag('config', 'G-NKRQ8GDFHZ', ref ? { page_referrer: ref } : {});
+    // Fetched after the page has loaded, so a slow or blocked Google (it is blocked in mainland China) never holds the page up.
+    // Events wait in dataLayer until it arrives.
+    window.addEventListener('load', function () {
+      var g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=G-NKRQ8GDFHZ'; document.head.appendChild(g);
+    });
   </script>"""
 
 CSS = r"""
@@ -286,27 +305,27 @@ def static_posts():
     out = ''
     for k, name, date, title, url, thumb in STATIC_POSTS:
         th = f'<img class="th" src="{thumb}" alt="" width="320" height="180" loading="lazy" decoding="async">' if thumb else ''
-        out += (f'<a class="prow{"" if thumb else " text"}" href="{url}" target="_blank" rel="noopener noreferrer">{th}<div><div class="meta">{icon(k, 14)}{esc(name)} · {esc(date)}</div>'
-                f'<div class="t">{esc(title)}</div></div></a>')
+        out += (f'<a class="prow{"" if thumb else " text"}" href="{url}" target="_blank" rel="noopener noreferrer">{th}<div><div class="meta">{icon(k, 14)}{esc(name)} · <bdi>{esc(tr(date))}</bdi></div>'
+                f'<div class="t"{"" if L == "en" else " lang=en dir=ltr"}>{esc(title)}</div></div></a>')
     return out
 
 def facts():
-    return ''.join(f'<div class="fact"><dt>{esc(a)}</dt><dd>{esc(b)}<small>{esc(c)}</small></dd></div>' for a, b, c in FACTS)
+    return ''.join(f'<div class="fact"><dt>{esc(tr(a))}</dt><dd>{esc(b if b == 'James Xu-Johnson' else tr(b))}<small>{esc(tr(c))}</small></dd></div>' for a, b, c in FACTS)
 
 def faq_html():
     out = ''
     for fid, q, a in FAQ:
-        body = esc(a).replace('hello@evenrift.com', '<a href="mailto:hello@evenrift.com">hello@evenrift.com</a>')
-        body = body.replace('the Discord', f'the <a href="{DC}" target="_blank" rel="noopener noreferrer">Discord</a>')
-        out += f'<details id="faq-{fid}"><summary>{esc(q)}</summary><p>{body}</p></details>'
+        body = esc(tr(a)).replace('hello@evenrift.com', '<a href="mailto:hello@evenrift.com">hello@evenrift.com</a>')
+        body = body.replace('Discord', f'<a href="{DC}" target="_blank" rel="noopener noreferrer">Discord</a>')
+        out += f'<details id="faq-{fid}" data-q="{esc(q)}"><summary>{esc(tr(q))}</summary><p>{body}</p></details>'
     return out
 
 def jsonld():
     game = {
         "@context": "https://schema.org", "@type": "VideoGame", "name": "Evenrift", "url": "https://evenrift.com/",
-        "description": ("An upcoming hand-animated, narrative-driven pixel art sidescroller RPG by solo indie developer "
+        "description": (tr("An upcoming hand-animated, narrative-driven pixel art sidescroller RPG by solo indie developer "
                         "James Xu-Johnson. Three siblings travel the fantasy world of Evenra in an old jeep. In development "
-                        "for PC, made in Godot, with no AI art."),
+                        "for PC, made in Godot, with no AI art.")),
         "image": "https://evenrift.com/og-image.jpg",
         "genre": ["Role-playing game", "Adventure", "Side-scroller", "Pixel art", "Fantasy", "Story rich"],
         "keywords": ("upcoming pixel RPG, indie RPG, narrative RPG, story-driven RPG, pixel art sidescroller, "
@@ -317,8 +336,8 @@ def jsonld():
         "inLanguage": "en",
         "sameAs": [YT, IG, RD, NL, DC],
     }
-    faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for _, q, a in FAQ]}
+    faq = {"@context": "https://schema.org", "@type": "FAQPage", "url": url(L), "inLanguage": lang.LANGS[L][1], "mainEntity": [
+        {"@type": "Question", "name": tr(q), "acceptedAnswer": {"@type": "Answer", "text": tr(a)}} for _, q, a in FAQ]}
     dump = lambda o: json.dumps(o, ensure_ascii=False, indent=2).replace('</', '<\\/')
     return (f'<script type="application/ld+json">\n{dump(game)}\n</script>\n'
             f'<script type="application/ld+json">\n{dump(faq)}\n</script>')
@@ -391,7 +410,7 @@ BODY_JS = r"""<script>
     // FAQ questions people open.
     document.querySelectorAll('#faq details').forEach(function (d) {
       d.addEventListener('toggle', function () {
-        if (d.open) ev('faq_open', { question: d.querySelector('summary').textContent.trim().slice(0, 60) });
+        if (d.open) ev('faq_open', { question: d.dataset.q.slice(0, 60) });
       });
     });
   })();
@@ -475,7 +494,7 @@ BODY_JS = r"""<script>
       var meta = document.createElement('div'); meta.className = 'meta';
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('width', '14'); svg.setAttribute('height', '14'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ico');
       var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('fill', 'currentColor'); p.setAttribute('d', ICON[net]); svg.appendChild(p); meta.appendChild(svg);
-      meta.appendChild(document.createTextNode(label + (date ? ' · ' + date : '')));
+      meta.appendChild(document.createTextNode(label + (date ? ' · \u2068' + date + '\u2069' : '')));
       var t = document.createElement('div'); t.className = 't'; t.textContent = title;
       box.appendChild(meta); box.appendChild(t); a.appendChild(box); return a;
     }
@@ -515,6 +534,119 @@ BODY_JS = r"""<script>
 </script>"""
 
 
+# ── languages ─────────────────────────────────────────────────────────────────────────────────────
+# One static page per language, so every search engine can index each one: / (English), /zh/, /es/, /de/, /pt/, /hi/, /ar/, /ja/.
+# Same languages, codes and first-visit rule as rpgstorytoolkit.com. Texts: lang.py.
+BOTS = r"/bot\b|crawl|spider|slurp|yandex|baidu|yeti|daum|qwant|bingpreview|lighthouse/i"
+
+def alternates():
+    rows = [(c, url(c)) for c in lang.LANGS] + [('x-default', url('en'))]
+    return '\n'.join(f'  <link rel="alternate" hreflang="{c}" href="{u}">' for c, u in rows)
+
+def og_locales():
+    return '\n'.join([f'  <meta property="og:locale" content="{lang.LANGS[L][2]}">'] +
+                     [f'  <meta property="og:locale:alternate" content="{v[2]}">' for c, v in lang.LANGS.items() if c != L])
+
+def first_visit():
+    """Only the English home page sends anyone elsewhere: a first-time visitor whose browser prefers one of our languages, or
+    someone who picked one before. Runs before analytics, so the visit is counted once, with its real referrer. Search engines
+    stay where they are. The page links keep working without it."""
+    if L != 'en': return ''
+    codes = json.dumps([c for c in lang.LANGS if c != 'en'])
+    return f"""  <script>
+    (function () {{
+      if ({BOTS}.test(navigator.userAgent)) return;
+      var ours = {codes}, to = null, saved = null, i, c;
+      try {{ saved = localStorage.getItem('evenrift_lang'); }} catch (e) {{}}
+      var want = saved ? [saved] : (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
+      for (i = 0; i < want.length && !to; i++) {{ c = String(want[i] || '').slice(0, 2).toLowerCase(); if (c === 'en') return; if (ours.indexOf(c) >= 0) to = c; }}
+      if (!to) return;
+      try {{ if (document.referrer) sessionStorage.setItem('evenrift_ref', document.referrer); }} catch (e) {{}}
+      location.replace('/' + to + '/' + location.search + location.hash);
+    }})();
+  </script>
+"""
+
+def lang_links(kind):
+    links = ''.join(f'<a href="{"/" if c == "en" else f"/{c}/"}" lang="{v[1]}" hreflang="{c}" data-lang="{c}"{" aria-current=page" if c == L else ""}>{v[0]}</a>'
+                    for c, v in lang.LANGS.items())
+    if kind == 'nav': return f'<nav class="flang" aria-label="{tr("Language")}">{links}</nav>'
+    globe = ('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'
+             '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5.4 5.4 5.4 12.6 0 18M12 3c-5.4 5.4-5.4 12.6 0 18"/></svg>')
+    return f'<details class="lang"><summary aria-label="{tr("Language")}" title="{tr("Language")}">{globe}</summary><div>{links}</div></details>'
+
+FLANG_CSS = """
+.flang{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 4px;margin-top:14px}
+.flang a{padding:8px;color:var(--text2)}.flang a:hover{color:var(--text)}.flang a[aria-current]{color:var(--accent)}
+"""
+
+def lang_css():
+    css = FLANG_CSS
+    if L in lang.SANS:
+        px = f"'Pixelify Sans',{'\"Evenrift Pixel\",' if L in PIXEL else ''}{lang.SANS[L]},system-ui,sans-serif"
+        css += f":root{{--sans:'Inter',{lang.SANS[L]},system-ui,sans-serif;--px:{px}}}\n"
+        css += "h1,h2{line-height:1.3;letter-spacing:0}.label{letter-spacing:0}\n"
+    if L in PIXEL:
+        css += f"@font-face{{font-family:'Evenrift Pixel';font-display:swap;src:url(/fonts/{PIXEL[L]}) format('woff2')}}\n.blk h2,.stop>h2{{font-weight:400}}\n"
+    if L in ('zh', 'ja'):
+        css += "p,dd,summary,.t{line-break:strict}\n"
+    return css
+
+def road_lang_css():
+    return LANG_MENU_CSS + ("""
+.route,.topnav .home{direction:ltr}
+[dir=rtl] .topnav .home{margin-right:0;margin-left:auto}
+@media (min-width:701px){[dir=rtl].road .cookie-bar{text-align:right}}
+""" if L in lang.RTL else '')
+
+LANG_MENU_CSS = """
+.lang{position:relative;background:none;border:0;padding:0;border-radius:0}
+.lang summary{width:44px;height:38px;justify-content:center;align-items:center;border-radius:99px;background:rgba(10,8,22,.6)}
+.lang summary:after{content:none!important}
+.lang div{position:absolute;top:44px;inset-inline-end:0;min-width:150px;padding:6px;background:var(--bg2);border:1px solid rgba(255,255,255,.18);border-radius:8px}
+.topnav .lang a{display:flex!important;height:40px;padding:0 12px;border-radius:5px;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--text)}
+.topnav .lang a:hover{background:var(--surface2)}.topnav .lang a[aria-current]{color:var(--accent)}
+"""
+
+# Pixel headings for Chinese and Japanese: a subset of Fusion Pixel (SIL Open Font License, see assets/fonts/pixel/) with only
+# the characters our headings use. make_fonts.py writes the files; the name changes with the content, as fonts are cached for a year.
+PIXEL = {c: f for c in ('zh', 'ja') for f in sorted(os.listdir(os.path.join(HERE, 'assets', 'fonts'))) if f.startswith(f'pixel-{c}-')}
+HEADINGS = ['The story', 'The game', 'Follow Evenrift', 'New posts', 'Questions']
+
+JS_STRINGS = ["finish on Substack", "One more step: ", " (your email is already filled in).", "Signing you up...",
+              "You're on the list. Look out for a welcome email from Substack.", "That email doesn't look quite right.", "Latest video"]
+
+def body_js():
+    s = BODY_JS
+    for t in JS_STRINGS:
+        a = js(t) if "'" not in t else f'"{t}"'
+        s = swap(s, a, js(tr(t)) if L != 'en' else a)
+    s = swap(s, '</script>', LANG_JS + '</script>')
+    return swap(s, "'en-GB'", js('en-GB' if L == 'en' else lang.LANGS[L][1]))
+
+def road_js(s):
+    for t in ('Turn sound on (M)', 'Turn sound off (M)'): s = swap(s, js(t), js(tr(t)))
+    return s
+
+LANG_JS = """
+  // Language links: remember the choice, so the home page opens in it next time.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-lang]'), m = document.querySelector('.lang');
+    if (a) { try { localStorage.setItem('evenrift_lang', a.dataset.lang); } catch (x) {} if (typeof gtag === 'function') gtag('event', 'language_select', { language: a.dataset.lang }); }
+    else if (m && m.open && !m.contains(e.target)) m.open = false;
+  });
+  document.addEventListener('keydown', function (e) { var m = document.querySelector('.lang'); if (e.key === 'Escape' && m && m.open) { m.open = false; m.querySelector('summary').focus(); } });
+"""
+
+def cut(s, start, end):
+    i = s.index(start); j = s.index(end, i) + len(end)
+    return s[i:j], s[:i] + s[j:]
+
+def swap(s, old, new):
+    assert s.count(old) == 1, (s.count(old), old[:60])
+    return s.replace(old, new)
+
+
 def page(preview=False):
     robots = '\n  <meta name="robots" content="noindex">' if preview else ''
     channels = channel_rows()
@@ -523,46 +655,49 @@ def page(preview=False):
         f'<a href="{u}" target="_blank" rel="noopener noreferrer" aria-label="{esc(n)}" title="{esc(n)}">{icon(k, 18)}</a>' for k, n, u in MORE)
     personal = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer">{icon(k, 14)}{esc(n)}</a>' for k, n, u in PERSONAL)
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang.LANGS[L][1]}"{' dir="rtl"' if L in lang.RTL else ""}>
 <head>
   <meta charset="UTF-8">
-{HEAD_GTAG}{robots}
+{first_visit()}{HEAD_GTAG}{robots}
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{esc(TITLE)}</title>
-  <meta name="description" content="{esc(DESC)}">
-  <link rel="canonical" href="https://evenrift.com/">
+  <title>{esc(tr(TITLE))}</title>
+  <meta name="description" content="{esc(tr(DESC))}">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="{url(L)}">
+{alternates()}
   <link rel="icon" href="/favicon.png">
   <meta name="theme-color" content="#120f24">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Evenrift">
-  <meta property="og:url" content="https://evenrift.com/">
-  <meta property="og:title" content="{esc(TITLE)}">
-  <meta property="og:description" content="{esc(OG_DESC)}">
+  <meta property="og:url" content="{url(L)}">
+{og_locales()}
+  <meta property="og:title" content="{esc(tr(TITLE))}">
+  <meta property="og:description" content="{esc(tr(OG_DESC))}">
   <meta property="og:image" content="https://evenrift.com/og-image.jpg">
   <meta property="og:image:width" content="1080">
   <meta property="og:image:height" content="566">
-  <meta property="og:image:alt" content="{esc(OG_ALT)}">
+  <meta property="og:image:alt" content="{esc(tr(OG_ALT))}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:creator" content="@jamesxujohnson">
-  <meta name="twitter:title" content="{esc(TITLE)}">
-  <meta name="twitter:description" content="{esc(OG_DESC)}">
+  <meta name="twitter:title" content="{esc(tr(TITLE))}">
+  <meta name="twitter:description" content="{esc(tr(OG_DESC))}">
   <meta name="twitter:image" content="https://evenrift.com/og-image.jpg">
-  <meta name="twitter:image:alt" content="{esc(OG_ALT)}">
+  <meta name="twitter:image:alt" content="{esc(tr(OG_ALT))}">
   <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   {jsonld()}
   {MARK}
-  <style>{CSS}</style>
+  <style>{CSS}{lang_css()}</style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{tr('Skip to content')}</a>
 <header class="hero" id="top">
   <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"
     data-src="/hero-night-1920x900.mp4" data-poster="/hero-night-1920x900.jpg"
     data-src-small="/hero-night-960x450.mp4" data-poster-small="/hero-night-960x450.jpg"></video>
-  <nav class="topnav" aria-label="Page sections">
-    <a href="#latest">Latest</a><a href="#about">The game</a><a href="#made-by">About me</a><a href="#faq">FAQ</a>
-    <a href="#notify" class="nav-cta">Get notified</a>
+  <nav class="topnav" aria-label="{tr('Page sections')}">
+    <a href="#latest">{tr('Latest')}</a><a href="#about">{tr('The game')}</a><a href="#made-by">{tr('About me')}</a><a href="#faq">{tr('FAQ')}</a>
+    <a href="#notify" class="nav-cta">{tr('Get notified')}</a>
   </nav>
   <div class="in"><img class="logo px" src="/favicon.png" alt="" width="84" height="84"><h1>EVENRIFT</h1></div>
 </header>
@@ -570,26 +705,26 @@ def page(preview=False):
 <main class="col" id="main">
   <p class="lede"><b>A hand-animated pixel RPG sidescroller.</b> Three siblings travel the fantasy world of Evenra in an old
     jeep, and Sil, the sister, has carried a strange amulet her whole life. Made by one person.</p>
-  <div class="chips"><span class="chip">PC</span><span class="chip">Release date TBA</span>
-    <button type="button" class="chip" id="no-ai-tag">No AI art or music</button></div>
+  <div class="chips"><span class="chip">PC</span><span class="chip">{tr('Release date TBA')}</span>
+    <button type="button" class="chip" id="no-ai-tag">{tr('No AI art or music')}</button></div>
 
   <section id="notify" class="primary" aria-labelledby="notify-h">
-    <h2 id="notify-h">{icon('steam', 22)}Get the Steam launch alert</h2>
-    <p class="why">Evenrift isn't on Steam yet. Leave your email and I'll tell you the moment you can wishlist it.</p>
+    <h2 id="notify-h">{icon('steam', 22)}{tr('Get the Steam launch alert')}</h2>
+    <p class="why">{tr("Evenrift isn't on Steam yet. Leave your email and I'll tell you the moment you can wishlist it.")}</p>
     <!-- Newsletter signup: posts to the subscribe-newsletter Supabase function, which adds the
          address to the Evenrift Substack server-side. If that fails (Substack can ask for a
          captcha), the visitor gets Substack's own page with the email filled in. -->
     <form class="nl-form" id="nl-form" novalidate>
-      <label for="nl-email" class="sr-only">Email address</label>
+      <label for="nl-email" class="sr-only">{tr('Email address')}</label>
       <div class="form-row">
         <input type="email" id="nl-email" name="email" placeholder="you@email.com" autocomplete="email" required>
-        <button type="submit" id="nl-btn">Notify me</button>
+        <button type="submit" id="nl-btn">{tr('Notify me')}</button>
       </div>
       <p class="signup-status" id="nl-msg" role="status" aria-live="polite"></p>
     </form>
-    <noscript><p class="fine"><a href="https://evenrift.substack.com/subscribe">Subscribe on Substack</a></p></noscript>
-    <p class="fine">You'll get the Evenrift newsletter: dev updates and the launch news. Free.
-      <a href="https://evenrift.substack.com/" target="_blank" rel="noreferrer">Unsubscribe any time.</a></p>
+    <noscript><p class="fine"><a href="https://evenrift.substack.com/subscribe">{tr('Subscribe on Substack')}</a></p></noscript>
+    <p class="fine">{tr("You'll get the Evenrift newsletter: dev updates and the launch news. Free.")}
+      <a href="https://evenrift.substack.com/" target="_blank" rel="noreferrer">{tr('Unsubscribe any time.')}</a></p>
   </section>
 
   <section id="follow" aria-label="Follow Evenrift">
@@ -598,45 +733,46 @@ def page(preview=False):
   </section>
 
   <section class="blk" id="latest" aria-labelledby="latest-h">
-    <div class="label">Latest</div><h2 id="latest-h">New posts</h2>
+    <div class="label">{tr('Latest')}</div><h2 id="latest-h">{tr('New posts')}</h2>
     <div class="plist" id="latest-list" data-icon-youtube="{ICONS['youtube']}" data-icon-bluesky="{ICONS['bluesky']}">{static_posts()}</div>
-    <a class="more" href="{YT}" target="_blank" rel="noopener noreferrer">See every video on YouTube →</a>
+    <a class="more" href="{YT}" target="_blank" rel="noopener noreferrer">{tr('See every video on YouTube →')}</a>
   </section>
 
   <section class="blk" id="about" aria-labelledby="about-h">
-    <div class="label">The game</div><h2 id="about-h">Quick facts</h2>
+    <div class="label">{tr('The game')}</div><h2 id="about-h">Quick facts</h2>
     <dl class="facts">{facts()}</dl>
   </section>
 
   <section class="blk" id="made-by" aria-labelledby="made-by-h">
-    <div class="label">Made by</div><h2 id="made-by-h">James Xu-Johnson</h2>
+    <div class="label">{tr('Made by')}</div><h2 id="made-by-h">James Xu-Johnson</h2>
     <div class="me">
       <img src="/img/james.jpg" alt="James Xu-Johnson" width="96" height="96" loading="lazy" decoding="async">
-      <div><p>{esc(BIO).replace('RPG Story Toolkit', f'<a href="{RPGST}" target="_blank" rel="noopener" style="color:var(--accent)">RPG Story Toolkit</a>', 1)}</p>
+      <div><p>{esc(tr(BIO)).replace('RPG Story Toolkit', f'<a href="{RPGST}" target="_blank" rel="noopener" style="color:var(--accent)">RPG Story Toolkit</a>', 1)}</p>
         <div class="acc">{personal}<a href="{ME}" target="_blank" rel="noopener">jamesxujohnson.com</a></div></div>
     </div>
   </section>
 
   <section class="blk" id="faq" aria-labelledby="faq-h">
-    <div class="label">FAQ</div><h2 id="faq-h">Questions</h2>
+    <div class="label">{tr('FAQ')}</div><h2 id="faq-h">{tr('Questions')}</h2>
     <div class="faq">{faq_html()}</div>
   </section>
 </main>
 
 <footer>
   <div class="fsoc">{fsoc}</div>
-  <p>© 2026 Evenrift · Made by <a href="{ME}" target="_blank" rel="noopener">James Xu-Johnson</a> · <a href="mailto:hello@evenrift.com">hello@evenrift.com</a> · <a href="/privacy.html">Privacy</a> · <button type="button" class="cookie-link" id="cookie-reopen">Cookies</button></p>
-  <p>Story and data written in <a href="{RPGST}" target="_blank" rel="noopener">RPG Story Toolkit</a><span id="ph-live" hidden> · <a href="https://www.producthunt.com/posts/rpg-story-toolkit" target="_blank" rel="noopener">live on Product Hunt this week</a></span></p><script>(function(){{var n=Date.now();if(n>=Date.UTC(2027,0,5,8,1)&&n<Date.UTC(2027,0,12,8,0)){{var e=document.getElementById("ph-live");if(e)e.hidden=false;}}}})();</script>
+  <p>© 2026 Evenrift · {tr('Made by {name}').replace('{name}', f'<a href="{ME}" target="_blank" rel="noopener">James Xu-Johnson</a>')} · <a href="mailto:hello@evenrift.com">hello@evenrift.com</a> · <a href="/privacy.html">{tr('Privacy')}</a> · <button type="button" class="cookie-link" id="cookie-reopen">{tr('Cookies')}</button></p>
+  <p>{tr('Story and data written in {name}').replace('{name}', f'<a href="{RPGST}" target="_blank" rel="noopener">RPG Story Toolkit</a>')}<span id="ph-live" hidden> · <a href="https://www.producthunt.com/posts/rpg-story-toolkit" target="_blank" rel="noopener">{tr('live on Product Hunt this week')}</a></span></p><script>(function(){{var n=Date.now();if(n>=Date.UTC(2027,0,5,8,1)&&n<Date.UTC(2027,0,12,8,0)){{var e=document.getElementById("ph-live");if(e)e.hidden=false;}}}})();</script>
+  {lang_links("nav")}
 </footer>
 
-<div class="cookie-bar" id="cookie-bar" role="dialog" aria-live="polite" aria-label="Cookies">
-  <p>We use Google Analytics to count visits and see which pages people actually read. No ads, nothing sold, and no tracking across other sites.</p>
+<div class="cookie-bar" id="cookie-bar" role="dialog" aria-live="polite" aria-label="{tr('Cookies')}">
+  <p>{tr('We use Google Analytics to count visits and see which pages people actually read. No ads, nothing sold, and no tracking across other sites.')}</p>
   <div class="cookie-actions">
-    <button type="button" id="cookie-no">No thanks</button>
-    <button type="button" id="cookie-yes" class="cookie-yes">Allow</button>
+    <button type="button" id="cookie-no">{tr('No thanks')}</button>
+    <button type="button" id="cookie-yes" class="cookie-yes">{tr('Allow')}</button>
   </div>
 </div>
-{BODY_JS}
+{body_js()}
 </body>
 </html>
 """
@@ -649,14 +785,6 @@ def page(preview=False):
 ROAD = os.path.join(HERE, 'road')
 ROAD_STOPS = ['Start', 'Story', 'The game', 'Follow']
 
-def cut(s, start, end):
-    i = s.index(start); j = s.index(end, i) + len(end)
-    return s[i:j], s[:i] + s[j:]
-
-def swap(s, old, new):
-    assert s.count(old) == 1, (s.count(old), old[:60])
-    return s.replace(old, new)
-
 def road_page():
     s = page()
     read = lambda f: open(os.path.join(ROAD, f), encoding='utf-8').read()
@@ -668,57 +796,58 @@ def road_page():
     chips, s = cut(s, '<div class="chips">', '</div>')
     # the old hero clip isn't on this page
     _, s = cut(s, '  // Hero clip: wide or tall file', '  })();\n')
-    follow = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer">{icon(k, 22)}<span><b>{esc(n)}</b><small>{esc(ROAD_SAY[k])}</small></span></a>'
+    follow = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer">{icon(k, 22)}<span><b>{esc(tr('Newsletter') if n == 'Newsletter' else n)}</b><small>{esc(tr(ROAD_SAY[k]))}</small></span></a>'
                      for k, n, _, _, u in CHANNELS)
-    route = ''.join(f'<li><button type="button">{n}</button></li>' for n in ROAD_STOPS)
+    route = ''.join(f'<li><button type="button" data-stop="{n}">{esc(tr(n))}</button></li>' for n in ROAD_STOPS)
     arrow = lambda d: f'<svg width="22" height="22" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="{d}"/></svg>'
     drive = f"""<main id="main">
 <div class="drive" id="drive" data-art="/road/">
   <div class="stage">
     <canvas aria-hidden="true"></canvas>
     <header id="top">
-      <nav class="topnav" aria-label="Page sections">
+      <nav class="topnav" aria-label="{tr('Page sections')}">
         <a href="#top" class="home">evenrift</a>
         <button type="button" id="mute"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9.5l5 5m0-5l-5 5"/></svg></button>
-        <a href="#latest" class="nav-hide">Latest</a><a href="#about" class="nav-hide">The game</a><a href="#made-by" class="nav-hide">About me</a><a href="#faq">FAQ</a>
-        <a href="#notify" class="nav-cta">Get notified</a>
+        <a href="#latest" class="nav-hide">{tr('Latest')}</a><a href="#about" class="nav-hide">{tr('The game')}</a><a href="#made-by" class="nav-hide">{tr('About me')}</a><a href="#faq">{tr('FAQ')}</a>
+        {lang_links("menu")}
+        <a href="#notify" class="nav-cta">{tr('Get notified')}</a>
       </nav>
       <div class="still"></div>
     </header>
     <div class="stop" data-view="notify">
       <h1>EVENRIFT</h1>
-      <p class="lede"><b>A hand-animated pixel RPG sidescroller</b> about three siblings and their old jeep. Made by one person.</p>
+      <p class="lede">{tr('<b>A hand-animated pixel RPG sidescroller</b> about three siblings and their old jeep. Made by one person.')}</p>
       {chips}
       {notify}
     </div>
     <section class="stop" id="story" data-view="story" aria-labelledby="story-h">
-      <h2 id="story-h">The story</h2>
-      <p class="say">Sil, her older brother and her younger sister travel the fantasy world of Evenra in an old jeep. Sil has carried a strange amulet her whole life.</p>
+      <h2 id="story-h">{tr('The story')}</h2>
+      <p class="say">{tr('Sil, her older brother and her younger sister travel the fantasy world of Evenra in an old jeep. Sil has carried a strange amulet her whole life.')}</p>
     </section>
     <section class="stop" id="about" data-view="about" aria-labelledby="about-h">
-      <h2 id="about-h">The game</h2>
+      <h2 id="about-h">{tr('The game')}</h2>
       <dl class="facts">{facts()}</dl>
     </section>
     <section class="stop" id="follow" data-view="follow" aria-labelledby="follow-h">
-      <h2 id="follow-h">Follow Evenrift</h2>
+      <h2 id="follow-h">{tr('Follow Evenrift')}</h2>
       <div class="follow">{follow}</div>
       <div class="minis">{minis()}</div>
     </section>
-    <div class="route" role="group" aria-label="Drive the jeep">
-      <button type="button" class="pedal" data-go="-1" aria-label="Drive back (left arrow key)">{arrow('M7 1h1v9h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1h1z')}</button>
+    <div class="route" role="group" aria-label="{tr('Drive the jeep')}">
+      <button type="button" class="pedal" data-go="-1" aria-label="{tr('Drive back (left arrow key)')}">{arrow('M7 1h1v9h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1h1z')}</button>
       <ol>{route}</ol>
-      <button type="button" class="pedal go" data-go="1" aria-label="Drive on (right arrow key)">{arrow('M4 1h-1v9h1v-1h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1h-1z')}</button>
+      <button type="button" class="pedal go" data-go="1" aria-label="{tr('Drive on (right arrow key)')}">{arrow('M4 1h-1v9h1v-1h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1h-1z')}</button>
     </div>
   </div>
 </div>
 """
     s = swap(s, '<main class="col" id="main">', drive + '<div class="col">')
     s = swap(s, '</main>\n\n<footer>', '</div>\n</main>\n\n<footer>')
-    s = swap(s, '</style>\n</head>', read('road.css') + '</style>\n</head>')
+    s = swap(s, '</style>\n</head>', read('road.css') + road_lang_css() + '</style>\n</head>')
     # sections on the road count as seen when the jeep gets there, not because they exist on the first screen
     s = swap(s, "var el = document.getElementById(id); if (el) io.observe(el);",
              "var el = document.getElementById(id); if (el && !(document.documentElement.classList.contains('road') && el.closest('.stage'))) io.observe(el);")
-    s = swap(s, '<script>\n  // Consent bar.', '<script>\n' + read('road.js') + '</script>\n<script>\n  // Consent bar.')
+    s = swap(s, '<script>\n  // Consent bar.', '<script>\n' + road_js(read('road.js')) + '</script>\n<script>\n  // Consent bar.')
     assert s.count('id="nl-form"') == 1 and s.count('id="about"') == 1
     return s
 
@@ -731,7 +860,8 @@ def road_preview():
     import base64, glob, re
     b64 = lambda p, t: f'data:{t};base64,' + base64.b64encode(open(p, 'rb').read()).decode()
     s = road_page()
-    _, s = cut(s, '  <!-- Google tag (gtag.js) -->', "gtag('config', 'G-NKRQ8GDFHZ');\n  </script>")
+    _, s = cut(s, '  <!-- Google tag (gtag.js) -->', "document.head.appendChild(g);\n    });\n  </script>")
+    _, s = cut(s, '  <script>\n    (function () {\n      if (/bot', '</script>\n')
     s = re.sub(r'\s*<link rel="(preload|canonical|icon)"[^>]*>', '', s)
     s = re.sub(r'\s*<meta property="og:[^>]*>|\s*<meta name="twitter:[^>]*>', '', s)
     s = s.replace('<title>', '<meta name="robots" content="noindex">\n  <title>', 1)
@@ -748,13 +878,21 @@ def road_preview():
     s = swap(s, "      btn.disabled = true;\n", "      say('info', 'This is a preview, so nothing was sent.'); return;\n      btn.disabled = true;\n")
     return s
 
+def sitemap():
+    """One entry per language, each naming all the others. go-live-road.sh puts the upload day where it says TODAY."""
+    alts = ''.join(f'    <xhtml:link rel="alternate" hreflang="{c}" href="{url(c)}"/>\n' for c in lang.LANGS) + f'    <xhtml:link rel="alternate" hreflang="x-default" href="{url("en")}"/>\n'
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+            + ''.join(f'  <url>\n    <loc>{url(c)}</loc>\n    <lastmod>TODAY</lastmod>\n{alts}  </url>\n' for c in lang.LANGS) + '</urlset>\n')
+
 if __name__ == '__main__':
-    os.makedirs(OUT, exist_ok=True)
-    s = page()
-    open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(s)
-    print('index.html', len(s.encode('utf-8')), 'bytes')
-    if '--road' in sys.argv:   # the live page: see README, "The road"
-        os.makedirs(OUT + '-road', exist_ok=True)
-        for name, s in (('index.html', road_page()), ('preview.html', road_preview())):
-            open(os.path.join(OUT + '-road', name), 'w', encoding='utf-8').write(s)
-            print('out-road/' + name, len(s.encode('utf-8')), 'bytes')
+    def write(path, s):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, 'w', encoding='utf-8').write(s)
+        print(os.path.relpath(path, HERE), len(s.encode('utf-8')), 'bytes')
+    write(os.path.join(OUT, 'index.html'), page())
+    if '--road' in sys.argv:   # the live site: see README, "The road"
+        for L in lang.LANGS:
+            write(os.path.join(OUT + '-road', '' if L == 'en' else L, 'index.html'), road_page())
+        L = 'en'
+        write(os.path.join(OUT + '-road', 'sitemap.xml'), sitemap())
+        write(os.path.join(OUT + '-road', 'preview.html'), road_preview())
