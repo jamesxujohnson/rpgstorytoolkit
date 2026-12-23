@@ -23,51 +23,39 @@ const FX = {
   chime() { const n = 7 + Math.floor(Math.random() * 5); bell(NOTES[n] * 2, .022); if (Math.random() < .6) bell(NOTES[Math.max(0, n - 2)] * 2, .015, .22 + Math.random() * .3); },
   star(i) { tone({ f: NOTES[i % 12], len: .9, g: .045, type: 'triangle' }); },
   chord(i) { [0, 2, 4].forEach((d, k) => tone({ t: k * .06, f: NOTES[(i + d) % 12], len: 1.8, g: .08, type: 'triangle' })); hiss({ len: .5, f0: 400, f1: 1500, g: .05, rise: .2 }); },
-  thread(i) { for (let k = 0; k < 5; k++) tone({ t: k * .09, f: NOTES[(i + k * 2) % 12], len: 1.3, g: .055, type: 'triangle' }); },
   crackle() { hiss({ len: .012 + Math.random() * .03, f0: 1200 + Math.random() * 3600, g: .05 + Math.random() * .13, q: 2.5, rise: .001 }); },
   bird() { const b = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) tone({ t: i * (.11 + Math.random() * .05), f: b * (1 + Math.random() * .25), f1: b * (.85 + Math.random() * .5), len: .09, g: .022, rise: .02 }); },
-  gull() { for (let i = 0; i < 3; i++) tone({ t: i * .34, f: 1250, f1: 820, len: .28, g: .02, type: 'triangle', rise: .06 }); },
-  wave() { hiss({ len: 5.2, f0: 300, f1: 900, g: .2, q: .3, type: 'lowpass', rise: 2.1 }); hiss({ t: 1.7, len: 3.4, f0: 1800, f1: 3200, g: .045, q: .4, rise: .8 }); },
-  lap() { hiss({ len: .9, f0: 420, f1: 260, g: .1, q: .8, rise: .35 }); },
+  gull() { const n = 2 + Math.floor(Math.random() * 3), b = 1180 + Math.random() * 260; for (let i = 0; i < n; i++) tone({ t: i * .36, f: b, f1: b * .62, len: .32, g: .05, type: 'triangle', rise: .06 }); },
+  wave() { hiss({ len: 5.4, f0: 340, f1: 1300, g: .5, q: .3, type: 'lowpass', rise: 1.7 }); hiss({ t: 1.4, len: 3.8, f0: 2600, f1: 5200, g: .17, q: .4, rise: .7 }); }, // the swell, then the foam running up the sand
+  palm() { for (let i = 0; i < 7; i++) hiss({ t: i * .13 + Math.random() * .1, len: .3, f0: 3200 + Math.random() * 2600, g: .05 + Math.random() * .04, q: 1.1, rise: .09 }); },
+  glass() { const n = Math.floor(Math.random() * 5); [0, 2, 4].forEach((d, k) => { tone({ t: k * .42, f: NOTES[n + d], len: 3.4, g: .034, rise: .05 }); tone({ t: k * .42, f: NOTES[n + d] * 2.005, len: 2.2, g: .016, type: 'triangle', rise: .02 }); }); }, // soft synth notes, like the menus of the time
+  blip() { tone({ f: 988, len: .5, g: .06 }); tone({ t: .07, f: 1480, len: .7, g: .05 }); },
+  box() { for (let i = 0, n = 5; i < 5; i++) { n = Math.max(3, Math.min(11, n + Math.round(Math.random() * 4 - 2))); bell(NOTES[n], .06, i * .42); } }, // a few turns of a music box
   rail() { [0, .16, .92, 1.08].forEach(t => { tone({ t, f: 92, f1: 58, len: .1, g: .13, wet: 0 }); hiss({ t, len: .05, f0: 900, g: .07, q: 1, rise: .003 }); }); },
-  drip() { tone({ f: 900 + Math.random() * 900, f1: 500, len: .07, g: .03 }); },
   fold() { FX.paper(); hiss({ len: .5, f0: 500, f1: 1800, g: .09, rise: .2 }); },
   chirp() { const f = 4100 + Math.random() * 500; for (let i = 0; i < 4; i++) tone({ t: i * .055, f, len: .045, g: .02, rise: .012, wet: 0 }); }
 };
-const snd = (name, arg) => { if (Snd.ctx && Snd.on && Snd.ctx.state === 'running' && !document.hidden) FX[name](arg); };
+const snd = (name, arg) => { if (name === 'tap' && Snd.island) name = 'blip'; if (Snd.ctx && Snd.on && Snd.ctx.state === 'running' && !document.hidden) FX[name](arg); };
 
 // continuous sounds
 const loop = (name, v) => { const l = Snd.loops[name]; if (l) l.gain.setTargetAtTime(v, Snd.ctx.currentTime, .25); };
 const addLoop = (name, type, freq, q) => { const g = Snd.loops[name] = node('Gain', { gain: 0 }), f = node('BiquadFilter', { type, frequency: freq, Q: q }, g); node('BufferSource', { buffer: Snd.noise, loop: true }, f).start(0, Math.random() * 3); return f; };
 const every = (lo, hi, f) => { const go = () => setTimeout(() => { f(); go(); }, lo + Math.random() * (hi - lo)); go(); };
-let camp = 0, night = 0;
 
-const PAGE = (location.pathname.match(/(room|road|map)/) || [])[0];
+const PAGE = (location.pathname.match(/map/) || [])[0];
 const start = () => {
+  const soon = name => Snd.ctx.resume().then(() => snd(name)); // a new sound engine takes a moment to start, and anything asked for before that was lost
   const c = Snd.ctx; Snd.noise = noise(); Snd.out = node('Gain', { gain: Snd.on ? .8 : 0 }, null); const comp = node('DynamicsCompressor', { threshold: -14, ratio: 6 }, c.destination); Snd.out.connect(comp); Snd.meter = node('Analyser', { fftSize: 2048 }, null); comp.connect(Snd.meter);
   Snd.echo = node('Gain', { gain: .35 }, null); const d = node('Delay', { delayTime: .31 }, null), fb = node('Gain', { gain: .38 }, d), lp = node('BiquadFilter', { type: 'lowpass', frequency: 2200 }, fb); Snd.echo.connect(d); d.connect(lp); d.connect(Snd.out);
   const wind = addLoop('wind', 'bandpass', 420, .7), gust = node('Oscillator', { frequency: .09 }, null), depth = node('Gain', { gain: 170 }, wind.frequency); gust.connect(depth); gust.start();
-  if (PAGE === 'road') {
-    addLoop('tyres', 'lowpass', 260, .4); const g = Snd.loops.engine = node('Gain', { gain: 0 }), f = Snd.engF = node('BiquadFilter', { type: 'lowpass', frequency: 190, Q: 1 }, g); Snd.eng = [node('Oscillator', { type: 'sawtooth', frequency: 38 }, f), node('Oscillator', { type: 'square', frequency: 57.4 }, f)]; Snd.eng.forEach(o => o.start());
-    addLoop('fire', 'lowpass', 420, .5); every(40, 260, () => Math.random() < camp && snd('crackle')); every(700, 2400, () => Math.random() < night && snd('chirp'));
-  } else if (PAGE === 'map') {
+  if (PAGE === 'map') {
     loop('wind', .018); const g = Snd.loops.pad = node('Gain', { gain: 0 }), f = node('BiquadFilter', { type: 'lowpass', frequency: 620 }, g); [146.8, 147.3, 220, 293.1].forEach(q => node('Oscillator', { type: 'triangle', frequency: q }, f).start()); loop('pad', .028); every(5000, 11000, () => snd('star', Math.floor(Math.random() * 12)));
   } else if (typeof WORLD === 'string' && WORLD) {
     if (WORLD === 'hill') { loop('wind', .2); every(1600, 6500, () => Snd.dark ? snd('chirp') : snd('bird')); every(700, 2600, () => Snd.dark && snd('chirp')); }
-    if (WORLD === 'island') { loop('wind', .04); snd('wave'); every(4300, 5600, () => snd('wave')); every(9000, 21000, () => snd('gull')); }
-    if (WORLD === 'water') { loop('wind', .035); every(1500, 4200, () => snd('lap')); every(8000, 17000, () => snd('chime')); }
+    if (WORLD === 'island') { Snd.island = true; loop('wind', .05); addLoop('surf', 'lowpass', 900, .3); loop('surf', .1); soon('wave'); soon('glass'); every(3600, 4700, () => snd('wave')); every(6000, 14000, () => snd('gull')); every(5000, 12000, () => snd('palm')); every(7000, 12000, () => snd('glass')); }
     if (WORLD === 'train') { addLoop('rumble', 'lowpass', 130, .5); loop('rumble', .3); loop('wind', .05); every(2300, 2300, () => snd('rail')); }
-    if (WORLD === 'rain') { addLoop('rain', 'highpass', 1400, .3); loop('rain', .045); addLoop('roof', 'lowpass', 480, .4); loop('roof', .1); every(500, 1700, () => snd('drip')); }
-    if (WORLD === 'popup') loop('wind', .015);
-  } else { if (!window.PLAIN) { loop('wind', .17); every(180, 1100, () => snd('crackle')); every(7000, 15000, () => snd('chime')); } }
+  }
 };
 const wake = () => { if (!Snd.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; Snd.ctx = new A(); start(); } if (Snd.ctx.state !== 'running') Snd.ctx.resume(); };
 for (const e of ['pointerup', 'keydown']) addEventListener(e, () => Snd.on && wake(), true);
 document.addEventListener('visibilitychange', () => { if (Snd.ctx) document.hidden ? Snd.ctx.suspend() : Snd.on && Snd.ctx.resume(); });
-
-// The road: v = which stop we are near, speed = how fast the jeep is moving
-let lastStop = 0;
-const roadSound = (v, speed) => { const s = Math.min(1, speed / 9); if (!Snd.ctx) { lastStop = Math.round(v); return; } const near = k => Math.max(0, 1 - Math.abs(v - k) * 1.6);
-  loop('tyres', s * .3); loop('engine', .035 + s * .075); Snd.eng.forEach((o, i) => o.frequency.setTargetAtTime([38, 57.4][i] * (1 + s * 1.3), Snd.ctx.currentTime, .15)); Snd.engF.frequency.setTargetAtTime(190 + s * 340, Snd.ctx.currentTime, .2);
-  camp = near(6); night = Math.max(near(2), near(5), near(6) * .7); loop('fire', camp * .07); loop('wind', .03 + near(1) * .09 + near(4) * .08);
-  const n = Math.round(v); if (n !== lastStop && Math.abs(v - n) < .12 && speed < 14) { lastStop = n; bell(NOTES[[5, 0, 7, 3, 8, 2, 6][n]], .06); } };

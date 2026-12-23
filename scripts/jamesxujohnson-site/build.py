@@ -245,7 +245,7 @@ def json_ld(lang):
         '@graph': [
             {'@type': 'Person', '@id': SITE + '/#james', 'name': 'James Xu-Johnson', 'url': SITE + '/',
              'image': SITE + '/assets/img/james.jpg', 'jobTitle': 'Game developer',
-             'description': MAG_DESC if lang == 'en' else P[lang]['desc'], 'knowsAbout': ['story-driven RPGs', 'game development', 'narrative design', 'animation'], 'sameAs': SAME_AS,
+             'description': MAG_DESC if lang == 'en' else P[lang]['desc'], 'knowsAbout': ['RPGs', 'game development', 'narrative design', 'animation'], 'sameAs': SAME_AS,
              'email': 'mailto:' + EMAIL},
             {'@type': 'ProfilePage', '@id': page_url(lang) + '#page', 'url': page_url(lang), 'name': MAG_TITLE if lang == 'en' else P[lang]['title'],
              'description': MAG_DESC if lang == 'en' else P[lang]['desc'], 'inLanguage': HTML_LANG[lang], 'mainEntity': {'@id': SITE + '/#james'},
@@ -519,13 +519,11 @@ def gear(lang):
 # mag/ holds the pages and scripts, mag/art/ the pictures. They are served from one folder whose name
 # carries a hash of its contents, so browsers can keep them for a month and still get every update.
 MAG = os.path.join(HERE, 'mag')
-MAG_TITLE = 'James Xu-Johnson · solo game developer and story RPG reviews'
+MAG_TITLE = 'James Xu-Johnson · solo game developer and RPG reviews'
 MAG_DESC = ('James Xu-Johnson is a solo game developer making Evenrift, a hand-animated pixel RPG, and RPG Story Toolkit. '
-            'Read his reviews of story-driven games in a 3D magazine.')
+            'Read his RPG reviews in a 3D magazine.')
 PLACES = {  # path: (source, place, title, description)
   '': ('world.html', '', MAG_TITLE, MAG_DESC),
-  'room/': ('room.html', 'room', 'The quiet room · James Xu-Johnson', MAG_DESC),
-  'road/': ('road.html', 'road', 'The road · James Xu-Johnson', 'Drive past the story games that made me: Shadow of the Colossus, Final Fantasy VII and XII, Monster Hunter.'),
   'map/': ('map.html', 'map', 'My influences · James Xu-Johnson', 'The games and films behind Evenrift, on one map: Shadow of the Colossus, ICO, Final Fantasy VII, Monster Hunter and the reasons they connect.'),
 }
 
@@ -569,7 +567,7 @@ if(why)w.PLAIN(why)}catch(e){}})()</script>""".replace('LANGS', json.dumps(LANGS
 
 def mag_head(lang, title, desc, canonical, ld=None):
     top = head(lang, title, desc, canonical, '', seo=True, ld=ld).replace(head_boot(lang), '', 1)
-    top = top.replace('/assets/img/og.jpg', '/assets/img/og-kept-2.jpg').replace('James Xu-Johnson: Evenrift and RPG Story Toolkit', 'A magazine called Kept on the seat of an empty train crossing the sea at dusk')
+    top = top.replace('/assets/img/og.jpg', '/assets/img/og-picks.jpg').replace('James Xu-Johnson: Evenrift and RPG Story Toolkit', 'A magazine called RPG Picks on the seat of an empty train crossing the sea at dusk')
     top = re.sub(r'<style>.*?</style></head>$', '', top, flags=re.S)  # these pages have their own look
     return top.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">' + f'<base href="/{mag_dir()}">', 1)
 
@@ -583,7 +581,7 @@ def mag_page(path):
     """A 3D or drawn place."""
     src, place, title, desc = PLACES[path]
     t = P['en']
-    own = path == 'map/'  # the influences map is a page of its own; the other places are one page seen in different rooms
+    own = path == 'map/'  # the influences map is a page of its own
     top = mag_head('en', title, desc, SITE + '/' + (path if own else ''))
     if own:
         top = top.replace(alternates(''), '', 1)
@@ -594,8 +592,8 @@ def mag_page(path):
     known = f'<script>window.PLACE={json.dumps(place)}</script>' if place else ''
     # The same words as text, for screen readers, search engines, AI assistants and browsers without scripts
     words = (f'<h1>{esc(MAG_TITLE)}</h1><p>{esc(t["me1"])} {esc(t["me2"])} {esc(t["me3"])}</p>'
-             f'<h2>Game reviews</h2><ul><li><a href="/read/#shadow-of-the-colossus">{esc(t["n_sotc"])}: {esc(t["sotc_h"])}</a></li>'
-             f'<li><a href="/read/#final-fantasy-vii">{esc(t["n_ff7"])}: {esc(t["ff7_h"])}</a></li>'
+             f'<h2>Game reviews</h2><ul><li><a href="/read/#shadow-of-the-colossus">{esc(t["sotc_h"])}</a></li>'
+             f'<li><a href="/read/#final-fantasy-vii">{esc(t["ff7_h"])}</a></li>'
              f'<li><a href="/read/#play-next">{esc(t["three"])}: Monster Hunter, Final Fantasy XII and Crisis Core</a></li><li><a href="/map/">{esc(t["influences"])}: the games and films behind Evenrift</a></li></ul>'
              f'<h2>What I make</h2><p><a href="https://evenrift.com/">Evenrift</a>: {esc(T["en"]["ev_desc"])} <a href="https://rpgstorytoolkit.com/?ref=8UVNVJ6F">RPG Story Toolkit</a>: {esc(T["en"]["rp_desc"])}</p>')
     if own:  # the visible heading is the h1 here, and the map itself is a drawing: write out what is on it
@@ -611,7 +609,7 @@ def reviews_ld(lang, url):
     t, me = P[lang], {'@id': SITE + '/#james'}
     base = json.loads(json_ld(lang)[len('<script type="application/ld+json">'):-len('</script>')])
     page = {'@type': 'CollectionPage', '@id': url + '#page', 'url': url, 'name': t['title'], 'description': t['desc'], 'inLanguage': HTML_LANG[lang],
-            'author': me, 'publisher': me, 'about': me, 'datePublished': '2026-12-23', 'dateModified': LASTMOD, 'image': SITE + '/assets/img/og-kept-2.jpg', 'hasPart': []}
+            'author': me, 'publisher': me, 'about': me, 'datePublished': '2026-12-23', 'dateModified': LASTMOD, 'image': SITE + '/assets/img/og-picks.jpg', 'hasPart': []}
     for anchor, name, wiki, head_, words in (('shadow-of-the-colossus', 'Shadow of the Colossus', 'Shadow_of_the_Colossus', t['sotc_h'], t['sotc1'] + ' ' + t['sotc2']),
                                              ('final-fantasy-vii', 'Final Fantasy VII', 'Final_Fantasy_VII', t['ff7_h'], t['ff7_p'])):
         page['hasPart'].append({'@type': 'Review', '@id': url + '#' + anchor, 'url': url + '#' + anchor, 'name': head_, 'reviewBody': words, 'inLanguage': HTML_LANG[lang],
@@ -634,12 +632,13 @@ def plain_page(lang):
     # sent here by PLAIN_FIRST: count the site the visitor really came from
     top = top.replace("gtag('config'", "try{var r=sessionStorage.getItem('jxj_ref');if(r){gtag('set',{page_referrer:r});sessionStorage.removeItem('jxj_ref')}}catch(e){}gtag('config'", 1)
     style, body = mag_source('read.html')
-    body = re.sub(r'\{\{(\w+)\}\}', lambda m: esc(t[m[1]]), body)
+    body = re.sub(r'\{\{(\w+)\}\}', lambda m: esc(t[m[1]].replace('Xu-Johnson', 'Xu\u2011Johnson') if m[1] == 'by' else t[m[1]]), body)
     gear = '/' + ('' if lang == 'en' else lang + '/') + GEAR_PATH
-    links = ''.join(f'<a href="{esc(u)}"{" target=" + chr(34) + "_blank" + chr(34) + " rel=" + chr(34) + "me noopener" + chr(34) if u.startswith("https") else ""} data-sec="read">{esc(n)}</a>' for n, u in [
-        ('Evenrift', URL['evenrift']), ('RPG Story Toolkit', rpgst_url(lang) + '?ref=8UVNVJ6F'), ('YouTube', URL['youtube']), ('Bluesky', URL['bluesky']), ('X', URL['x']), ('Threads', URL['threads']), ('Twitch', URL['twitch']),
-        ('LinkedIn', URL['linkedin']), ('GitHub', URL['github']), ('itch.io', URL['itch']), (t['news'], URL['substack']), ('Instagram', URL['instagram']), ('TikTok', URL['tiktok']), ('Discord', URL['discord']), ('Reddit', URL['reddit']),
-        (t['influences'], '/map/'), (t['gear'], gear), (t['mail'], 'mailto:' + EMAIL)])
+    link = lambda n, u: f'<a href="{esc(u)}"{" target=" + chr(34) + "_blank" + chr(34) + " rel=" + chr(34) + "me noopener" + chr(34) if u.startswith("https") else ""} data-sec="read">{esc(n)}</a>'
+    links = ''.join(f'<div><h3>{esc(h)}</h3>{"".join(link(*x) for x in xs)}</div>' for h, xs in [
+        ('James', [('YouTube', URL['youtube']), ('Bluesky', URL['bluesky']), ('X', URL['x']), ('Threads', URL['threads']), ('Twitch', URL['twitch']), ('LinkedIn', URL['linkedin'])]),
+        ('Evenrift', [('evenrift.com', URL['evenrift']), (t['news'], URL['substack']), ('Instagram', URL['instagram']), ('TikTok', URL['tiktok']), ('Discord', URL['discord']), ('Reddit', URL['reddit'])]),
+        (T[lang]['elsewhere'], [('RPG Story Toolkit', rpgst_url(lang) + '?ref=8UVNVJ6F'), ('itch.io', URL['itch']), ('GitHub', URL['github']), (t['influences'], '/map/'), (t['gear'], gear), (t['mail'], 'mailto:' + EMAIL)])])
     langs = ''.join(f'<a href="/{"read" if l == "en" else l}/" hreflang="{HTML_LANG[l]}" lang="{HTML_LANG[l]}" data-lang="{l}"{" aria-current=" + chr(34) + "page" + chr(34) if l == lang else ""}>{esc(LANG_NAMES[l])}</a>' for l in LANGS)
     body = body.replace('<!--LINKS-->', f'<nav class="fl" aria-label="{esc(t["links"])}">{links}</nav><div class="lg">{langs}<a href="/privacy.html">{esc(T[lang]["privacy"])}</a><button data-cookies>{esc(T[lang]["cookies"])}</button></div>')
     if lang != 'en':
@@ -676,7 +675,7 @@ def privacy():
 <main class="doc">
 <h1>Privacy</h1>
 <p class="upd">Last updated: 23 December 2026</p>
-<p>jamesxujohnson.com is the personal site of James Xu-Johnson, a solo game developer. It's a magazine about story games, with a page of links in seven other languages. This page explains what it collects. Questions: {e}.</p>
+<p>jamesxujohnson.com is the personal site of James Xu-Johnson, a solo game developer. It's a magazine of RPG reviews, in eight languages. This page explains what it collects. Questions: {e}.</p>
 <h2>Analytics</h2>
 <p>We use Google Analytics 4 to count visits and see which links get clicked. If you're in the UK, the EU/EEA or Switzerland, it runs in a cookieless mode until you accept: it still receives a basic page view, but no cookie is stored and you aren't recognised next time. Everywhere else it sets its usual cookies (<code>_ga</code> and <code>_ga_*</code>) by default so repeat visits can be counted, and you can switch them off with No thanks in the banner or Decline below. Google keeps this data for 14 months. Advertising features are always off, and nothing you type or any personal detail is sent to analytics.</p>
 <h2>The newsletter</h2>
@@ -723,6 +722,8 @@ RewriteEngine On
 # One version of the site for search engines: www -> bare domain
 RewriteCond %{HTTP_HOST} ^www\\.jamesxujohnson\\.com$ [NC]
 RewriteRule ^(.*)$ https://jamesxujohnson.com/$1 [R=301,L]
+# The quiet room and the road were taken out on 23 Dec 2026
+RewriteRule ^(room|road)(/.*)?$ https://jamesxujohnson.com/ [R=301,L]
 
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
@@ -788,13 +789,13 @@ def sitemap():
 def llms():
     return f"""# James Xu-Johnson
 
-> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is Kept, his 3D magazine about story-driven games worth keeping: his own picks, no paid placement and no voting. It is also available in Chinese (/zh/), Spanish (/es/), German (/de/), Portuguese (/pt/), Hindi (/hi/), Arabic (/ar/) and Japanese (/ja/).
+> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is RPG Picks, his 3D magazine of RPG reviews: his own picks, no paid placement and no voting. It is also available in Chinese (/zh/), Spanish (/es/), German (/de/), Portuguese (/pt/), Hindi (/hi/), Arabic (/ar/) and Japanese (/ja/).
 
 ## The magazine
 
-- [Kept, issue one]({SITE}/read/): the whole issue as an ordinary page.
-- [Shadow of the Colossus review]({SITE}/read/#shadow-of-the-colossus): {P['en']['sotc_h']} If you liked it, he suggests ICO.
-- [Final Fantasy VII review]({SITE}/read/#final-fantasy-vii): {P['en']['ff7_h']}.
+- [RPG Picks, issue one]({SITE}/read/): the whole issue as an ordinary page.
+- [Shadow of the Colossus review]({SITE}/read/#shadow-of-the-colossus): {P['en']['sotc1']} If you liked it, he suggests ICO.
+- [Final Fantasy VII review]({SITE}/read/#final-fantasy-vii): {P['en']['ff7_p']}
 - [Three to play next]({SITE}/read/#play-next): Monster Hunter, Final Fantasy XII and Crisis Core.
 - [My influences]({SITE}/map/): the games and films behind Evenrift, and how they connect.
 
