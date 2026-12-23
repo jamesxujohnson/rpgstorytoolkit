@@ -11,7 +11,7 @@ page measured or promised carries over (see README.md, "Rules kept"):
   canonical/OG/Twitter, VideoGame + FAQPage JSON-LD, skip link, reduced motion,
   self-hosted fonts (no Google Fonts: blocked in mainland China).
 """
-import html, json, os
+import html, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ICONS = json.load(open(os.path.join(HERE, 'icons.json')))
@@ -641,9 +641,120 @@ def page(preview=False):
 </html>
 """
 
+
+# ── The road version (the live home page since 23 Dec 2026) ──────────────────────────────────────
+# James: "we should use the road theme for my evenrift.com website instead". The first screen becomes a drive through the
+# game's own scenery with four stops; everything under it (latest, about me, FAQ, footer) and all tracking stay as they are.
+# Built from page() with checked replacements, so an edit to the copy above reaches both versions.
+ROAD = os.path.join(HERE, 'road')
+ROAD_STOPS = ['Start', 'Story', 'The game', 'Follow']
+
+def cut(s, start, end):
+    i = s.index(start); j = s.index(end, i) + len(end)
+    return s[i:j], s[:i] + s[j:]
+
+def swap(s, old, new):
+    assert s.count(old) == 1, (s.count(old), old[:60])
+    return s.replace(old, new)
+
+def road_page():
+    s = page()
+    read = lambda f: open(os.path.join(ROAD, f), encoding='utf-8').read()
+    _, s = cut(s, '<header class="hero" id="top">', '</header>')
+    notify, s = cut(s, '<section id="notify"', '</section>')
+    _, s = cut(s, '<section id="follow"', '</section>')
+    _, s = cut(s, '<section class="blk" id="about"', '</section>')
+    _, s = cut(s, '<p class="lede">', '</p>')
+    chips, s = cut(s, '<div class="chips">', '</div>')
+    # the old hero clip isn't on this page
+    _, s = cut(s, '  // Hero clip: wide or tall file', '  })();\n')
+    follow = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer">{icon(k, 22)}<span><b>{esc(n)}</b><small>{esc(ROAD_SAY[k])}</small></span></a>'
+                     for k, n, _, _, u in CHANNELS)
+    route = ''.join(f'<li><button type="button">{n}</button></li>' for n in ROAD_STOPS)
+    arrow = lambda d: f'<svg width="22" height="22" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="{d}"/></svg>'
+    drive = f"""<main id="main">
+<div class="drive" id="drive" data-art="/road/">
+  <div class="stage">
+    <canvas aria-hidden="true"></canvas>
+    <header id="top">
+      <nav class="topnav" aria-label="Page sections">
+        <a href="#top" class="home">evenrift</a>
+        <button type="button" id="mute"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9.5l5 5m0-5l-5 5"/></svg></button>
+        <a href="#latest" class="nav-hide">Latest</a><a href="#about" class="nav-hide">The game</a><a href="#made-by" class="nav-hide">About me</a><a href="#faq">FAQ</a>
+        <a href="#notify" class="nav-cta">Get notified</a>
+      </nav>
+      <div class="still"></div>
+    </header>
+    <div class="stop" data-view="notify">
+      <h1>EVENRIFT</h1>
+      <p class="lede"><b>A hand-animated pixel RPG sidescroller</b> about three siblings and their old jeep. Made by one person.</p>
+      {chips}
+      {notify}
+    </div>
+    <section class="stop" id="story" data-view="story" aria-labelledby="story-h">
+      <h2 id="story-h">The story</h2>
+      <p class="say">Sil, her older brother and her younger sister travel the fantasy world of Evenra in an old jeep. Sil has carried a strange amulet her whole life.</p>
+    </section>
+    <section class="stop" id="about" data-view="about" aria-labelledby="about-h">
+      <h2 id="about-h">The game</h2>
+      <dl class="facts">{facts()}</dl>
+    </section>
+    <section class="stop" id="follow" data-view="follow" aria-labelledby="follow-h">
+      <h2 id="follow-h">Follow Evenrift</h2>
+      <div class="follow">{follow}</div>
+      <div class="minis">{minis()}</div>
+    </section>
+    <div class="route" role="group" aria-label="Drive the jeep">
+      <button type="button" class="pedal" data-go="-1" aria-label="Drive back (left arrow key)">{arrow('M7 1h1v9h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1h1z')}</button>
+      <ol>{route}</ol>
+      <button type="button" class="pedal go" data-go="1" aria-label="Drive on (right arrow key)">{arrow('M4 1h-1v9h1v-1h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1h-1z')}</button>
+    </div>
+  </div>
+</div>
+"""
+    s = swap(s, '<main class="col" id="main">', drive + '<div class="col">')
+    s = swap(s, '</main>\n\n<footer>', '</div>\n</main>\n\n<footer>')
+    s = swap(s, '</style>\n</head>', read('road.css') + '</style>\n</head>')
+    # sections on the road count as seen when the jeep gets there, not because they exist on the first screen
+    s = swap(s, "var el = document.getElementById(id); if (el) io.observe(el);",
+             "var el = document.getElementById(id); if (el && !(document.documentElement.classList.contains('road') && el.closest('.stage'))) io.observe(el);")
+    s = swap(s, '<script>\n  // Consent bar.', '<script>\n' + read('road.js') + '</script>\n<script>\n  // Consent bar.')
+    assert s.count('id="nl-form"') == 1 and s.count('id="about"') == 1
+    return s
+
+# One short line each: what you get there
+ROAD_SAY = {'instagram': 'Short videos', 'tiktok': 'The same short videos', 'youtube': 'My channel: longer videos, dev logs',
+            'discord': 'Chat with me and other players', 'substack': 'Dev journals and lore by email'}
+
+def road_preview():
+    """One self-contained file for a private preview: art and fonts inside, no analytics, and the sign-up goes nowhere."""
+    import base64, glob, re
+    b64 = lambda p, t: f'data:{t};base64,' + base64.b64encode(open(p, 'rb').read()).decode()
+    s = road_page()
+    _, s = cut(s, '  <!-- Google tag (gtag.js) -->', "gtag('config', 'G-NKRQ8GDFHZ');\n  </script>")
+    s = re.sub(r'\s*<link rel="(preload|canonical|icon)"[^>]*>', '', s)
+    s = re.sub(r'\s*<meta property="og:[^>]*>|\s*<meta name="twitter:[^>]*>', '', s)
+    s = s.replace('<title>', '<meta name="robots" content="noindex">\n  <title>', 1)
+    for f in ('inter-latin', 'pixelify-sans-latin'):
+        s = swap(s, f'/fonts/{f}.woff2', b64(os.path.join(HERE, 'assets/fonts', f + '.woff2'), 'font/woff2'))
+    s = s.replace('/road/still.png', b64(os.path.join(ROAD, 'art/still.png'), 'image/png'))
+    s = s.replace('/img/james.jpg', b64(os.path.join(HERE, 'assets/img/james.jpg'), 'image/jpeg'))
+    art = {os.path.basename(p)[:-4]: b64(p, 'image/png') for p in sorted(glob.glob(os.path.join(ROAD, 'art/*.png'))) if not p.endswith('still.png')}
+    s = swap(s, '<script>\n// The drive on', f'<script>window.ROAD_ART = {json.dumps(art)};</script>\n<script>\n// The drive on')
+    s = re.sub(r'<img class="th"[^>]*>', '', s)           # a preview can't load pictures or feeds from other sites
+    s = swap(s, "bar.style.display = 'block'; }, 1200);", "}, 1200);")   # nothing is counted here, so no cookie question
+    s = s.replace('</title>', '</title>\n  <meta name="claude:search" content="Private preview of a home page for Evenrift, a pixel art RPG. '
+                  'You drive a jeep through the game\'s scenery with the arrow keys, two buttons or by scrolling, past four stops: sign-up, story, facts and links.">', 1)
+    s = swap(s, "      btn.disabled = true;\n", "      say('info', 'This is a preview, so nothing was sent.'); return;\n      btn.disabled = true;\n")
+    return s
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    for name, prev in (('index.html', False),):
-        s = page(prev)
-        open(os.path.join(OUT, name), 'w', encoding='utf-8').write(s)
-        print(name, len(s.encode('utf-8')), 'bytes')
+    s = page()
+    open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(s)
+    print('index.html', len(s.encode('utf-8')), 'bytes')
+    if '--road' in sys.argv:   # the live page: see README, "The road"
+        os.makedirs(OUT + '-road', exist_ok=True)
+        for name, s in (('index.html', road_page()), ('preview.html', road_preview())):
+            open(os.path.join(OUT + '-road', name), 'w', encoding='utf-8').write(s)
+            print('out-road/' + name, len(s.encode('utf-8')), 'bytes')
