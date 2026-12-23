@@ -49,7 +49,57 @@ commercial service (see [License](#license)).
   and the hidden words never leave your project.
 - **AI assistants**: an MCP server lets Claude and other MCP apps read and edit
   a project with the app's own rules, so links and IDs stay intact. Free with
-  the desktop app, part of Pro on the web.
+  the desktop app, part of Pro on the web. Setup and the full tool list:
+  [mcp-server/README.md](mcp-server/README.md).
+
+## What it looks like
+
+### Link as you type
+
+Type `/` in a chapter to link a character, place or item. The picker suggests
+records used nearby, and can create a new one on the spot.
+
+![Typing / in a chapter opens a record picker with Emberfall, Aria and other records](docs/screenshots/link-as-you-type.webp)
+
+### Tables of records
+
+Characters, items, enemies, quests: the fields you choose, IDs your code can
+use, and each record's sprites right in the row.
+
+![A Characters table with ID, Name, Role, HP, Level and Boss columns](docs/screenshots/tables.webp)
+
+### Dialogue, written like a script
+
+Lines grouped by act and scene, each with its speaker and conditions. Switch to
+a grid to check every line at once.
+
+![The Dialogue condition in Script view, with an outline and a speakers list](docs/screenshots/dialogue.webp)
+
+### Assets, sprites and 3D models
+
+Every record's files in one place. Sprite sheets and numbered frames are
+detected and play on their own, and 3D models preview with their animations.
+
+![The asset browser filtered to sprites, grouped by character](docs/screenshots/asset-browser.webp)
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/sprite-viewer.webp" alt="The sprite viewer playing an 8-frame run cycle, with the detected grid and a pixel-art toggle"></td>
+<td width="50%" valign="top"><img src="docs/screenshots/3d-models.webp" alt="A glTF robot in the 3D viewer, with its animation list and mesh stats"></td>
+</tr>
+</table>
+
+### Files your engine reads
+
+Pick your engine and the project writes its own formats: Godot resources, Unity
+ScriptableObjects, CSV for Unreal, RPG Maker data, Ink and Yarn.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/engine-files.webp" alt="The Engine files window with Godot picked and a preview of the project folder"></td>
+<td width="50%" valign="top"><img src="docs/screenshots/wiki.webp" alt="A published wiki in the Magazine layout, with a cover banner and table tiles"><br><b>Publish a wiki</b> with search, infoboxes and three layouts. Redacted lore never leaves your project.</td>
+</tr>
+</table>
 
 ## Local-first, engine-readable
 
@@ -112,8 +162,9 @@ src/                 React app (editor, database, conditions, timeline, world ma
 src/platform/        web (Supabase) vs desktop (local vault) storage
 src/mcp/             the AI tools (MCP), shared by desktop and web
 src-tauri/           Tauri 2 desktop shell + Rust file commands
-mcp-server/          the local MCP server for the desktop app
+mcp-server/          the local MCP server for the desktop app (see its README)
 api/                 web endpoints (remote MCP, wiki previews, sitemaps)
+docs/screenshots/    the pictures in this README
 ```
 
 ## Contributing
