@@ -1,0 +1,42 @@
+// How high is the sun where the visitor is? Worked out from their clock and time zone, so nobody is asked for a location.
+const PLACES = 'Europe/London 51.5 0|Europe/Dublin 53.3 -6|Europe/Lisbon 38.7 -9|Europe/Madrid 40.4 -3.7|Europe/Paris 48.9 2.4|Europe/Brussels 50.8 4.4|Europe/Amsterdam 52.4 4.9|Europe/Berlin 51 10|Europe/Zurich 47.4 8.5|Europe/Vienna 48.2 16.4|Europe/Rome 42 12.5|Europe/Prague 50 14.4|Europe/Warsaw 52.2 21|Europe/Copenhagen 55.7 12.6|Europe/Oslo 59.9 10.8|Europe/Stockholm 59.3 18|Europe/Helsinki 60.2 25|Europe/Athens 38 23.7|Europe/Bucharest 44.4 26|Europe/Kiev 50.4 30.5|Europe/Kyiv 50.4 30.5|Europe/Istanbul 41 29|Europe/Moscow 55.8 37.6|Asia/Dubai 25.2 55.3|Asia/Riyadh 24.7 46.7|Asia/Qatar 25.3 51.5|Asia/Jerusalem 31.8 35.2|Asia/Tehran 35.7 51.4|Asia/Karachi 28 68|Asia/Kolkata 21 78|Asia/Calcutta 21 78|Asia/Dhaka 23.8 90.4|Asia/Bangkok 13.8 100.5|Asia/Ho_Chi_Minh 10.8 106.7|Asia/Saigon 10.8 106.7|Asia/Jakarta -6.2 106.8|Asia/Singapore 1.3 103.8|Asia/Kuala_Lumpur 3.1 101.7|Asia/Manila 14.6 121|Asia/Hong_Kong 22.3 114.2|Asia/Shanghai 32 115|Asia/Taipei 25 121.5|Asia/Seoul 37.6 127|Asia/Tokyo 35.7 139.7|America/New_York 40.7 -76|America/Toronto 43.7 -79.4|America/Chicago 39 -91|America/Denver 39.7 -106|America/Phoenix 33.4 -112|America/Los_Angeles 37 -120|America/Vancouver 49.3 -123|America/Mexico_City 19.4 -99|America/Bogota 4.7 -74|America/Lima -12 -77|America/Santiago -33.4 -70.7|America/Argentina/Buenos_Aires -34.6 -58.4|America/Buenos_Aires -34.6 -58.4|America/Sao_Paulo -23.5 -46.6|Africa/Cairo 30 31.2|Africa/Lagos 6.5 3.4|Africa/Nairobi -1.3 36.8|Africa/Johannesburg -27 28|Africa/Casablanca 33.6 -7.6|Australia/Sydney -33.9 151.2|Australia/Melbourne -37.8 145|Australia/Brisbane -27.5 153|Australia/Perth -32 115.9|Australia/Adelaide -34.9 138.6|Pacific/Auckland -36.8 174.8|Pacific/Honolulu 21.3 -157.9';
+const placeOf = d => {
+  let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { }
+  const p = PLACES.split('|').map(s => s.split(' ')).find(q => q[0] === z); if (p) return [+p[1], +p[2]];
+  const y = d.getFullYear(), jan = new Date(y, 0, 1).getTimezoneOffset(), jul = new Date(y, 6, 1).getTimezoneOffset(), south = jan < jul || z.startsWith('Australia') || z.startsWith('Antarctica');
+  return [(z.startsWith('Europe') ? 48 : z.startsWith('Africa') ? 8 : z.startsWith('Asia') ? 30 : 35) * (south ? -1 : 1), -Math.max(jan, jul) / 4];
+};
+// {alt: degrees above the horizon, am: before midday, arc: -1 at sunrise side to 1 at sunset side}
+const sunAt = (d, [lat, lon] = placeOf(d)) => {
+  const r = Math.PI / 180, n = (d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5, B = 2 * Math.PI * (n - 81) / 364, dec = 23.44 * Math.sin(B), eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+  let ha = ((d.getUTCHours() + d.getUTCMinutes() / 60 + lon / 15 + eot / 60 - 12) * 15) % 360; if (ha > 180) ha -= 360; if (ha < -180) ha += 360;
+  const s = Math.sin(lat * r) * Math.sin(dec * r) + Math.cos(lat * r) * Math.cos(dec * r) * Math.cos(ha * r); return { alt: Math.asin(s) / r, am: ha < 0, arc: Math.max(-1, Math.min(1, ha / 95)) };
+};
+// The look of the hill at a few sun heights; everything in between is blended
+const LOOKS = [
+  { alt: -13, sky: ['#070d22', '#0e1a3a', '#1b2d55', '#2b4168'], sun: '#cfdcf5', glow: .35, stars: 1, clouds: .55, ca: '#141f3d', cb: '#2c3c62', lo: '#07131b', hi: '#1a3a3d', lit: '#41686b', haze: '#1d3350', ridge: '#16284a', rf: '#24395f', leaf: ['#07141c', '#12302f', '#2f5a55'], hs: '#7f98cf', hg: '#22323a', hi2: .5, dir: '#b9ccf5', di: .5, lamp: 1 },
+  { alt: -5, sky: ['#17224f', '#3b4683', '#a5708f', '#eda183'], sun: '#ffb088', glow: .5, stars: .55, clouds: .9, ca: '#4a4a7c', cb: '#c98a94', lo: '#142530', hi: '#36584a', lit: '#8a8a6c', haze: '#6e6483', ridge: '#454a7a', rf: '#94708f', leaf: ['#121f2b', '#274840', '#7a8458'], hs: '#96a0d6', hg: '#4a4450', hi2: .62, dir: '#ffb79a', di: .5, lamp: .9 },
+  { alt: 2, sky: ['#355a9c', '#7b8dbb', '#f0b18c', '#ffd79a'], sun: '#ffd08a', glow: 1, stars: .0, clouds: 1, ca: '#a287a0', cb: '#ffd2a6', lo: '#263f2d', hi: '#7c8a3e', lit: '#f6c96a', haze: '#d8a884', ridge: '#8f8099', rf: '#dba890', leaf: ['#26392c', '#5f7534', '#eab552'], hs: '#c4bfe0', hg: '#75634a', hi2: .62, dir: '#ffc58a', di: 1.0, lamp: .35 },
+  { alt: 10, sky: ['#3a7cc0', '#76aed6', '#c9dbdd', '#f6e6c0'], sun: '#ffe6ae', glow: .9, stars: 0, clouds: 1, ca: '#a9b6cb', cb: '#fff0d4', lo: '#2d592f', hi: '#83a748', lit: '#f0dd7c', haze: '#bfc99a', ridge: '#86a9bd', rf: '#cfd8cc', leaf: ['#25503a', '#558740', '#d9d060'], hs: '#d2e2f2', hg: '#7f8455', hi2: .52, dir: '#ffe4b4', di: 1.1, lamp: 0 },
+  { alt: 28, sky: ['#2f78bd', '#5ba3d8', '#a9d3e8', '#dcecea'], sun: '#fff3d0', glow: 1, stars: 0, clouds: 1, ca: '#a8c2db', cb: '#fffbf2', lo: '#2f6330', hi: '#7db24a', lit: '#e2e88a', haze: '#a9cf9d', ridge: '#7fb3c4', rf: '#b9dadb', leaf: ['#24563a', '#4b8a3f', '#b9d45e'], hs: '#cfe6f5', hg: '#7a8a55', hi2: .5, dir: '#fff0cf', di: 1.15, lamp: 0 }];
+// The same blend as plain [r, g, b] numbers (0 to 255), for the places that aren't drawn with three.js
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)), mixRgb = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const rgbAt = alt => { let i = 0; while (i < LOOKS.length - 2 && alt > LOOKS[i + 1].alt) i++; const a = LOOKS[i], b = LOOKS[i + 1], k = Math.max(0, Math.min(1, (alt - a.alt) / (b.alt - a.alt))), o = {}, m = (x, y) => typeof x === 'string' ? mixRgb(hexRgb(x), hexRgb(y), k) : x + (y - x) * k; for (const q in a) o[q] = Array.isArray(a[q]) ? a[q].map((v, j) => m(v, b[q][j])) : m(a[q], b[q]); return o; };
+const lookAt = alt => { const o = rgbAt(alt), c = v => new THREE.Color(v[0] / 255, v[1] / 255, v[2] / 255); for (const q in o) if (Array.isArray(o[q])) o[q] = Array.isArray(o[q][0]) ? o[q].map(c) : c(o[q]); return o; };
+const ease3 = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const toLin = (t, c) => t.copy(c).convertSRGBToLinear();
+// Paints a sky (its uniforms) for one height of the sun, and says where the light comes from. moonAt is where the moon hangs in this place.
+const paintSky = (u, s, o, moonAt = [-.36, .36, -1]) => {
+  const moon = s.alt < -8.5, a = Math.max(s.alt, .8) * Math.PI / 180, back = 1 - ease3(9, 30, s.alt), dir = (moon ? new THREE.Vector3(...moonAt) : new THREE.Vector3(s.arc * (.62 - .3 * back) * (back > .5 ? .75 : 1), Math.tan(Math.min(a, 1.1)) * .9 + .01, .45 - 1.45 * back)).normalize();
+  if (s.am && s.alt < 12) { const k = .28 * (1 - ease3(4, 12, s.alt)); o.sky[2].lerp(new THREE.Color('#e9b6c6'), k); o.sky[3].lerp(new THREE.Color('#fbe0c8'), k); }
+  if (u) { ['a', 'b', 'c', 'd'].forEach((q, i) => u[q].value.copy(o.sky[i])); u.sun.value.copy(dir); u.sc.value.copy(o.sun); u.glow.value = moon ? .28 : s.alt < 0 ? o.glow * ease3(-8.5, -2, s.alt) : o.glow; u.disc.value = moon ? ease3(-8.5, -12, s.alt) : ease3(-1.2, .2, s.alt) * .95; u.stars.value = o.stars; if (u.clouds.value) { u.ca.value.copy(o.ca); u.cb.value.copy(o.cb); u.clouds.value = o.clouds; } }
+  return { dir, moon, back, day: ease3(-10, 12, s.alt), low: moon ? .55 : 1 - .72 * ease3(8, 26, s.alt) };
+};
+// Every place keeps the visitor's own time. The slider in the "Change view" card only previews other hours.
+const keepTime = paint => {
+  let preview = null; const now = () => { const n = new Date(); return n.getHours() + Math.floor(n.getMinutes() / 15) / 4; };
+  const go = () => { const d = new Date(); if (preview !== null) d.setHours(Math.floor(preview), Math.round(preview % 1 * 60), 0, 0); const s = sunAt(d); if (typeof Snd !== 'undefined') Snd.dark = s.alt < -3; paint(s); };
+  document.querySelector('#dview .pl').insertAdjacentHTML('beforebegin', '<div class="tod"><label for="tod">It’s your time of day in every place. See another hour:</label><input id="tod" type="range" min="0" max="23.75" step=".25"><output id="todo" for="tod"></output><button id="todn">Back to now</button></div>');
+  const i = document.getElementById('tod'), say = () => document.getElementById('todo').textContent = preview === null ? 'Now' : String(Math.floor(preview)).padStart(2, '0') + ':' + String(preview % 1 * 60).padStart(2, '0'), set = v => { preview = v; i.value = v === null ? now() : v; say(); go(); };
+  i.oninput = () => set(+i.value); document.getElementById('todn').onclick = () => set(null); set(null); setInterval(() => preview === null && set(null), 60000); return set;
+};

@@ -1,0 +1,103 @@
+<style>
+body{overflow:hidden;background:#1d1712}canvas{position:fixed;inset:0;display:block;touch-action:pan-y;cursor:grab}
+.top{background:linear-gradient(rgba(20,13,8,.78),rgba(20,13,8,.52) 62%,rgba(20,13,8,0))}
+.bt{position:fixed;inset:auto 0 0;z-index:10;display:flex;justify-content:center;align-items:center;gap:10px;padding:18px;pointer-events:none}.bt>*{pointer-events:auto}.bt button,.bt #yt{min-width:48px;height:48px;background:rgba(24,15,9,.84);font-size:20px}.bt #go{padding:0 22px;font-size:16px;font-weight:600}
+#ld{position:fixed;inset:0;display:grid;place-items:center;font:500 26px Fr;background:#1d1712;z-index:5;transition:opacity .6s}
+</style><div id="ld">Letting some air in…</div>
+<header class="top"><b>James Xu-Johnson</b><button class="o" id="vb">Video</button><button class="o" id="cb">Contents</button><button data-open="dfol">Links</button><button class="sub" data-open="dsub">Subscribe</button></header>
+<div class="bt"><button id="pv" aria-label="Previous page">←</button><button id="go" aria-live="polite">Open the magazine</button><button id="nx" aria-label="Next page">→</button><a id="yt" class="sub" data-sec="video" target="_blank" rel="noopener" hidden>My YouTube channel</a></div>
+<script src="three.min.js"></script><script src="sound.js"></script><script src="ui.js"></script><script src="daylight.js"></script><script src="room.js"></script><script>{
+const $ = id => document.getElementById(id), W = 3, H = 4, SEG = 22, N = 6, GAP = .014, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let R; try { R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }); } catch { }
+if (!R) location.replace('/read/'); // no 3D here: the same magazine as an ordinary page
+else {
+let ratio = Math.min(devicePixelRatio, 1.75); R.setPixelRatio(ratio); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.outputEncoding = THREE.sRGBEncoding; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; document.body.prepend(R.domElement);
+const C = R.domElement, S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(46, 1, .1, 120), room = buildRoom(S, R), { add, box, mat } = room;
+
+// The magazine leans back a little when closed and lies flat to be read
+const LEAN = .4, stand = new THREE.Group(); stand.position.set(0, -2.2, .02); S.add(stand);
+const prop = add(box(1.7, .12, 1.5), mat('#3a281c'), 0, .62, .6); prop.rotation.x = -.35;
+const mag = new THREE.Group(); mag.position.y = 2; stand.add(mag);
+
+const L = new THREE.TextureLoader(); let left = 2 * N; const tex = i => { const t = L.load('p' + i + '.jpg', () => { left--; poke(); }); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; };
+// The video: one moving picture, shown on the camera's screen and on the essay page
+const pic = new Image(), pg = new Image(); pic.src = 'sotc.jpg'; pg.src = 'p6.jpg'; let playing = false;
+const film = (g, x, y, w, h, t) => { if (!pic.naturalWidth) return; const k = 1.09 + .07 * Math.sin(t * .22), s = w / 900; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(pic, x - (k - 1) * w * (.5 + .5 * Math.sin(t * .17)), y - (k - 1) * h * .5, w * k, h * k); for (let i = 0; i < 3; i++) { g.globalAlpha = .2 + .14 * Math.sin(t * .5 + i * 2); g.fillStyle = '#fffbd8'; g.beginPath(); g.ellipse(x + ((i * 420 + t * 26) % 1500 - 300) * s, y + h * .8 + i * 24 * s, 340 * s, 40 * s, 0, 0, 7); g.fill(); } g.globalAlpha = 1; g.restore(); };
+const ec = document.createElement('canvas'); ec.width = 900; ec.height = 1200; const eg = ec.getContext('2d'), et = new THREE.CanvasTexture(ec); et.encoding = THREE.sRGBEncoding; et.anisotropy = 8;
+const drawPage = t => { if (!pg.naturalWidth) return; eg.drawImage(pg, 0, 0, 900, 1200); film(eg, 0, 250, 900, 506, t); et.needsUpdate = true; };
+const drawScreen = t => { const g = room.vc.getContext('2d'); film(g, 0, 0, 960, 540, t); g.fillStyle = 'rgba(12,9,6,.62)'; g.fillRect(0, 316, 960, 224); g.fillStyle = '#fff'; g.font = '500 46px Fr'; g.fillText('How Shadow of the Colossus was made', 90, 384, 780); g.font = '500 28px In'; g.fillText('My first video essay. Coming soon.', 92, 430); g.fillStyle = '#d6402b'; g.beginPath(); g.arc(880, 420, 13, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; for (const [x, y, a, b] of [[26, 26, 1, 1], [934, 26, -1, 1]]) { g.beginPath(); g.moveTo(x + 46 * a, y); g.lineTo(x, y); g.lineTo(x, y + 34 * b); g.stroke(); } room.vt.needsUpdate = true; };
+
+const leaves = []; for (let i = 0; i < N; i++) { const g = new THREE.PlaneGeometry(W, H, SEG, 1), mk = (m, s) => new THREE.MeshStandardMaterial({ map: m, side: s, roughness: i === 0 || i === N - 1 ? .8 : 1 }), b = tex(i * 2 + 1); b.wrapS = THREE.RepeatWrapping; b.repeat.x = -1; const f = i === 3 ? (tex(6), et) : tex(i * 2); const A = new THREE.Mesh(g, mk(f, THREE.FrontSide)), B = new THREE.Mesh(g, mk(b, THREE.BackSide)); A.castShadow = true; A.receiveShadow = B.receiveShadow = true; A.frustumCulled = B.frustumCulled = false; mag.add(A, B); leaves.push({ g, A, B, t: 0, to: 0, i }); }
+const bend = l => { const p = l.g.attributes.position, a = Math.PI * l.t, s = Math.sin(a), z0 = (N - l.i) * GAP * (1 - l.t) + (l.i + 1) * GAP * l.t, ds = W / SEG; let x = 0, z = 0; for (let k = 0; k <= SEG; k++) { if (k) { const u = k / SEG, th = a - s * 1.05 * u + .13 * Math.exp(-u * 7) * (1 - 2 * l.t) * (open > 0 ? 1 : 0); x += Math.cos(th) * ds; z += Math.sin(th) * ds; } for (const r of [0, 1]) p.setXYZ(r * (SEG + 1) + k, x, r ? -H / 2 : H / 2, z0 + Math.max(0, z)); } p.needsUpdate = true; l.g.computeVertexNormals(); };
+
+// The parchment signs people up
+let scroll = null; const CW = 900, CHh = 860;
+Promise.all([document.fonts.load('500 60px Fr'), document.fonts.load('500 30px In')]).then(() => {
+  const map = room.tex(CW, CHh, (g, w, h) => {
+    const edge = []; for (let x = 14; x < w - 14; x += 16) edge.push([x, 10 + room.rnd() * 12]); for (let y = 14; y < h - 14; y += 16) edge.push([w - 8 - room.rnd() * 14, y]); for (let x = w - 14; x > 14; x -= 16) edge.push([x, h - 10 - room.rnd() * 12]); for (let y = h - 14; y > 14; y -= 16) edge.push([8 + room.rnd() * 14, y]);
+    g.beginPath(); edge.forEach(p => g.lineTo(...p)); g.closePath(); g.save(); g.clip(); g.fillStyle = '#e6cf9c'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) { const x = room.rnd() * w, y = room.rnd() * h, k = 30 + room.rnd() * 120, q = g.createRadialGradient(x, y, 0, x, y, k); q.addColorStop(0, `rgba(${room.rnd() < .6 ? '150,100,44' : '255,240,200'},.12)`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x - k, y - k, k * 2, k * 2); }
+    const v = g.createRadialGradient(w / 2, h / 2, h * .34, w / 2, h / 2, h * .72); v.addColorStop(0, 'rgba(110,62,20,0)'); v.addColorStop(1, 'rgba(96,50,14,.6)'); g.fillStyle = v; g.fillRect(0, 0, w, h); g.restore();
+    g.textAlign = 'center'; g.fillStyle = '#2e1a0c'; g.font = '500 112px Fr'; g.fillText('Send me', w * .45, 236); g.fillText('the next one', w * .45, 346); g.font = '42px Fr'; g.fillText('Story games, by letter', w * .45, 430);
+    g.fillStyle = '#8f1f16'; g.beginPath(); for (let a = 0; a <= 6.3; a += .16) { const k = 1 + .05 * Math.sin(a * 5) + .03 * Math.sin(a * 11); g.lineTo(w * .45 + Math.cos(a) * 196 * k, 588 + Math.sin(a) * 88 * k); } g.fill(); g.strokeStyle = 'rgba(255,170,140,.4)'; g.lineWidth = 5; g.beginPath(); g.ellipse(w * .45, 588, 168, 64, 0, 0, 7); g.stroke(); g.fillStyle = '#fff1dc'; g.font = '600 56px Fr'; g.fillText('Subscribe', w * .45, 606);
+  });
+  const geo = new THREE.PlaneGeometry(2.9, 2.77, 20, 30), p = geo.attributes.position; // both ends still want to roll up
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), s = Math.sign(y), e = Math.max(0, Math.abs(y) - .98), k = .2; let ny = y, z = .03 + .05 * Math.sin(x * 1.7 + y) + .03 * x * x; if (e > 0) { ny = s * (.98 + Math.sin(e / k) * k); z += (1 - Math.cos(e / k)) * k; } p.setXYZ(i, x, ny, z); } geo.computeVertexNormals();
+  scroll = add(geo, new THREE.MeshStandardMaterial({ map, roughness: 1, side: THREE.DoubleSide, alphaTest: .5, alphaToCoverage: true }), 0, 0, 0); scroll.userData.id = 'dsub';
+  const quill = room.tex(256, 768, g => { // a white feather, nib at the bottom
+    g.beginPath(); g.moveTo(128, 640); for (let i = 0; i <= 40; i++) { const u = i / 40; g.lineTo(128 - Math.sin(Math.pow(u, .75) * Math.PI) * 74 - (i % 7 === 0 ? 0 : 7), 640 - u * 628); } for (let i = 40; i >= 0; i--) { const u = i / 40; g.lineTo(128 + Math.sin(Math.pow(u, .7) * Math.PI) * 50 + (i % 9 === 0 ? 0 : 6), 640 - u * 628); } g.closePath(); const l = g.createLinearGradient(40, 0, 200, 0); l.addColorStop(0, '#d9d3c6'); l.addColorStop(.5, '#fffdf6'); l.addColorStop(1, '#cfc8ba'); g.fillStyle = l; g.fill();
+    g.strokeStyle = 'rgba(120,104,84,.35)'; g.lineWidth = 2; for (let y = 60; y < 630; y += 13) { g.beginPath(); g.moveTo(128, y); g.lineTo(62, y - 44); g.moveTo(128, y); g.lineTo(176, y - 40); g.globalCompositeOperation = 'source-atop'; g.stroke(); } g.globalCompositeOperation = 'source-over'; g.strokeStyle = '#a58c66'; g.lineWidth = 9; g.beginPath(); g.moveTo(128, 30); g.lineTo(128, 730); g.stroke(); g.fillStyle = '#241509'; g.beginPath(); g.moveTo(122, 706); g.lineTo(134, 706); g.lineTo(128, 764); g.fill(); });
+  const qg = new THREE.PlaneGeometry(.72, 2.16, 4, 14), qp = qg.attributes.position; for (let i = 0; i < qp.count; i++) { const x = qp.getX(i), u = qp.getY(i) / 2.16 + .5; qp.setZ(i, .06 + u * u * .42 - x * x * .6); qp.setX(i, x + u * u * .16); } qg.computeVertexNormals();
+  const feather = add(qg, new THREE.MeshStandardMaterial({ map: quill, side: THREE.DoubleSide, alphaTest: .4, alphaToCoverage: true, roughness: 1 }), .98, -.28, .1, scroll); feather.rotation.z = -.42; feather.userData.id = 'dsub'; place(); poke();
+});
+
+let open = 0, side = 1, watch = false, mx = 0, my = 0, busyTill = 0; const poke = (ms = 1600) => busyTill = Math.max(busyTill, performance.now() + ms);
+const names = ['Open the magazine', 'Letter and contents', 'Shadow of the Colossus', 'The essay', 'Final Fantasy VII', 'The next issue', 'Close the magazine'], phone = () => innerWidth < innerHeight * .95;
+const label = () => { $('go').textContent = watch ? 'Back to the magazine' : names[open]; $('pv').hidden = $('nx').hidden = watch; $('yt').hidden = !watch; };
+$('yt').href = LINKS.youtube; const set = (n, s = 0) => { if (n !== open && n >= 0 && n <= N) { snd('page'); ev(open === 0 && n > 0 ? 'magazine_open' : 'magazine_page', { page: names[n], place: here }); } open = Math.max(0, Math.min(N, n)); side = s; watch = false; playing = false; leaves.forEach(l => l.to = l.i < open ? 1 : 0); label(); poke(3000); };
+const video = on => { snd('shutter'); if (on) ev('video_open', { place: here }); watch = playing = on; label(); poke(3000); };
+const step = d => { if (watch) return video(false); if (phone() && open > 0 && open < N) { if (d > 0 && !side) return set(open, 1); if (d < 0 && side) return set(open, 0); } set(open + d, d < 0 && phone() ? 1 : 0); };
+$('nx').onclick = () => step(1); $('pv').onclick = () => step(-1); $('go').onclick = () => watch ? video(false) : set(open === 0 ? 1 : open === N ? 0 : open + 1); $('vb').onclick = () => video(true); $('cb').onclick = () => set(1, 1);
+const dlg = () => document.querySelector('dialog[open]');
+addEventListener('keydown', e => { if (dlg()) return; if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === 'Escape' && watch) video(false); });
+let wl = 0; addEventListener('wheel', e => { const n = Date.now(); if (n - wl < 750 || Math.abs(e.deltaY) < 8 || dlg()) return; wl = n; step(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+const rc = new THREE.Raycaster(), hit = e => { rc.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); return rc.intersectObjects([...leaves.flatMap(l => [l.A, l.B]), ...(scroll ? [scroll, ...scroll.children] : []), ...room.cam.children])[0]; };
+let dx = null; addEventListener('pointermove', e => { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; poke(900); if (dx == null && e.target === C) C.style.cursor = hit(e) ? 'pointer' : 'grab'; });
+C.addEventListener('pointerdown', e => dx = e.clientX); C.addEventListener('pointercancel', () => dx = null);
+C.addEventListener('pointerup', e => { const d = e.clientX - dx; dx = null; if (Math.abs(d) > 40) return step(d < 0 ? 1 : -1); const h = hit(e); if (!h) return watch && video(false); const id = h.object.userData.id;
+  if (id === 'video') { if (!watch) video(true); return; } if (id) return show(id); if (watch) return video(false);
+  const u = h.uv, right = h.point.x > 0; if (open === 1 && right) { const k = [.275, .385, .497, .607, 1].findIndex(v => 1 - u.y < v); return set(...[[2, 0], [3, 1], [4, 0], [4, 1], [5, 1]][k < 0 ? 4 : k]); }
+  if (open === 3 && right && 1 - u.y > .2 && 1 - u.y < .9) return show('dsub'); if (open === 5 && right) return show('dsub'); if (open === N) { ev('click_evenrift', { link_text: 'Back cover', section: 'magazine' }); return window.open(LINKS.evenrift, '_blank', 'noopener'); } step(right ? 1 : -1); });
+
+// Where everything sits, for wide and tall screens
+const place = () => { const ph = phone(); room.table.position.y = ph ? -2.2 : 0;
+  room.cam.position.set(ph ? .86 : 4.25, ph ? -4 : -.9, 0); room.cam.rotation.z = ph ? -.1 : -.26; room.cam.scale.setScalar(ph ? .46 : .74);
+  // the opening: far off to the right on wide screens, straight ahead on phones; the sun always comes through it
+  const wx = ph ? 1.8 : 8, wy = 20; room.room.position.set(wx, wy, room.FLOOR); room.room.rotation.z = ph ? -.1 : -.24;
+  room.sun.target.position.set(0, 1.5, 0); room.sun.position.set((wx + 1.5) * 2, wy * 2, 13);
+  room.lamp.position.set(ph ? -1.85 : -4.1, ph ? 1.7 : 1.5, 0); room.lamp.scale.setScalar(ph ? .8 : .92);
+  if (!scroll) return; scroll.rotation.set(ph ? .5 : .34, 0, ph ? .03 : .12); scroll.position.set(ph ? -.86 : -4.2, ph ? -4.05 : -1.65, ph ? .3 : .36); scroll.scale.setScalar(ph ? .5 : .78); };
+const size = () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); place(); poke(); }; addEventListener('resize', size); 
+const cp = new THREE.Vector3(0, -13, 6.4), lk = new THREE.Vector3(0, 1.5, 2.4), a = new THREE.Vector3(), b = new THREE.Vector3(), sp = new THREE.Vector3(), sn = new THREE.Vector3(); size();
+const aim = () => { const ph = phone(), o = open > 0 && open < N, T = Math.tan(cam.fov * Math.PI / 360);
+  if (watch) { room.screen.getWorldPosition(sp); sn.set(0, -1, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), room.cam.rotation.z); const k = room.cam.scale.x, d = Math.max(2.5 * k / 2 / T / cam.aspect, 2.25 * k / 2 / T); a.copy(sp).addScaledVector(sn, d); a.z += .12 * d; b.copy(sp); return; }
+  // closed: sit back and take in the room. Open: lean over the page to read.
+  const need = w => w / 2 / T / cam.aspect;
+  if (o) { const x = ph ? (side ? 1.5 : -1.5) : 0, d = ph ? need(3.3) : Math.max(6.5, need(7)); a.set(x + (ph ? 0 : mx * .25), -.25 - d * .66, d * .75); b.set(x, ph ? -.55 : -.32, 0); }
+  else { const d = ph ? need(4.5) : Math.max(12.2, need(12.4)); a.set(ph ? 0 : .2 + mx * .7, -d * .9 - .6, 1 + d * .4 - my * .3); b.set(ph ? 0 : .2, 0, ph ? .5 : 1.95); } };
+
+// Draw only as often as needed: full speed while something moves, about 24 a second for the breeze, and less detail if the device struggles
+let clock = 0, last = 0, slow = 0, level = 0, films = 0, off = false;
+const frame = dt => { clock += dt; let moving = false; leaves.forEach(l => { const d = l.to - l.t; if (Math.abs(d) > .0005) { moving = true; l.t += still ? d : Math.sign(d) * Math.min(Math.abs(d), dt * 1.1 * (.35 + Math.sin(Math.PI * Math.min(.96, Math.max(.04, l.t))))); } else l.t = l.to; if (l.shape !== l.t + (open > 0)) { bend(l); l.shape = l.t + (open > 0); } });
+  const e = still ? 1 : 1 - Math.pow(.03, dt), sx = (open === 0 ? -1.5 : open === N ? 1.5 : 0); mag.position.x += (sx - mag.position.x) * e; aim(); cp.lerp(a, e); lk.lerp(b, e); { const lean = open > 0 && open < N ? 0 : LEAN; stand.rotation.x += (lean - stand.rotation.x) * e; stand.position.y += ((lean ? -2.2 : -2.3) - stand.position.y) * e; prop.visible = stand.rotation.x > .3; } cam.position.copy(cp); cam.up.set(0, 0, 1); cam.lookAt(lk);
+  if (moving) poke(300); if (!still || clock < .1) room.move(clock);
+  if (clock - films > (playing ? .04 : .1) || clock < .5) { films = clock; const t = still ? 0 : clock; drawScreen(t); if (open > 1 && open < 5 || clock < .5) drawPage(t); }
+  R.render(S, cam); };
+const lighter = () => { level++; if (level === 1) R.setPixelRatio(ratio = Math.min(ratio, 1)); if (level === 2) { room.sun.shadow.mapSize.set(1024, 1024); if (room.sun.shadow.map) { room.sun.shadow.map.dispose(); room.sun.shadow.map = null; } R.setPixelRatio(ratio * .75); } if (level === 3) { R.shadowMap.autoUpdate = false; } size(); };
+const setHour = keepTime(s => { room.light(s); poke(); });
+ev('place_view', { place: here }); let shown = false; const tick = ms => { if (off) return; requestAnimationFrame(tick); if (left > 0 || !scroll || !pic.naturalWidth) return; const gap = ms - last; if (ms > busyTill && !playing) { if (still && shown) return; if (gap < 40) return; } last = ms; frame(Math.min(.05, gap / 1000));
+  if (!shown) { shown = true; $('ld').style.opacity = 0; setTimeout(() => $('ld').remove(), 700); poke(4000); return; }
+  if (ms < busyTill && level < 3) { slow = slow * .94 + Math.min(gap, 200) * .06; if (slow > 30) { slow = 8; lighter(); } } };
+requestAnimationFrame(tick);
+window.__m = { set, video, frame, R, hour: setHour, get level() { return level; }, stop() { off = true; }, run(s) { for (let i = 0; i < s * 12; i++) { const r = R.render; if (i < s * 12 - 1) R.render = () => { }; frame(1 / 12); R.render = r; } } };
+} }</script></body></html>

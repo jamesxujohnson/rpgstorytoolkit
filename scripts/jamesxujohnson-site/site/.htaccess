@@ -10,8 +10,11 @@ RewriteRule ^(.*)$ https://jamesxujohnson.com/$1 [R=301,L]
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
+  # Only this site's own code, Google Analytics, and the newsletter sign-up function
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.google-analytics.com https://www.googletagmanager.com; font-src 'self'; media-src 'self'; connect-src 'self' https://pkhqngaovzxvphtrpvdp.supabase.co https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+  Header always set Strict-Transport-Security "max-age=31536000"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-  <FilesMatch "\.(woff2|webp|png|jpg|svg)$">
+  <FilesMatch "\.(woff2|webp|png|jpg|svg|js|css)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
   <FilesMatch "\.(html|txt|xml)$">

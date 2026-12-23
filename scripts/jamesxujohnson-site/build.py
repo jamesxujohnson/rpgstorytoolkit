@@ -8,7 +8,7 @@ Source of truth for the site since 13 Dec 2026 (before that it lived only on the
 English is at /, the other languages at /<lang>/ (strings in i18n.py). Never hand-edit site/.
 Upload with upload.sh (see README.md); it never deletes server files.
 """
-import html, json, os, re, shutil, sys
+import hashlib, html, json, os, re, shutil, sys
 from i18n import LANGS, LANG_NAMES, HTML_LANG, OG_LOCALE, RTL, T
 from gear_data import GEAR_PATH, GEAR_LASTMOD, AMAZON_TAG, GEAR, G, SECTIONS, FAVOURITES, HOTSPOTS, HISTORY
 
@@ -21,7 +21,7 @@ THEME_KEY = 'jxj_theme'
 LANG_KEY = 'jxj_lang'
 EMAIL = 'hello@evenrift.com'
 YEAR = 2026
-LASTMOD = '2026-12-16'
+LASTMOD = '2026-12-23'
 V = '20261213'  # cache-buster for CSS-referenced assets
 
 URL = {
@@ -174,18 +174,9 @@ footer a,footer button.lnk{color:inherit;text-decoration:underline;text-underlin
 
 # ---------- scripts ----------
 def head_boot(lang):
-    """Runs before paint: theme (dark by default) and, on the English home only, a one-time language redirect."""
-    redirect = ''
-    if lang == 'en':
-        others = [l for l in LANGS if l != 'en']
-        redirect = (
-            "try{if(location.pathname==='/'&&!localStorage.getItem('" + LANG_KEY + "')){"
-            "var L=" + json.dumps(others) + ";var n=(navigator.languages&&navigator.languages[0])||navigator.language||'';"
-            "n=n.toLowerCase().split('-')[0];"
-            "if(L.indexOf(n)>-1){localStorage.setItem('" + LANG_KEY + "',n);location.replace('/'+n+'/');}}}catch(e){}"
-        )
+    """Runs before paint: theme (dark by default)."""
     return ("<script>(function(){var d=document.documentElement;try{if(localStorage.getItem('" + THEME_KEY + "')==='light')d.setAttribute('data-theme','light');}catch(e){}"
-            "})();" + redirect + "</script>")
+            "})();</script>")
 
 
 def gtag_head():
@@ -614,6 +605,68 @@ def gear(lang):
     return head(lang, g['title'], g['desc'], url, HOME_CSS + GEAR_CSS, path=GEAR_PATH, ld=ld) + body
 
 
+# ---------- the magazine (English home, since 23 Dec 2026) ----------
+# mag/ holds the pages and scripts, mag/art/ the pictures. They are served from one folder whose name
+# carries a hash of its contents, so browsers can keep them for a month and still get every update.
+MAG = os.path.join(HERE, 'mag')
+MAG_TITLE = 'James Xu-Johnson · story games worth keeping'
+MAG_DESC = ('A 3D magazine about the story-driven games that stayed with me, by James Xu-Johnson, the solo developer of Evenrift. '
+            'No paid placement, no voting, and the next one sent by letter.')
+PLACES = {  # path: (source, place, title, description)
+  '': ('world.html', '', MAG_TITLE, MAG_DESC),
+  'room/': ('room.html', 'room', 'The quiet room · James Xu-Johnson', MAG_DESC),
+  'road/': ('road.html', 'road', 'The road · James Xu-Johnson', 'Drive past the story games that made me: Shadow of the Colossus, Final Fantasy VII and XII, Monster Hunter.'),
+  'map/': ('map.html', 'map', 'The map · James Xu-Johnson', 'A star map of the story games I love, and the reasons they lead to each other.'),
+  'read/': ('read.html', 'read', 'Kept, issue one · James Xu-Johnson', 'Story games worth keeping, chosen by James Xu-Johnson: Shadow of the Colossus, ICO, Final Fantasy VII and XII, Monster Hunter and Crisis Core.'),
+}
+
+
+def mag_script(name):
+    s = open(os.path.join(MAG, name), encoding='utf-8').read()
+    if name == 'ui.js':
+        links = {**URL, 'rpgst': 'https://rpgstorytoolkit.com/?ref=8UVNVJ6F', 'email': 'mailto:' + EMAIL}
+        s = s.replace('/*LINKS*/', json.dumps(links)[1:-1]).replace('/*LANGS*/', json.dumps([[l, LANG_NAMES[l]] for l in LANGS if l != 'en'], ensure_ascii=False)[1:-1])
+    return s
+
+
+def mag_files():
+    out = {n: mag_script(n).encode() for n in sorted(os.listdir(MAG)) if n.endswith(('.js', '.css'))}
+    for n in sorted(os.listdir(os.path.join(MAG, 'art'))):
+        out[n] = open(os.path.join(MAG, 'art', n), 'rb').read()
+    return out
+
+
+def mag_dir():
+    h = hashlib.sha256()
+    for n, b in mag_files().items():
+        h.update(n.encode() + b)
+    return 'assets/mag-' + h.hexdigest()[:8] + '/'
+
+
+def mag_page(path):
+    src, place, title, desc = PLACES[path]
+    canonical = SITE + '/' + ('read/' if path == 'read/' else '')  # the places are one page seen in different rooms
+    top = head('en', title, desc, canonical, '', seo=True, ld=None if path != 'read/' else '').replace(head_boot('en'), '', 1)
+    if path == 'read/':
+        top = top.replace(alternates(''), '', 1).replace('og:type" content="profile"', 'og:type" content="article"', 1)
+    top = top.replace('/assets/img/og.jpg', '/assets/img/og-kept.jpg').replace('James Xu-Johnson: Evenrift and RPG Story Toolkit', 'A magazine called Kept on the seat of an empty train crossing the sea at dusk')
+    top = re.sub(r'<style>.*?</style></head>$', '', top, flags=re.S)  # these pages have their own look
+    top = top.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">' + f'<base href="/{mag_dir()}">', 1)
+    top += '<link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="ui.css">'
+    body = open(os.path.join(MAG, src), encoding='utf-8').read()
+    style, body = body.split('</style>', 1)
+    body = body.replace('<body>', '').replace('</body></html>', '').strip()
+    known = f'<script>window.PLACE={json.dumps(place)}</script>' if place else ''
+    links = ''.join(f'<a href="{esc(u)}" rel="me noopener">{n}</a>' for n, u in [('Evenrift', URL['evenrift']), ('RPG Story Toolkit', 'https://rpgstorytoolkit.com/?ref=8UVNVJ6F'), ('YouTube', URL['youtube']), ('Bluesky', URL['bluesky']), ('X', URL['x']), ('Threads', URL['threads']), ('Newsletter', URL['substack']), ('Gear I use', '/gear/'), ('Privacy', '/privacy.html')])
+    if path == 'read/':
+        body, extra = body.replace('<!--LINKS-->', f'<div class="fl">{links}</div>'), ''
+    else:  # the same words for screen readers, search engines and browsers without scripts
+        extra = (f'<a class="skip" href="/read/">Read it as an ordinary page</a><div class="sr"><h1>{esc(title)}</h1><p>{esc(desc)}</p></div>'
+                 f'<noscript><style>#ld{{display:none}}.ns{{position:relative;z-index:50;max-width:560px;margin:15vh auto;padding:0 24px;font-size:19px}}.ns a{{display:inline-block;margin:8px 18px 0 0}}</style>'
+                 f'<div class="ns"><h2>James Xu-Johnson</h2><p>{esc(desc)}</p><p><a href="/read/">Read the magazine as an ordinary page</a></p>{links}</div></noscript>')
+    return top + style + '</style></head><body>' + known + extra + '\n' + body + '\n</body></html>\n'
+
+
 def not_found():
     t = T['en']
     css = HOME_CSS + ".nf{padding-top:16vh}.nf p{color:var(--text2);margin:0 auto 24px;max-width:380px}.btn{display:inline-block;background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:99px;font-weight:600}"
@@ -641,24 +694,29 @@ def privacy():
     body = f"""<body>{theme_btn(t)}<header class="top"><div><a href="/">&larr; James Xu-Johnson</a></div></header>
 <main class="doc">
 <h1>Privacy</h1>
-<p class="upd">Last updated: 13 December 2026</p>
-<p>jamesxujohnson.com is the personal site of James Xu-Johnson, a solo game developer. It's a single page of links, in eight languages. This page explains what it collects. Questions: {e}.</p>
+<p class="upd">Last updated: 23 December 2026</p>
+<p>jamesxujohnson.com is the personal site of James Xu-Johnson, a solo game developer. It's a magazine about story games, with a page of links in seven other languages. This page explains what it collects. Questions: {e}.</p>
 <h2>Analytics</h2>
 <p>We use Google Analytics 4 to count visits and see which links get clicked. If you're in the UK, the EU/EEA or Switzerland, it runs in a cookieless mode until you accept: it still receives a basic page view, but no cookie is stored and you aren't recognised next time. Everywhere else it sets its usual cookies (<code>_ga</code> and <code>_ga_*</code>) by default so repeat visits can be counted, and you can switch them off with No thanks in the banner or Decline below. Google keeps this data for 14 months. Advertising features are always off, and nothing you type or any personal detail is sent to analytics.</p>
+<h2>The newsletter</h2>
+<p>If you subscribe, your email address goes through our sign-up function (hosted by Supabase) to Substack, which sends the Evenrift newsletter and keeps the list. We don't store the address anywhere else or use it for anything else. Every email has an unsubscribe link.</p>
 <h2>Saved in your browser</h2>
-<p>The site saves three small settings in your browser's local storage. They never leave your device:</p>
+<p>The site saves a few small settings in your browser's local storage. They never leave your device:</p>
 <ul><li><code>{CONSENT_KEY}</code>: your analytics choice, so the banner doesn't keep asking.</li>
 <li><code>{THEME_KEY}</code>: light or dark mode, if you switch.</li>
-<li><code>{LANG_KEY}</code>: the language you picked.</li></ul>
+<li><code>{LANG_KEY}</code>: the language you picked.</li>
+<li><code>jxj_place</code> and <code>jxj_sound</code>: the place you last read in, and whether sound is on.</li>
+<li>An email address you've started typing is kept until you close the tab, so you don't have to type it twice.</li></ul>
 <h2>Other services</h2>
 <ul><li>SiteGround hosts the site and keeps standard server logs.</li>
 <li>The fonts and images are served from this site itself, so no font service sees your visit.</li></ul>
 <p>The links to social networks, Substack, itch.io and the two project sites only take you there if you click them. Those sites have their own privacy policies.</p>
+<p>The light in the magazine follows your time of day. It's worked out on your own device from its clock and time zone; your location is never asked for or sent.</p>
 <h2>Your cookie choice</h2>
 <p>You can change it here:</p>
 <p><button type="button" id="accept">Accept analytics cookies</button><button type="button" id="decline">Decline</button><br><span id="choice" aria-live="polite"></span></p>
 <h2>Your rights</h2>
-<p>Under UK and EU data protection law you can ask what we hold about you and ask for it to be corrected or deleted. The site holds nothing that identifies you; the only data is the analytics described above, which isn't tied to your name. Email {e} with any request. You can also complain to the UK Information Commissioner's Office.</p>
+<p>Under UK and EU data protection law you can ask what we hold about you and ask for it to be corrected or deleted. Apart from the newsletter list, if you join it, the site holds nothing that identifies you; the analytics described above aren't tied to your name. Email {e} with any request. You can also complain to the UK Information Commissioner's Office.</p>
 <h2>Changes</h2>
 <p>If this changes, the date at the top will change with it.</p>
 </main>
@@ -688,8 +746,11 @@ RewriteRule ^(.*)$ https://jamesxujohnson.com/$1 [R=301,L]
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
+  # Only this site's own code, Google Analytics, and the newsletter sign-up function
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.google-analytics.com https://www.googletagmanager.com; font-src 'self'; media-src 'self'; connect-src 'self' https://pkhqngaovzxvphtrpvdp.supabase.co https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+  Header always set Strict-Transport-Security "max-age=31536000"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-  <FilesMatch "\\.(woff2|webp|png|jpg|svg)$">
+  <FilesMatch "\\.(woff2|webp|png|jpg|svg|js|css)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
   <FilesMatch "\\.(html|txt|xml)$">
@@ -728,6 +789,10 @@ def sitemap():
   </url>""" for l in LANGS)
     urls += f"""
   <url>
+    <loc>{SITE}/read/</loc>
+    <lastmod>{LASTMOD}</lastmod>
+  </url>
+  <url>
     <loc>{SITE}/privacy.html</loc>
     <lastmod>{LASTMOD}</lastmod>
   </url>"""
@@ -737,7 +802,11 @@ def sitemap():
 def llms():
     return f"""# James Xu-Johnson
 
-> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is his link page, in English, Chinese, Spanish, German, Portuguese, Hindi, Arabic and Japanese.
+> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is Kept, his 3D magazine about story-driven games worth keeping: his own picks, no paid placement and no voting. A link page is also available in Chinese, Spanish, German, Portuguese, Hindi, Arabic and Japanese.
+
+## The magazine
+
+- [Kept, issue one]({SITE}/read/): the whole issue as plain text. Shadow of the Colossus, ICO, Final Fantasy VII and XII, Monster Hunter, Crisis Core.
 
 ## Projects
 
@@ -785,8 +854,14 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     for l in LANGS:
-        write(('' if l == 'en' else l + '/') + 'index.html', home(l))
+        if l != 'en':
+            write(l + '/index.html', home(l))
         write(('' if l == 'en' else l + '/') + GEAR_PATH + 'index.html', gear(l))
+    for path in PLACES:
+        write(path + 'index.html', mag_page(path))
+    os.makedirs(os.path.join(OUT, mag_dir()))
+    for name, data in mag_files().items():
+        open(os.path.join(OUT, mag_dir(), name), 'wb').write(data)
     write('404.html', not_found())
     write('privacy.html', privacy())
     write('.htaccess', HTACCESS)

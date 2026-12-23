@@ -1,6 +1,10 @@
 # James Xu-Johnson
 
-> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is his link page, in English, Chinese, Spanish, German, Portuguese, Hindi, Arabic and Japanese.
+> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is Kept, his 3D magazine about story-driven games worth keeping: his own picks, no paid placement and no voting. A link page is also available in Chinese, Spanish, German, Portuguese, Hindi, Arabic and Japanese.
+
+## The magazine
+
+- [Kept, issue one](https://jamesxujohnson.com/read/): the whole issue as plain text. Shadow of the Colossus, ICO, Final Fantasy VII and XII, Monster Hunter, Crisis Core.
 
 ## Projects
 

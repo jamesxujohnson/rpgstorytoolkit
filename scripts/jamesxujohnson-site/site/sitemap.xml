@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://jamesxujohnson.com/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -15,7 +15,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/zh/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -28,7 +28,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/es/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -41,7 +41,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/de/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -54,7 +54,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/pt/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -67,7 +67,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/hi/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -80,7 +80,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/ar/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -93,7 +93,7 @@
   </url>
   <url>
     <loc>https://jamesxujohnson.com/ja/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jamesxujohnson.com/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://jamesxujohnson.com/zh/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://jamesxujohnson.com/es/"/>
@@ -209,7 +209,11 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jamesxujohnson.com/gear/"/>
   </url>
   <url>
+    <loc>https://jamesxujohnson.com/read/</loc>
+    <lastmod>2026-12-23</lastmod>
+  </url>
+  <url>
     <loc>https://jamesxujohnson.com/privacy.html</loc>
-    <lastmod>2026-12-16</lastmod>
+    <lastmod>2026-12-23</lastmod>
   </url>
 </urlset>
