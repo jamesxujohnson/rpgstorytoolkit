@@ -10,7 +10,7 @@ export type UiIconName =
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
   | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check"
   | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid"
-  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine" | "move" | "gift" | "link" | "keyboard" | "book" | "mail";
+  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine" | "move" | "gift" | "link" | "keyboard" | "book" | "mail" | "columns";
 
 const P: Record<UiIconName, React.ReactNode> = {
   save: (
@@ -39,6 +39,12 @@ const P: Record<UiIconName, React.ReactNode> = {
     </>
   ),
   eye: <path d="M2.1 12.3a1 1 0 0 1 0-.7 10.8 10.8 0 0 1 19.8 0 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-19.8 0ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />,
+  columns: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18M15 3v18" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   conditions: (
     <>

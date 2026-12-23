@@ -3,6 +3,7 @@
 // nothing marked redacted, no private pin note and no secret pin ever leaves the
 // author's project through this function.
 import type { Collection, CollectionRow, EntityLink, Id, Project, WikiFieldVisibility } from "../types";
+import { descriptionHiddenOnWiki } from "../columnVisibility";
 import { REDACT_CHAR, redactForWiki } from "./redact";
 
 // Copy of a world-map pin without its private note.
@@ -25,7 +26,7 @@ function makeDescriber() {
   return (c: Collection, r: CollectionRow) => {
     let hit = cache.get(r);
     if (!hit) {
-      const enabled = c.descriptionEnabled !== false;
+      const enabled = !descriptionHiddenOnWiki(c);
       const plain = String(r.values?.description ?? "");
       if (!enabled) hit = { rich: "", text: "", links: [] };
       else {
@@ -39,8 +40,8 @@ function makeDescriber() {
 }
 
 // A property's wiki visibility for one record: the record's own setting, else the
-// column's, else shown. The ID, Name and Description fields can't be hidden this way
-// (the Description has in-text redaction instead).
+// column's, else shown. ID and Name can't be hidden this way; the Description is shown
+// or hidden for the whole table (descriptionHiddenOnWiki) and has in-text redaction.
 export const fieldVisibility = (c: Collection, r: CollectionRow, fieldId: string): WikiFieldVisibility => {
   if (fieldId === "id" || fieldId === "name" || fieldId === "description") return "shown";
   return r.wikiCells?.[fieldId] ?? c.wikiFields?.[fieldId] ?? "shown";
@@ -91,7 +92,7 @@ export function buildWikiSnapshot(p: Project, docIds: Id[], colIds: Id[]) {
       folderPath: c.folderPath ?? [],
       // The Description renders as the page body, not in the field list.
       schema: publicSchema(c).filter((f) => f.id !== "description"),
-      descriptionEnabled: c.descriptionEnabled !== false,
+      descriptionEnabled: !descriptionHiddenOnWiki(c),
       rows: (c.rows ?? []).map((r) => {
         const d = describe(c, r);
         return {

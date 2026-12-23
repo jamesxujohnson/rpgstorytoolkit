@@ -152,7 +152,8 @@ import { WikiStatusLine, WikiStatusPill } from "./wiki/WikiStatusPill";
 import { wikiStatus } from "./wiki/wikiStatus";
 import { redactForWiki } from "./wiki/redact";
 import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
-import { TableFind, TableShowMenu, TableColorButton, ColumnMenuButton, SortMark } from "./TableToolbar";
+import { descriptionHiddenOnWiki, loadColumnSettings, visibleFields, withColumnHidden, withColumnWikiVisibility } from "./columnVisibility";
+import { TableFind, TableColumnsMenu, TableColorButton, ColumnMenuButton, SortMark } from "./TableToolbar";
 import { cellKindOf, cellMove, moveCellFocus, type CellMove } from "./tableCells";
 import { EMPTY_TABLE_VIEW, canReorder, visibleRows, type TableViewState } from "./tableView";
 import { LANGS, useLang } from "./i18n";
@@ -2870,17 +2871,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
   }, []);
 
-  const toggleCollectionDescriptionEnabled = useCallback((collectionId: Id) => {
-    setProject((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        collections: prev.collections.map((c) =>
-          c.id === collectionId ? { ...c, descriptionEnabled: !(c.descriptionEnabled !== false) } : c
-        ),
-      };
-    });
-  }, []);
+  // View only: what the author sees in this table. The wiki has its own setting
+  // (setColumnWikiVisibility), so hiding a column here never changes the wiki.
+  const setColumnHidden = (collectionId: Id, fieldId: Id, hide: boolean) => {
+    if (hide && tableViews[collectionId]?.sort?.fieldId === fieldId) patchTableView(collectionId, { sort: null });
+    setProject((prev) => prev && ({
+      ...prev,
+      collections: prev.collections.map((c) => (c.id === collectionId ? withColumnHidden(c, fieldId, hide) : c)),
+    }));
+  };
 
   // Recursive folder tree for documents, flattened to visible rows (respects collapse).
   const documentTreeRows = useMemo(() => {
@@ -3747,7 +3746,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         color: String(c?.color ?? getDefaultColor(0)),
         kind: (c?.kind === "characters" ? "characters" : "generic") as "characters" | "generic",
         assetsEnabled: c?.assetsEnabled !== false,
-        descriptionEnabled: c?.descriptionEnabled !== false,
+        // Hidden columns (view) and wiki visibility; both must survive a reload.
+        ...loadColumnSettings(c),
         schema,
         rows: (Array.isArray(c?.rows) ? c.rows : []).map((r: any) => ({
           ...r,
@@ -5959,7 +5959,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const w = p.view?.wiki;
     // Desktop refreshes the public wiki after each push to the web copy instead
     // (the snapshot needs the web file paths, and the files must be uploaded).
-    if (isDesktop || !wikiRowId || !w?.published) return;
+    // The ref, not the state: Ctrl+S and autosave can hold an older copy of this function,
+    // which after a first publish still saw "no wiki" and left the live wiki out of date.
+    if (isDesktop || !wikiRowIdRef.current || !w?.published) return;
 
     pendingWikiSnapshotRef.current = p;
     if (wikiSnapshotSyncTimerRef.current != null) return;
@@ -9782,11 +9784,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         ...prev,
         collections: prev.collections.map((c) => {
           if (c.id !== collectionId) return c;
-          const next = { ...(c.wikiFields ?? {}) };
-          if (!vis || vis === "shown") delete next[fieldId]; else next[fieldId] = vis;
-          const { wikiFields: _drop, ...rest } = c;
-          void _drop;
-          return Object.keys(next).length ? { ...rest, wikiFields: next } : rest;
+          return withColumnWikiVisibility(c, fieldId, vis);
         }),
       };
     });
@@ -11029,7 +11027,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       })()}
 
                       {/* Description (rich) */}
-                      {rpCol?.descriptionEnabled !== false && (<>
+                      {rpCol && (<>
                       <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)" }}>{t("common.description")}</div>
                       <div style={{ flex: "1 1 auto", minHeight: 220, overflow: "hidden", display: "flex", flexDirection: "column" }}>
                         <StoryEditor
@@ -11101,7 +11099,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const activeCollection = ref && "collectionId" in ref ? project.collections.find((c) => c.id === ref.collectionId) ?? null : null;
     const showAssetBrowser = !!activeCollection && !!ref && "assets" in ref && ref.assets;
     const activeTableView: TableViewState = (activeCollection && tableViews[activeCollection.id]) || EMPTY_TABLE_VIEW;
-    const activeTableFields = activeCollection ? activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false) : [];
+    const activeTableFields = activeCollection ? visibleFields(activeCollection) : [];
     const activeTableRows = activeCollection && !showAssetBrowser ? visibleRows(activeCollection.rows, activeTableFields, activeTableView) : [];
     const tableCanReorder = canReorder(activeTableView);
     return (
@@ -11171,15 +11169,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                         total={activeCollection.rows.length}
                       />
                       <div className="tt-spacer" />
-                      <TableShowMenu
+                      <TableColumnsMenu
+                        fields={activeCollection.schema}
+                        hidden={activeCollection.hiddenColumns ?? []}
                         assets={activeCollection.assetsEnabled !== false}
-                        description={activeCollection.descriptionEnabled !== false}
+                        wiki={tableOnWiki(activeCollection) ? (id) => (id === "id" ? "hidden" : activeCollection.wikiFields?.[id] ?? "shown") : null}
                         onToggleAssets={() => toggleCollectionAssetsEnabled(activeCollection.id)}
-                        onToggleDescription={() => toggleCollectionDescriptionEnabled(activeCollection.id)}
+                        onSetHidden={(id, hide) => setColumnHidden(activeCollection.id, id, hide)}
                       />
                       <button type="button" className="tt-btn" onClick={addFieldToActiveCollection} title={t("table.addColumnTip")} data-testid="table-add-column">
                         <IconAddColumn />
-                        <span>{t("tbl.column")}</span>
+                        <span>{t("tv.addColumn")}</span>
                       </button>
                       <button type="button" className="tt-btn is-primary" data-testid="table-add-row" title={t("table.addRowTip")}
                         onClick={() => { if (activeTableView.query) patchTableView(activeCollection.id, { query: "" }); addRowToActiveCollection(); }}>
@@ -11243,7 +11243,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 </th>
                               )}
 
-                              {activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false).map((f) => (
+                              {activeTableFields.map((f) => (
                                 <th
                                   key={f.id}
                                   style={{
@@ -11257,14 +11257,15 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                     zIndex: 2,
                                   }}
                                 >
-                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                  <div className="tt-head">
                                     <div style={{ fontWeight: 800, fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{f.label}</div>
                                     {activeTableView.sort?.fieldId === f.id && (
                                       <SortMark dir={activeTableView.sort.dir} onClear={() => patchTableView(activeCollection.id, { sort: null })} />
                                     )}
-                                    {f.id !== "id" && f.id !== "name" && f.id !== "description" && (tableOnWiki(activeCollection) || !!activeCollection.wikiFields?.[f.id]) && (
+                                    {f.id !== "id" && f.id !== "name" && (tableOnWiki(activeCollection) || !!activeCollection.wikiFields?.[f.id]) && (
                                       <WikiVisibilityButton
                                         scope="column"
+                                        choices={f.id === "description" ? ["shown", "hidden"] : undefined}
                                         value={activeCollection.wikiFields?.[f.id]}
                                         onChange={(v) => setColumnWikiVisibility(activeCollection.id, f.id, v)}
                                       />
@@ -11274,6 +11275,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                       sort={activeTableView.sort?.fieldId === f.id ? activeTableView.sort.dir : null}
                                       canDelete={f.id !== "id" && f.id !== "name" && f.id !== "description"}
                                       onSort={(dir) => patchTableView(activeCollection.id, { sort: dir ? { fieldId: f.id, dir } : null })}
+                                      onHide={f.id === "name" ? undefined : () => setColumnHidden(activeCollection.id, f.id, true)}
                                       onDelete={() => deleteFieldFromCollection(activeCollection.id, f.id)}
                                     />
                                   </div>
@@ -11360,7 +11362,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                   </td>
                                 )}
 
-                                {activeCollection.schema.filter((f) => f.id !== "description" || activeCollection.descriptionEnabled !== false).map((f) => (
+                                {activeTableFields.map((f) => (
                                   <td
                                     key={f.id}
                                     data-cell={f.id}
@@ -15038,7 +15040,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               const count = (rich: unknown) => { const m = redactForWiki(rich ?? "", "", []); n += m.redactedCount; sp += m.spoilerCount; };
               for (const d of project.documents) if (wikiDraftDocIds.includes(d.id)) count((d as any).richContent);
               for (const c of project.collections) {
-                if (!wikiDraftColIds.includes(c.id) || c.descriptionEnabled === false) continue;
+                if (!wikiDraftColIds.includes(c.id) || descriptionHiddenOnWiki(c)) continue;
                 for (const r of c.rows) if (r.descriptionRich) count(r.descriptionRich);
               }
               return (

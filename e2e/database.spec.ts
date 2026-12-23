@@ -57,9 +57,9 @@ test("the table toolbar finds, sorts, hides columns and sets the colour", async 
   await page.getByTestId("column-sorted").click();
   await expect(page.getByTestId("column-sorted")).toHaveCount(0);
 
-  // Show menu hides the Assets column; the colour popover sets the table colour.
-  await page.getByTestId("table-show").click();
-  await page.getByTestId("table-show-assets").click();
+  // Columns menu hides the Assets column; the colour popover sets the table colour.
+  await page.getByTestId("table-columns").click();
+  await page.getByTestId("table-column-assets").click();
   await page.keyboard.press("Escape");
   await expect(page.locator("th", { hasText: /^Assets$/ })).toHaveCount(0);
   await page.getByTestId("table-color").click();

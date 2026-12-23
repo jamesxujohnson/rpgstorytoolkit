@@ -54,6 +54,7 @@ const en: Record<string, HelpArticleText> = {
       { h: "Work with it" },
       { list: [
         "**Find in table** filters by any word; a column's **⋯** sorts it. Neither changes the saved order.",
+        "**Columns** (or **⋯** → Hide from this table) tidies your own view. It never changes the wiki, the record's page or your game files.",
         "Point at a row and press **Open** (or **Ctrl/⌘+Enter** in a cell) for a full page with every property and a rich description.",
         "Move like in a spreadsheet: **Enter** or **↓** goes to the row below, **Shift+Enter** or **↑** above, **Tab** to the next cell, **Esc** leaves the cell.",
         "The **Assets** column holds each record's images, sprites, audio and 3D models.",
@@ -138,7 +139,7 @@ const en: Record<string, HelpArticleText> = {
       ] },
       { list: [
         "**Redact** text in the editor to keep it off the wiki completely; **Spoiler** shows it blurred until clicked.",
-        "The eye button on a column or property shows, redacts or hides it on the wiki (for example a boss's health).",
+        "The globe button on a column or property shows, redacts or hides it on the wiki (for example a boss's health).",
         "Map pins marked secret and pin notes never reach the wiki.",
       ] },
       { tip: "Publishing needs Pro. On desktop the wiki is published from your synced web copy." },

@@ -1,11 +1,12 @@
-// The table view's toolbar pieces: the find box, the "Show" menu (Assets / Description
-// columns), the table colour popover and the per-column ⋯ menu (sort, delete).
+// The table view's toolbar pieces: the find box, the "Columns" menu (which
+// columns the author sees), the table colour popover and the per-column ⋯ menu (sort, hide, delete).
 // Menus use the shared app-menu look and render in a portal so the scrolling table never clips them.
 import React from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "./i18n";
 import { menuKeyNav } from "./menuKeys";
 import { UiIcon } from "./appMenu";
+import type { CollectionField, WikiFieldVisibility } from "./types";
 import { TABLE_COLOR_PRESETS, type TableSort } from "./tableView";
 
 function usePopover(width: number, align: "start" | "end" = "start") {
@@ -101,39 +102,61 @@ export const TableFind: React.FC<{
   );
 };
 
-const ShowItem = ({ on, label, hint, onClick, testId }: { on: boolean; label: string; hint: string; onClick: () => void; testId: string }) => (
-  <button type="button" role="menuitemcheckbox" aria-checked={on} data-testid={testId}
-    className={`app-menu-item tt-item${on ? " is-active" : ""}`} onClick={onClick}>
+const ShowItem = ({ on, label, hint, onClick, testId, locked }: { on: boolean; label: string; hint?: string; onClick: () => void; testId: string; locked?: boolean }) => (
+  <button type="button" role="menuitemcheckbox" aria-checked={on} data-testid={testId} disabled={locked}
+    className={`app-menu-item tt-item${on ? " is-on" : ""}`} onClick={onClick}>
     <span className="tt-box" aria-hidden="true">{on && <Check />}</span>
-    <span className="tt-text"><span>{label}</span><small>{hint}</small></span>
+    <span className="tt-text"><span dir="auto">{label}</span>{hint && <small>{hint}</small>}</span>
   </button>
 );
 
-/** "Show" menu: turn the Assets and Description columns on or off. */
-export const TableShowMenu: React.FC<{
+/** "Columns" menu: which columns the author sees. View only; on a wiki table each row also
+ *  says how the column looks there, because the two settings are independent. */
+export const TableColumnsMenu: React.FC<{
+  fields: CollectionField[];
+  hidden: string[];
   assets: boolean;
-  description: boolean;
+  /** How a column appears on the public wiki; null when the table isn't on one. */
+  wiki: ((fieldId: string) => WikiFieldVisibility) | null;
   onToggleAssets: () => void;
-  onToggleDescription: () => void;
-}> = ({ assets, description, onToggleAssets, onToggleDescription }) => {
+  onSetHidden: (fieldId: string, hide: boolean) => void;
+}> = ({ fields, hidden, assets, wiki, onToggleAssets, onSetHidden }) => {
   const { t } = useLang();
-  const { open, pos, btnRef, popRef, toggle } = usePopover(240, "end");
-  const hiddenCount = (assets ? 0 : 1) + (description ? 0 : 1);
+  const { open, pos, btnRef, popRef, toggle } = usePopover(270, "end");
+  const isHidden = (f: CollectionField) => f.id !== "name" && hidden.includes(f.id);
+  const hiddenCount = (assets ? 0 : 1) + fields.filter(isHidden).length;
+  const showAll = () => {
+    if (!assets) onToggleAssets();
+    fields.filter(isHidden).forEach((f) => onSetHidden(f.id, false));
+  };
   return (
     <>
       <button ref={btnRef} type="button" className="tt-btn" aria-haspopup="menu" aria-expanded={open}
-        data-testid="table-show" title={t("tv.showTip")} onClick={toggle}>
-        <UiIcon name={hiddenCount ? "eyeOff" : "eye"} size={15} />
-        <span>{t("tv.show")}</span>
+        data-testid="table-columns" title={t("tv.showTip")} onClick={toggle}>
+        <UiIcon name="columns" size={15} />
+        <span>{t("tv.columns")}</span>
         {hiddenCount > 0 && <span className="tt-badge">{t("tv.hiddenN").replace("{n}", String(hiddenCount))}</span>}
         <UiIcon name="chevronDown" size={12} />
       </button>
       {open && pos && createPortal(
         <div ref={popRef} className="app-menu tt-menu" role="menu" onKeyDown={(e) => menuKeyNav(e)}
-          style={{ position: "fixed", top: pos.top, left: pos.left, right: "auto", width: 240, zIndex: 4000 }}>
-          <div className="app-menu-heading">{t("tv.columns")}</div>
-          <ShowItem on={assets} label={t("nav.assets")} hint={t("table.assetsTip")} onClick={onToggleAssets} testId="table-show-assets" />
-          <ShowItem on={description} label={t("tv.description")} hint={t("table.descTip")} onClick={onToggleDescription} testId="table-show-description" />
+          style={{ position: "fixed", top: pos.top, left: pos.left, right: "auto", width: 270, maxHeight: `calc(100vh - ${pos.top + 12}px)`, overflowY: "auto", zIndex: 4000 }}>
+          <div className="app-menu-heading">{t("tv.inTable")}</div>
+          <div className="tt-note">{t("tv.viewNote")}{wiki && <> {t("tv.viewNoteWiki")}</>}</div>
+          <ShowItem on={assets} label={t("nav.assets")} hint={t("table.assetsTip")} onClick={onToggleAssets} testId="table-column-assets" />
+          {fields.map((f) => (
+            <ShowItem key={f.id} on={!isHidden(f)} locked={f.id === "name"} label={f.label} testId={`table-column-${f.id}`}
+              hint={wiki ? t("wv.tip").replace("{v}", t(`wv.${wiki(f.id)}`)) : undefined}
+              onClick={() => onSetHidden(f.id, !isHidden(f))} />
+          ))}
+          {hiddenCount > 0 && (
+            <>
+              <div className="app-menu-sep" />
+              <button type="button" role="menuitem" className="app-menu-item" data-testid="table-columns-all" onClick={showAll}>
+                <UiIcon name="eye" size={15} /><span className="tt-grow">{t("tv.showAll")}</span>
+              </button>
+            </>
+          )}
         </div>,
         document.body,
       )}
@@ -175,14 +198,16 @@ export const TableColorButton: React.FC<{ color: string; onChange: (c: string) =
   );
 };
 
-/** Column header ⋯ menu: sort the view by this column, or delete the column. */
+/** Column header ⋯ menu: sort the view by this column, hide it from the view, or delete it. */
 export const ColumnMenuButton: React.FC<{
   label: string;
   sort: TableSort["dir"] | null;
   canDelete: boolean;
   onSort: (dir: TableSort["dir"] | null) => void;
+  /** Hides the column in the table view only; absent when it can't be hidden. */
+  onHide?: () => void;
   onDelete: () => void;
-}> = ({ label, sort, canDelete, onSort, onDelete }) => {
+}> = ({ label, sort, canDelete, onSort, onHide, onDelete }) => {
   const { t } = useLang();
   const { open, pos, btnRef, popRef, toggle, close } = usePopover(220, "end");
   const run = (fn: () => void) => { close(); fn(); };
@@ -210,9 +235,14 @@ export const ColumnMenuButton: React.FC<{
               <UiIcon name="x" size={15} /><span className="tt-grow">{t("tv.clearSort")}</span>
             </button>
           )}
+          {(onHide || canDelete) && <div className="app-menu-sep" />}
+          {onHide && (
+            <button type="button" role="menuitem" className="app-menu-item" data-testid="column-hide" onClick={() => run(onHide)}>
+              <UiIcon name="eyeOff" size={15} /><span className="tt-grow">{t("tv.hideColumn")}</span>
+            </button>
+          )}
           {canDelete && (
             <>
-              <div className="app-menu-sep" />
               <button type="button" role="menuitem" className="app-menu-item is-danger" data-testid="column-delete" onClick={() => run(onDelete)}>
                 <UiIcon name="trash" size={15} /><span className="tt-grow">{t("table.deleteColumn")}</span>
               </button>

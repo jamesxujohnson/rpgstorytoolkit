@@ -66,3 +66,60 @@ test("pages ticked for the wiki get Redact and Spoiler before the first publish"
   await expect(page.getByRole("button", { name: "Spoiler", exact: true })).toHaveCount(1);
   expect(sb.tables.public_wikis?.[0]?.published ?? false, "nothing went live").toBe(false);
 });
+
+test("hiding a column in the table and hiding it on the wiki are separate, and both survive a reload", async ({ page, sb }) => {
+  sb.signInAsPro();
+  await openApp(page);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Publish as a wiki/ }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect.poll(() => sb.tables.public_wikis[0]?.published).toBe(true);
+  await page.keyboard.press("Escape");
+
+  const openTable = () => page.getByText("Characters", { exact: true }).first().click();
+  const head = (name: string) => page.locator("th", { hasText: new RegExp(`^${name}`) });
+  type Snap = { collections: { name: string; descriptionEnabled: boolean; rows: { values: Record<string, string> }[] }[] };
+  const wikiTable = () => (sb.tables.public_wikis[0].snapshot as Snap).collections.find((c) => c.name === "Characters")!;
+  await openTable();
+
+  // Role: redacted on the wiki with the globe; still in the table.
+  await head("Role").hover();
+  await head("Role").getByTestId("wiki-visibility").click();
+  await page.getByRole("menuitemradio", { name: /^Redacted/ }).click();
+  await expect(head("Role").getByTestId("wiki-visibility")).toContainText("Redacted");
+
+  // Description: hidden in the table only, and the menu says the wiki still shows it.
+  await head("Description").hover();
+  await head("Description").getByTestId("column-menu").click();
+  await page.getByTestId("column-hide").click();
+  await expect(head("Description")).toHaveCount(0);
+  await page.getByTestId("table-columns").click();
+  await expect(page.getByTestId("table-column-description")).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByTestId("table-column-description")).toContainText("On the wiki: Shown");
+  await page.keyboard.press("Escape");
+  await saveNow(page);
+  await expect.poll(() => wikiTable().rows[0].values.role).toMatch(/^█+$/);
+  expect(wikiTable().rows[0].values.description).not.toBe("");
+
+  // After a reload and another save the wiki setting is still there (it used to be lost).
+  await page.reload();
+  await openTable();
+  await expect(head("Role").getByTestId("wiki-visibility")).toContainText("Redacted");
+  await expect(head("Description")).toHaveCount(0);
+  await page.getByTestId("table-add-row").click();
+  await saveNow(page);
+  await expect.poll(() => wikiTable().rows.length).toBe(4);
+  expect(wikiTable().rows[0].values.role).toMatch(/^█+$/);
+
+  // The other way round: back in the table, off the wiki.
+  await page.getByTestId("table-columns").click();
+  await page.getByTestId("table-columns-all").click();
+  await page.keyboard.press("Escape");
+  await head("Description").hover();
+  await head("Description").getByTestId("wiki-visibility").click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(2);
+  await page.getByRole("menuitemradio", { name: /^Hidden/ }).click();
+  await saveNow(page);
+  await expect.poll(() => wikiTable().rows[0].values.description).toBe("");
+  await expect(head("Description")).toBeVisible();
+});

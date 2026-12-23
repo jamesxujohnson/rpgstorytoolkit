@@ -1,4 +1,5 @@
-// Small eye button that sets how a table property appears on the public wiki:
+// Small globe button (globe = the public wiki everywhere in the app; the eye would read as
+// "hide this column") that sets how a table property appears on the public wiki:
 // shown, a spoiler (blurred until clicked), redacted (a black bar) or hidden. Used on a table's column headers (every
 // record) and on a record page's properties (that record only, can follow the column).
 import React from "react";
@@ -6,6 +7,9 @@ import { createPortal } from "react-dom";
 import type { WikiFieldVisibility } from "../types";
 import { useLang } from "../i18n";
 import { menuKeyNav } from "../menuKeys";
+import { UiIcon } from "../appMenu";
+
+const ALL: WikiFieldVisibility[] = ["shown", "spoiler", "redacted", "hidden"];
 
 const ICONS: Record<WikiFieldVisibility, React.ReactNode> = {
   shown: (
@@ -48,9 +52,11 @@ type Props = {
   inherited?: WikiFieldVisibility;
   /** Column level: the note under the heading says it applies to every record. */
   scope: "column" | "record";
+  /** Which settings to offer; default all four. */
+  choices?: WikiFieldVisibility[];
 };
 
-export function WikiVisibilityButton({ value, onChange, inherited, scope }: Props) {
+export function WikiVisibilityButton({ value, onChange, inherited, scope, choices = ALL }: Props) {
   const { t } = useLang();
   const [open, setOpen] = React.useState(false);
   const [pos, setPos] = React.useState<{ top: number; left: number } | null>(null);
@@ -98,7 +104,7 @@ export function WikiVisibilityButton({ value, onChange, inherited, scope }: Prop
     const col = inherited ?? "shown";
     options.push({ key: "inherit", v: undefined, text: t("wv.column").replace("{v}", label(col)), hint: t("wv.columnHint"), icon: col });
   }
-  for (const v of ["shown", "spoiler", "redacted", "hidden"] as WikiFieldVisibility[]) {
+  for (const v of choices) {
     options.push({ key: v, v, text: label(v), hint: t(`wv.${v}Hint`), icon: v });
   }
   const selected = scope === "record" ? (value === undefined ? "inherit" : value) : effective;
@@ -108,6 +114,7 @@ export function WikiVisibilityButton({ value, onChange, inherited, scope }: Prop
       <button
         ref={btnRef}
         type="button"
+        data-testid="wiki-visibility"
         className={`wv-btn is-${effective}${value !== undefined && scope === "record" ? " is-own" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -115,7 +122,8 @@ export function WikiVisibilityButton({ value, onChange, inherited, scope }: Prop
         aria-label={t("wv.tip").replace("{v}", label(effective))}
         onClick={(e) => { e.stopPropagation(); if (!open) place(); setOpen((o) => !o); }}
       >
-        <Icon v={effective} />
+        <UiIcon name="globe" size={14} />
+        {effective !== "shown" && <span className="wv-word">{label(effective)}</span>}
       </button>
       {open && pos && createPortal(
         <div
@@ -126,7 +134,7 @@ export function WikiVisibilityButton({ value, onChange, inherited, scope }: Prop
           onKeyDown={(e) => menuKeyNav(e)}
         >
           <div className="app-menu-heading">{t("wv.title")}</div>
-          <div className="wv-note">{scope === "column" ? t("wv.columnNote") : t("wv.recordNote")}</div>
+          <div className="wv-note">{t("wv.onlyWiki")}{choices === ALL && <> {scope === "column" ? t("wv.columnNote") : t("wv.recordNote")}</>}</div>
           {options.map((o) => (
             <button
               key={o.key}

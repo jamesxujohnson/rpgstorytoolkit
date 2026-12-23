@@ -53,6 +53,7 @@ const es: Record<string, HelpArticleText> = {
       { h: "Trabajar con ella" },
       { list: [
         "**Buscar en la tabla** filtra por cualquier palabra; el **⋯** de una columna la ordena. Ninguno cambia el orden guardado.",
+        "**Columnas** (o **⋯** → Ocultar en esta tabla) ordena solo tu vista. Nunca cambia la wiki, la página del registro ni los archivos del juego.",
         "Pasa el ratón por una fila y pulsa **Abrir** (o **Ctrl/⌘+Intro** en una celda) para una página completa con todas las propiedades y una descripción enriquecida.",
         "Muévete como en una hoja de cálculo: **Intro** o **↓** baja una fila, **Mayús+Intro** o **↑** sube, **Tab** pasa a la celda siguiente y **Esc** sale de la celda.",
         "La columna **Recursos** guarda las imágenes, sprites, audio y modelos 3D de cada registro.",
@@ -137,7 +138,7 @@ const es: Record<string, HelpArticleText> = {
       ] },
       { list: [
         "El texto que **ocultes** en el editor no llega nunca a la wiki; el **Spoiler** se muestra difuminado hasta hacer clic.",
-        "El botón del ojo en una columna o propiedad la muestra, oculta con barras o esconde en la wiki (por ejemplo, la vida de un jefe).",
+        "El botón del globo en una columna o propiedad la muestra, oculta con barras o esconde en la wiki (por ejemplo, la vida de un jefe).",
         "Los pines del mapa marcados como secretos y las notas de los pines nunca llegan a la wiki.",
       ] },
       { tip: "Publicar requiere Pro. En el escritorio, la wiki se publica desde tu copia sincronizada en la web." },

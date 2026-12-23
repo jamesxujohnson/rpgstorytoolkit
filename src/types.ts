@@ -80,7 +80,12 @@ export interface Collection {
   color: string; // UI + highlight color
   kind: CollectionKind;
   assetsEnabled?: boolean; // default true; when false, hide asset/profile UI for this collection
-  descriptionEnabled?: boolean; // default true; when false, hide the Description column/body
+  // Columns hidden in the author's own table view (field ids). Never affects the wiki,
+  // the record's page or engine files.
+  hiddenColumns?: string[];
+  // Mirrors wikiFields.description !== "hidden" for app versions before 0.1.27, where it
+  // hid the Description everywhere. Read and written only through columnVisibility.ts.
+  descriptionEnabled?: boolean;
   schema: CollectionField[];
   rows: CollectionRow[];
   // Public wiki: columns that are redacted or hidden for every record (field id ->

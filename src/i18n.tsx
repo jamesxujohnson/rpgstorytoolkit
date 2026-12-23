@@ -30,7 +30,7 @@ const LANG_KEY = "evenstory_lang";
 type Dict = Record<string, string>;
 const en: Dict = {
   "tc.openTip": "Open this record as a page (Ctrl/⌘+Enter). Alt+click opens it beside.",
-  "tv.find": "Find in table", "tv.count": "{n} of {m}", "tv.clear": "Clear", "tv.noMatch": "No records match “{q}”", "tv.show": "Show", "tv.showTip": "Choose which extra columns this table shows", "tv.hiddenN": "{n} hidden", "tv.columns": "Columns", "tv.description": "Description", "tv.colour": "Colour", "tv.customColour": "Custom colour…", "tv.columnMenu": "{c}: sort or delete", "tv.sortAsc": "Sort A → Z, 1 → 9", "tv.sortDesc": "Sort Z → A, 9 → 1", "tv.clearSort": "Clear sort", "tv.dragOff": "Clear the search and sort to drag rows into a new order", "tv.total": "{n} records", "tv.toolbar": "Table tools", "tv.record": "Record", "ft.string": "String (short text)", "ft.number": "Number (numeric value)", "ft.bool": "Bool (true / false)", "ft.text": "Text (long notes)",
+  "tv.find": "Find in table", "tv.count": "{n} of {m}", "tv.clear": "Clear", "tv.noMatch": "No records match “{q}”", "tv.showTip": "Choose which columns you see in this table", "tv.inTable": "Columns in this table", "tv.viewNote": "Only changes what you see here.", "tv.viewNoteWiki": "Your wiki stays the same; the globe on a column changes that.", "tv.hideColumn": "Hide from this table", "tv.showAll": "Show all columns", "tv.addColumn": "Add column", "tv.hiddenN": "{n} hidden", "tv.columns": "Columns", "tv.colour": "Colour", "tv.customColour": "Custom colour…", "tv.columnMenu": "{c}: sort, hide or delete", "tv.sortAsc": "Sort A → Z, 1 → 9", "tv.sortDesc": "Sort Z → A, 9 → 1", "tv.clearSort": "Clear sort", "tv.dragOff": "Clear the search and sort to drag rows into a new order", "tv.total": "{n} records", "tv.toolbar": "Table tools", "tv.record": "Record", "ft.string": "String (short text)", "ft.number": "Number (numeric value)", "ft.bool": "Bool (true / false)", "ft.text": "Text (long notes)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Engine files…",
   "file.exportEngine": "Engine files (ZIP)…",
@@ -118,6 +118,7 @@ const en: Dict = {
   "wiki.spoilerNote": "{n} spoilers are blurred until a reader clicks them.",
   "wiki.spoilerHint": "Use Spoiler instead for text readers can click to reveal.",
   "wv.title": "On the public wiki",
+  "wv.onlyWiki": "Only changes the wiki, not your table or game files.",
   "wv.shown": "Shown",
   "wv.shownHint": "Visitors see the value.",
   "wv.redacted": "Redacted",
@@ -465,7 +466,6 @@ const en: Dict = {
   "tbl.noTable": "No table selected",
   "tbl.noDoc": "No document selected",
   "tbl.noDataset": "No dataset selected.",
-  "tbl.column": "Column",
   "tbl.row": "Row",
   "tbl.assetsShown": "Assets: Shown",
   "tbl.assetsHidden": "Assets: Hidden",
@@ -1338,7 +1338,6 @@ const en: Dict = {
   "table.addColumnTip": "Add a column to this table",
   "table.addRowTip": "Add a row to this table",
   "table.assetsTip": "Show or hide assets for this table",
-  "table.descTip": "Show or hide the Description column and page body for this table",
   "table.profileCol": "Profile",
   "table.deleteColumn": "Delete column",
   "table.dragRow": "Drag to reorder row",
@@ -1622,7 +1621,7 @@ const en: Dict = {
 
 const zh: Dict = {
   "tc.openTip": "将此记录作为页面打开（Ctrl/⌘+Enter）。Alt+点击可在旁边打开。",
-  "tv.find": "在表中查找", "tv.count": "{n} / {m}", "tv.clear": "清除", "tv.noMatch": "没有记录匹配“{q}”", "tv.show": "显示", "tv.showTip": "选择此表显示哪些附加列", "tv.hiddenN": "已隐藏 {n}", "tv.columns": "列", "tv.description": "描述", "tv.colour": "颜色", "tv.customColour": "自定义颜色…", "tv.columnMenu": "{c}：排序或删除", "tv.sortAsc": "排序 A → Z，1 → 9", "tv.sortDesc": "排序 Z → A，9 → 1", "tv.clearSort": "取消排序", "tv.dragOff": "清除搜索和排序后才能拖动行调整顺序", "tv.total": "{n} 条记录", "tv.toolbar": "数据表工具", "tv.record": "记录", "ft.string": "字符串（短文本）", "ft.number": "数字（数值）", "ft.bool": "布尔（真 / 假）", "ft.text": "文本（长备注）",
+  "tv.find": "在表中查找", "tv.count": "{n} / {m}", "tv.clear": "清除", "tv.noMatch": "没有记录匹配“{q}”", "tv.showTip": "选择你在此表中看到的列", "tv.inTable": "此表中的列", "tv.viewNote": "只影响你在这里看到的内容。", "tv.viewNoteWiki": "百科不受影响；要更改百科，请使用列上的地球图标。", "tv.hideColumn": "在此表中隐藏", "tv.showAll": "显示所有列", "tv.addColumn": "添加列", "tv.hiddenN": "已隐藏 {n}", "tv.columns": "列", "tv.colour": "颜色", "tv.customColour": "自定义颜色…", "tv.columnMenu": "{c}：排序、隐藏或删除", "tv.sortAsc": "排序 A → Z，1 → 9", "tv.sortDesc": "排序 Z → A，9 → 1", "tv.clearSort": "取消排序", "tv.dragOff": "清除搜索和排序后才能拖动行调整顺序", "tv.total": "{n} 条记录", "tv.toolbar": "数据表工具", "tv.record": "记录", "ft.string": "字符串（短文本）", "ft.number": "数字（数值）", "ft.bool": "布尔（真 / 假）", "ft.text": "文本（长备注）",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "引擎文件…",
   "file.exportEngine": "引擎文件（ZIP）…",
@@ -1710,6 +1709,7 @@ const zh: Dict = {
   "wiki.spoilerNote": "{n} 处剧透会模糊显示，读者点击后才可见。",
   "wiki.spoilerHint": "想让读者点击后查看的文字，请改用“剧透”。",
   "wv.title": "在公开百科中",
+  "wv.onlyWiki": "只影响百科，不影响你的数据表或游戏文件。",
   "wv.shown": "显示",
   "wv.shownHint": "访客可以看到这个值。",
   "wv.redacted": "涂黑",
@@ -2795,7 +2795,6 @@ const zh: Dict = {
   "table.addColumnTip": "向此数据表添加一列",
   "table.addRowTip": "向此数据表添加一行",
   "table.assetsTip": "显示或隐藏此数据表的素材",
-  "table.descTip": "显示或隐藏此数据表的“描述”列和页面正文",
   "table.profileCol": "头像",
   "table.deleteColumn": "删除列",
   "table.dragRow": "拖动以重新排序行",
@@ -3079,7 +3078,7 @@ const zh: Dict = {
 
 const es: Dict = {
   "tc.openTip": "Abrir este registro como página (Ctrl/⌘+Intro). Alt+clic lo abre al lado.",
-  "tv.find": "Buscar en la tabla", "tv.count": "{n} de {m}", "tv.clear": "Borrar", "tv.noMatch": "Ningún registro coincide con «{q}»", "tv.show": "Mostrar", "tv.showTip": "Elige qué columnas extra muestra esta tabla", "tv.hiddenN": "{n} ocultas", "tv.columns": "Columnas", "tv.description": "Descripción", "tv.colour": "Color", "tv.customColour": "Color personalizado…", "tv.columnMenu": "{c}: ordenar o eliminar", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Quitar orden", "tv.dragOff": "Borra la búsqueda y el orden para arrastrar filas", "tv.total": "{n} registros", "tv.toolbar": "Herramientas de tabla", "tv.record": "Registro", "ft.string": "Cadena (texto corto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadero / falso)", "ft.text": "Texto (notas largas)",
+  "tv.find": "Buscar en la tabla", "tv.count": "{n} de {m}", "tv.clear": "Borrar", "tv.noMatch": "Ningún registro coincide con «{q}»", "tv.showTip": "Elige qué columnas ves en esta tabla", "tv.inTable": "Columnas de esta tabla", "tv.viewNote": "Solo cambia lo que ves aquí.", "tv.viewNoteWiki": "Tu wiki no cambia; para eso usa el globo de cada columna.", "tv.hideColumn": "Ocultar en esta tabla", "tv.showAll": "Mostrar todas las columnas", "tv.addColumn": "Añadir columna", "tv.hiddenN": "{n} ocultas", "tv.columns": "Columnas", "tv.colour": "Color", "tv.customColour": "Color personalizado…", "tv.columnMenu": "{c}: ordenar, ocultar o eliminar", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Quitar orden", "tv.dragOff": "Borra la búsqueda y el orden para arrastrar filas", "tv.total": "{n} registros", "tv.toolbar": "Herramientas de tabla", "tv.record": "Registro", "ft.string": "Cadena (texto corto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadero / falso)", "ft.text": "Texto (notas largas)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Archivos para el motor…",
   "file.exportEngine": "Archivos para el motor (ZIP)…",
@@ -3167,6 +3166,7 @@ const es: Dict = {
   "wiki.spoilerNote": "{n} spoilers están desenfocados hasta que un lector haga clic.",
   "wiki.spoilerHint": "Usa Spoiler para texto que los lectores puedan revelar con un clic.",
   "wv.title": "En la wiki pública",
+  "wv.onlyWiki": "Solo cambia la wiki, no tu tabla ni los archivos del juego.",
   "wv.shown": "Visible",
   "wv.shownHint": "Los visitantes ven el valor.",
   "wv.redacted": "Oculto con barra",
@@ -4252,7 +4252,6 @@ const es: Dict = {
   "table.addColumnTip": "Añadir una columna a esta tabla",
   "table.addRowTip": "Añadir una fila a esta tabla",
   "table.assetsTip": "Mostrar u ocultar los recursos de esta tabla",
-  "table.descTip": "Mostrar u ocultar la columna Descripción y el cuerpo de la página de esta tabla",
   "table.profileCol": "Perfil",
   "table.deleteColumn": "Eliminar columna",
   "table.dragRow": "Arrastra para reordenar la fila",
@@ -4536,7 +4535,7 @@ const es: Dict = {
 
 const de: Dict = {
   "tc.openTip": "Diesen Eintrag als Seite öffnen (Strg/⌘+Enter). Alt+Klick öffnet ihn daneben.",
-  "tv.find": "In Tabelle suchen", "tv.count": "{n} von {m}", "tv.clear": "Leeren", "tv.noMatch": "Keine Einträge passen zu „{q}“", "tv.show": "Anzeigen", "tv.showTip": "Wähle, welche Zusatzspalten diese Tabelle zeigt", "tv.hiddenN": "{n} ausgeblendet", "tv.columns": "Spalten", "tv.description": "Beschreibung", "tv.colour": "Farbe", "tv.customColour": "Eigene Farbe…", "tv.columnMenu": "{c}: sortieren oder löschen", "tv.sortAsc": "Sortieren A → Z, 1 → 9", "tv.sortDesc": "Sortieren Z → A, 9 → 1", "tv.clearSort": "Sortierung aufheben", "tv.dragOff": "Suche und Sortierung leeren, um Zeilen zu verschieben", "tv.total": "{n} Einträge", "tv.toolbar": "Tabellenwerkzeuge", "tv.record": "Eintrag", "ft.string": "String (kurzer Text)", "ft.number": "Zahl (numerischer Wert)", "ft.bool": "Bool (wahr / falsch)", "ft.text": "Text (lange Notizen)",
+  "tv.find": "In Tabelle suchen", "tv.count": "{n} von {m}", "tv.clear": "Leeren", "tv.noMatch": "Keine Einträge passen zu „{q}“", "tv.showTip": "Wähle, welche Spalten du in dieser Tabelle siehst", "tv.inTable": "Spalten in dieser Tabelle", "tv.viewNote": "Ändert nur, was du hier siehst.", "tv.viewNoteWiki": "Dein Wiki bleibt gleich; das änderst du über die Weltkugel an der Spalte.", "tv.hideColumn": "In dieser Tabelle ausblenden", "tv.showAll": "Alle Spalten anzeigen", "tv.addColumn": "Spalte hinzufügen", "tv.hiddenN": "{n} ausgeblendet", "tv.columns": "Spalten", "tv.colour": "Farbe", "tv.customColour": "Eigene Farbe…", "tv.columnMenu": "{c}: sortieren, ausblenden oder löschen", "tv.sortAsc": "Sortieren A → Z, 1 → 9", "tv.sortDesc": "Sortieren Z → A, 9 → 1", "tv.clearSort": "Sortierung aufheben", "tv.dragOff": "Suche und Sortierung leeren, um Zeilen zu verschieben", "tv.total": "{n} Einträge", "tv.toolbar": "Tabellenwerkzeuge", "tv.record": "Eintrag", "ft.string": "String (kurzer Text)", "ft.number": "Zahl (numerischer Wert)", "ft.bool": "Bool (wahr / falsch)", "ft.text": "Text (lange Notizen)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Engine-Dateien…",
   "file.exportEngine": "Engine-Dateien (ZIP)…",
@@ -4624,6 +4623,7 @@ const de: Dict = {
   "wiki.spoilerNote": "{n} Spoiler bleiben unscharf, bis ein Leser darauf klickt.",
   "wiki.spoilerHint": "Nutze Spoiler für Text, den Leser per Klick aufdecken können.",
   "wv.title": "Im öffentlichen Wiki",
+  "wv.onlyWiki": "Ändert nur das Wiki, nicht deine Tabelle oder Spieldateien.",
   "wv.shown": "Sichtbar",
   "wv.shownHint": "Besucher sehen den Wert.",
   "wv.redacted": "Geschwärzt",
@@ -5709,7 +5709,6 @@ const de: Dict = {
   "table.addColumnTip": "Dieser Tabelle eine Spalte hinzufügen",
   "table.addRowTip": "Dieser Tabelle eine Zeile hinzufügen",
   "table.assetsTip": "Medien für diese Tabelle ein- oder ausblenden",
-  "table.descTip": "Beschreibungsspalte und Seitentext für diese Tabelle ein- oder ausblenden",
   "table.profileCol": "Profil",
   "table.deleteColumn": "Spalte löschen",
   "table.dragRow": "Ziehen, um die Zeile zu verschieben",
@@ -5993,7 +5992,7 @@ const de: Dict = {
 
 const pt: Dict = {
   "tc.openTip": "Abrir este registro como página (Ctrl/⌘+Enter). Alt+clique abre ao lado.",
-  "tv.find": "Buscar na tabela", "tv.count": "{n} de {m}", "tv.clear": "Limpar", "tv.noMatch": "Nenhum registro corresponde a “{q}”", "tv.show": "Mostrar", "tv.showTip": "Escolha quais colunas extras esta tabela mostra", "tv.hiddenN": "{n} ocultas", "tv.columns": "Colunas", "tv.description": "Descrição", "tv.colour": "Cor", "tv.customColour": "Cor personalizada…", "tv.columnMenu": "{c}: ordenar ou excluir", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Remover ordenação", "tv.dragOff": "Limpe a busca e a ordenação para arrastar linhas", "tv.total": "{n} registros", "tv.toolbar": "Ferramentas da tabela", "tv.record": "Registro", "ft.string": "String (texto curto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadeiro / falso)", "ft.text": "Texto (notas longas)",
+  "tv.find": "Buscar na tabela", "tv.count": "{n} de {m}", "tv.clear": "Limpar", "tv.noMatch": "Nenhum registro corresponde a “{q}”", "tv.showTip": "Escolha quais colunas você vê nesta tabela", "tv.inTable": "Colunas desta tabela", "tv.viewNote": "Só muda o que você vê aqui.", "tv.viewNoteWiki": "Sua wiki continua igual; para mudá-la, use o globo da coluna.", "tv.hideColumn": "Ocultar nesta tabela", "tv.showAll": "Mostrar todas as colunas", "tv.addColumn": "Adicionar coluna", "tv.hiddenN": "{n} ocultas", "tv.columns": "Colunas", "tv.colour": "Cor", "tv.customColour": "Cor personalizada…", "tv.columnMenu": "{c}: ordenar, ocultar ou excluir", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Remover ordenação", "tv.dragOff": "Limpe a busca e a ordenação para arrastar linhas", "tv.total": "{n} registros", "tv.toolbar": "Ferramentas da tabela", "tv.record": "Registro", "ft.string": "String (texto curto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadeiro / falso)", "ft.text": "Texto (notas longas)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Arquivos para o motor…",
   "file.exportEngine": "Arquivos para o motor (ZIP)…",
@@ -6081,6 +6080,7 @@ const pt: Dict = {
   "wiki.spoilerNote": "{n} spoilers ficam desfocados até um leitor clicar.",
   "wiki.spoilerHint": "Use Spoiler para texto que os leitores podem revelar com um clique.",
   "wv.title": "Na wiki pública",
+  "wv.onlyWiki": "Só muda a wiki, não sua tabela nem os arquivos do jogo.",
   "wv.shown": "Visível",
   "wv.shownHint": "Os visitantes veem o valor.",
   "wv.redacted": "Tarjado",
@@ -7166,7 +7166,6 @@ const pt: Dict = {
   "table.addColumnTip": "Adicionar uma coluna a esta tabela",
   "table.addRowTip": "Adicionar uma linha a esta tabela",
   "table.assetsTip": "Mostrar ou ocultar recursos nesta tabela",
-  "table.descTip": "Mostrar ou ocultar a coluna Descrição e o corpo da página nesta tabela",
   "table.profileCol": "Perfil",
   "table.deleteColumn": "Excluir coluna",
   "table.dragRow": "Arraste para reordenar a linha",
@@ -7450,7 +7449,7 @@ const pt: Dict = {
 
 const hi: Dict = {
   "tc.openTip": "इस रिकॉर्ड को पेज के रूप में खोलें (Ctrl/⌘+Enter)। Alt+क्लिक से बगल में खुलता है।",
-  "tv.find": "टेबल में खोजें", "tv.count": "{m} में से {n}", "tv.clear": "साफ़ करें", "tv.noMatch": "“{q}” से कोई रिकॉर्ड मेल नहीं खाता", "tv.show": "दिखाएँ", "tv.showTip": "चुनें कि यह टेबल कौन से अतिरिक्त कॉलम दिखाए", "tv.hiddenN": "{n} छिपे", "tv.columns": "कॉलम", "tv.description": "विवरण", "tv.colour": "रंग", "tv.customColour": "अपना रंग…", "tv.columnMenu": "{c}: क्रम लगाएँ या हटाएँ", "tv.sortAsc": "क्रम A → Z, 1 → 9", "tv.sortDesc": "क्रम Z → A, 9 → 1", "tv.clearSort": "क्रम हटाएँ", "tv.dragOff": "पंक्तियाँ खींचने के लिए खोज और क्रम हटाएँ", "tv.total": "{n} रिकॉर्ड", "tv.toolbar": "टेबल टूल", "tv.record": "रिकॉर्ड", "ft.string": "स्ट्रिंग (छोटा टेक्स्ट)", "ft.number": "संख्या (अंकीय मान)", "ft.bool": "बूल (सही / गलत)", "ft.text": "टेक्स्ट (लंबे नोट्स)",
+  "tv.find": "टेबल में खोजें", "tv.count": "{m} में से {n}", "tv.clear": "साफ़ करें", "tv.noMatch": "“{q}” से कोई रिकॉर्ड मेल नहीं खाता", "tv.showTip": "चुनें कि इस टेबल में आपको कौन से कॉलम दिखें", "tv.inTable": "इस टेबल के कॉलम", "tv.viewNote": "सिर्फ़ वही बदलता है जो आपको यहाँ दिखता है।", "tv.viewNoteWiki": "आपकी विकि वैसी ही रहती है; उसे बदलने के लिए कॉलम पर ग्लोब का उपयोग करें।", "tv.hideColumn": "इस टेबल से छिपाएँ", "tv.showAll": "सभी कॉलम दिखाएँ", "tv.addColumn": "कॉलम जोड़ें", "tv.hiddenN": "{n} छिपे", "tv.columns": "कॉलम", "tv.colour": "रंग", "tv.customColour": "अपना रंग…", "tv.columnMenu": "{c}: क्रम बदलें, छिपाएँ या हटाएँ", "tv.sortAsc": "क्रम A → Z, 1 → 9", "tv.sortDesc": "क्रम Z → A, 9 → 1", "tv.clearSort": "क्रम हटाएँ", "tv.dragOff": "पंक्तियाँ खींचने के लिए खोज और क्रम हटाएँ", "tv.total": "{n} रिकॉर्ड", "tv.toolbar": "टेबल टूल", "tv.record": "रिकॉर्ड", "ft.string": "स्ट्रिंग (छोटा टेक्स्ट)", "ft.number": "संख्या (अंकीय मान)", "ft.bool": "बूल (सही / गलत)", "ft.text": "टेक्स्ट (लंबे नोट्स)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "इंजन फ़ाइलें…",
   "file.exportEngine": "इंजन फ़ाइलें (ZIP)…",
@@ -7538,6 +7537,7 @@ const hi: Dict = {
   "wiki.spoilerNote": "{n} स्पॉइलर पाठक के क्लिक करने तक धुंधले रहते हैं।",
   "wiki.spoilerHint": "जिस टेक्स्ट को पाठक क्लिक करके देख सकें, उसके लिए स्पॉइलर इस्तेमाल करें।",
   "wv.title": "सार्वजनिक विकि पर",
+  "wv.onlyWiki": "सिर्फ़ विकि बदलती है, आपकी टेबल या गेम फ़ाइलें नहीं।",
   "wv.shown": "दिखाया गया",
   "wv.shownHint": "आगंतुक मान देख सकते हैं।",
   "wv.redacted": "काला किया गया",
@@ -8623,7 +8623,6 @@ const hi: Dict = {
   "table.addColumnTip": "इस टेबल में कॉलम जोड़ें",
   "table.addRowTip": "इस टेबल में पंक्ति जोड़ें",
   "table.assetsTip": "इस टेबल के एसेट्स दिखाएँ या छिपाएँ",
-  "table.descTip": "इस टेबल के लिए विवरण कॉलम और पेज बॉडी दिखाएँ या छिपाएँ",
   "table.profileCol": "प्रोफ़ाइल",
   "table.deleteColumn": "कॉलम हटाएँ",
   "table.dragRow": "पंक्ति का क्रम बदलने के लिए खींचें",
@@ -8907,7 +8906,7 @@ const hi: Dict = {
 
 const ar: Dict = {
   "tc.openTip": "افتح هذا السجل كصفحة (Ctrl/⌘+Enter). Alt+نقرة تفتحه بجانب الصفحة.",
-  "tv.find": "ابحث في الجدول", "tv.count": "{n} من {m}", "tv.clear": "مسح", "tv.noMatch": "لا توجد سجلات تطابق «{q}»", "tv.show": "إظهار", "tv.showTip": "اختر الأعمدة الإضافية التي يعرضها هذا الجدول", "tv.hiddenN": "{n} مخفية", "tv.columns": "الأعمدة", "tv.description": "الوصف", "tv.colour": "اللون", "tv.customColour": "لون مخصص…", "tv.columnMenu": "{c}: ترتيب أو حذف", "tv.sortAsc": "ترتيب A → Z، 1 → 9", "tv.sortDesc": "ترتيب Z → A، 9 → 1", "tv.clearSort": "إلغاء الترتيب", "tv.dragOff": "امسح البحث والترتيب لسحب الصفوف", "tv.total": "{n} سجلات", "tv.toolbar": "أدوات الجدول", "tv.record": "سجل", "ft.string": "نص قصير (String)", "ft.number": "رقم (قيمة عددية)", "ft.bool": "منطقي (صح / خطأ)", "ft.text": "نص (ملاحظات طويلة)",
+  "tv.find": "ابحث في الجدول", "tv.count": "{n} من {m}", "tv.clear": "مسح", "tv.noMatch": "لا توجد سجلات تطابق «{q}»", "tv.showTip": "اختر الأعمدة التي تراها في هذا الجدول", "tv.inTable": "أعمدة هذا الجدول", "tv.viewNote": "يغيّر فقط ما تراه هنا.", "tv.viewNoteWiki": "تبقى الويكي كما هي؛ لتغييرها استخدم رمز الكرة الأرضية على العمود.", "tv.hideColumn": "إخفاء من هذا الجدول", "tv.showAll": "إظهار كل الأعمدة", "tv.addColumn": "إضافة عمود", "tv.hiddenN": "{n} مخفية", "tv.columns": "الأعمدة", "tv.colour": "اللون", "tv.customColour": "لون مخصص…", "tv.columnMenu": "{c}: ترتيب أو إخفاء أو حذف", "tv.sortAsc": "ترتيب A → Z، 1 → 9", "tv.sortDesc": "ترتيب Z → A، 9 → 1", "tv.clearSort": "إلغاء الترتيب", "tv.dragOff": "امسح البحث والترتيب لسحب الصفوف", "tv.total": "{n} سجلات", "tv.toolbar": "أدوات الجدول", "tv.record": "سجل", "ft.string": "نص قصير (String)", "ft.number": "رقم (قيمة عددية)", "ft.bool": "منطقي (صح / خطأ)", "ft.text": "نص (ملاحظات طويلة)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "ملفات المحرك…",
   "file.exportEngine": "ملفات المحرك (ZIP)…",
@@ -8995,6 +8994,7 @@ const ar: Dict = {
   "wiki.spoilerNote": "{n} من الحرق مموّهة حتى ينقر عليها القارئ.",
   "wiki.spoilerHint": "استخدم «حرق» للنص الذي يستطيع القرّاء كشفه بنقرة.",
   "wv.title": "في الويكي العامة",
+  "wv.onlyWiki": "يغيّر الويكي فقط، لا جدولك ولا ملفات اللعبة.",
   "wv.shown": "ظاهر",
   "wv.shownHint": "يرى الزوار القيمة.",
   "wv.redacted": "محجوب",
@@ -10080,7 +10080,6 @@ const ar: Dict = {
   "table.addColumnTip": "إضافة عمود إلى هذا الجدول",
   "table.addRowTip": "إضافة صف إلى هذا الجدول",
   "table.assetsTip": "إظهار أصول هذا الجدول أو إخفاؤها",
-  "table.descTip": "إظهار عمود الوصف ونص الصفحة لهذا الجدول أو إخفاؤهما",
   "table.profileCol": "الصورة",
   "table.deleteColumn": "حذف العمود",
   "table.dragRow": "اسحب لإعادة ترتيب الصف",
@@ -10364,7 +10363,7 @@ const ar: Dict = {
 
 const ja: Dict = {
   "tc.openTip": "このレコードをページとして開く（Ctrl/⌘+Enter）。Alt+クリックで横に開きます。",
-  "tv.find": "テーブル内を検索", "tv.count": "{m} 件中 {n} 件", "tv.clear": "クリア", "tv.noMatch": "「{q}」に一致するレコードはありません", "tv.show": "表示", "tv.showTip": "このテーブルに表示する追加の列を選ぶ", "tv.hiddenN": "{n} 件非表示", "tv.columns": "列", "tv.description": "説明", "tv.colour": "色", "tv.customColour": "カスタムカラー…", "tv.columnMenu": "{c}：並べ替えまたは削除", "tv.sortAsc": "並べ替え A → Z、1 → 9", "tv.sortDesc": "並べ替え Z → A、9 → 1", "tv.clearSort": "並べ替えを解除", "tv.dragOff": "行をドラッグするには検索と並べ替えを解除してください", "tv.total": "{n} 件のレコード", "tv.toolbar": "テーブルツール", "tv.record": "レコード", "ft.string": "文字列（短いテキスト）", "ft.number": "数値", "ft.bool": "真偽値（true / false）", "ft.text": "テキスト（長いメモ）",
+  "tv.find": "テーブル内を検索", "tv.count": "{m} 件中 {n} 件", "tv.clear": "クリア", "tv.noMatch": "「{q}」に一致するレコードはありません", "tv.showTip": "このテーブルで自分に表示する列を選ぶ", "tv.inTable": "このテーブルの列", "tv.viewNote": "ここでの見え方だけが変わります。", "tv.viewNoteWiki": "ウィキは変わりません。ウィキでの表示は列の地球アイコンで変更します。", "tv.hideColumn": "このテーブルで非表示にする", "tv.showAll": "すべての列を表示", "tv.addColumn": "列を追加", "tv.hiddenN": "{n} 件非表示", "tv.columns": "列", "tv.colour": "色", "tv.customColour": "カスタムカラー…", "tv.columnMenu": "{c}：並べ替え・非表示・削除", "tv.sortAsc": "並べ替え A → Z、1 → 9", "tv.sortDesc": "並べ替え Z → A、9 → 1", "tv.clearSort": "並べ替えを解除", "tv.dragOff": "行をドラッグするには検索と並べ替えを解除してください", "tv.total": "{n} 件のレコード", "tv.toolbar": "テーブルツール", "tv.record": "レコード", "ft.string": "文字列（短いテキスト）", "ft.number": "数値", "ft.bool": "真偽値（true / false）", "ft.text": "テキスト（長いメモ）",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "エンジン用ファイル…",
   "file.exportEngine": "エンジン用ファイル（ZIP）…",
@@ -10452,6 +10451,7 @@ const ja: Dict = {
   "wiki.spoilerNote": "{n} 件のネタバレは読者がクリックするまでぼかされます。",
   "wiki.spoilerHint": "読者がクリックで表示できる文章には「ネタバレ」を使います。",
   "wv.title": "公開ウィキでの表示",
+  "wv.onlyWiki": "ウィキだけが変わり、テーブルやゲームファイルは変わりません。",
   "wv.shown": "表示",
   "wv.shownHint": "訪問者に値が表示されます。",
   "wv.redacted": "伏せ字",
@@ -11537,7 +11537,6 @@ const ja: Dict = {
   "table.addColumnTip": "このテーブルに列を追加",
   "table.addRowTip": "このテーブルに行を追加",
   "table.assetsTip": "このテーブルのアセットを表示／非表示",
-  "table.descTip": "このテーブルの説明列とページ本文を表示／非表示",
   "table.profileCol": "プロフィール",
   "table.deleteColumn": "列を削除",
   "table.dragRow": "ドラッグして行を並べ替え",

@@ -251,7 +251,6 @@ function recordObject(p: Project, col: Collection, row: CollectionRow, opts?: { 
   const o: Record<string, unknown> = {};
   for (const f of col.schema) {
     if (f.id === "description") {
-      if (col.descriptionEnabled === false) continue;
       const md = holderMarkdown(p, descHolder(row));
       o[f.label] = opts?.full ? md : clip(md, 300);
     } else {
@@ -412,7 +411,7 @@ export const TOOLS: ToolDef[] = [
       }
       out.push("", `## Tables (${p.collections.length})`);
       for (const c of p.collections) {
-        const fields = c.schema.filter((f) => f.id !== "description" || c.descriptionEnabled !== false).map((f) => `${f.label}:${f.type}`).join(", ");
+        const fields = c.schema.map((f) => `${f.label}:${f.type}`).join(", ");
         out.push(`- ${pathOf(c.folderPath, c.name)}: ${c.rows.length} records. Fields: ${fields}`);
       }
       out.push("", `## Conditions (${(p.datasets ?? []).length})`);

@@ -53,6 +53,7 @@ const de: Record<string, HelpArticleText> = {
       { h: "Damit arbeiten" },
       { list: [
         "**In Tabelle suchen** filtert nach jedem Wort; das **⋯** einer Spalte sortiert sie. Beides ändert die gespeicherte Reihenfolge nicht.",
+        "**Spalten** (oder **⋯** → In dieser Tabelle ausblenden) räumt nur deine eigene Ansicht auf. Wiki, Datensatzseite und Spieldateien ändern sich nie.",
         "Zeig auf eine Zeile und klick auf **Öffnen** (oder **Strg/⌘+Enter** in einer Zelle) für eine ganze Seite mit allen Eigenschaften und einer formatierten Beschreibung.",
         "Beweg dich wie in einer Tabellenkalkulation: **Enter** oder **↓** geht eine Zeile nach unten, **Umschalt+Enter** oder **↑** nach oben, **Tab** zur nächsten Zelle, **Esc** verlässt die Zelle.",
         "Die Spalte **Medien** enthält Bilder, Sprites, Audio und 3D-Modelle jedes Eintrags.",
@@ -137,7 +138,7 @@ const de: Record<string, HelpArticleText> = {
       ] },
       { list: [
         "Im Editor **geschwärzter** Text erreicht das Wiki nie; **Spoiler** erscheint verschwommen, bis man klickt.",
-        "Der Augen-Knopf an einer Spalte oder Eigenschaft zeigt, schwärzt oder verbirgt sie im Wiki (zum Beispiel die Lebenspunkte eines Bosses).",
+        "Der Weltkugel-Knopf an einer Spalte oder Eigenschaft zeigt, schwärzt oder verbirgt sie im Wiki (zum Beispiel die Lebenspunkte eines Bosses).",
         "Als geheim markierte Karten-Pins und Pin-Notizen erreichen das Wiki nie.",
       ] },
       { tip: "Zum Veröffentlichen brauchst du Pro. In der Desktop-App wird das Wiki aus deiner synchronisierten Webkopie veröffentlicht." },

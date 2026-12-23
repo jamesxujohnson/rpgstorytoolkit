@@ -141,7 +141,7 @@ export function mergeProjects(args: {
     const cb = colsB.get(lc.id), cbw = colsBW.get(lc.id), cw = colsW.get(lc.id);
     const has = hasBase && !!cb;
     const out: Collection = { ...lc };
-    for (const k of ["name", "folderPath", "color", "kind", "assetsEnabled", "descriptionEnabled", "wikiFields"] as const) {
+    for (const k of ["name", "folderPath", "color", "kind", "assetsEnabled", "descriptionEnabled", "hiddenColumns", "wikiFields"] as const) {
       (out as unknown as Record<string, unknown>)[k] = merge3<unknown>({ hasBase: has, b: cb?.[k], bw: cbw?.[k], l: lc[k], w: cw?.[k], wl: wc[k] });
     }
     out.schema = mergeById(has, { b: cb?.schema, bw: cbw?.schema, l: lc.schema, w: cw?.schema, wl: wc.schema }, (f) => f.id);
