@@ -265,6 +265,8 @@ def head(lang, title, desc, canonical, extra_css, robots='index, follow, max-ima
            f'<html lang="{HTML_LANG[lang]}" dir="{"rtl" if lang in RTL else "ltr"}">',
            '<head><meta charset="utf-8">',
            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+           # Bing and Baidu read the language from here, not from hreflang
+           f'<meta http-equiv="content-language" content="{HTML_LANG[lang]}">',
            head_boot(lang) if seo else head_boot('none'),
            gtag_head(),
            f'<title>{esc(title)}</title>',
@@ -749,7 +751,36 @@ RewriteRule ^room(/.*)?$ https://jamesxujohnson.com/ [R=301,L]
 </IfModule>
 """
 
+# Same list as rpgstorytoolkit.com: search engines beyond Google, and AI search, named so it's explicit.
 ROBOTS = """User-agent: *
+Allow: /
+
+User-agent: Bingbot
+User-agent: YandexBot
+User-agent: Baiduspider
+User-agent: Yeti
+User-agent: SeznamBot
+User-agent: DuckDuckBot
+User-agent: DuckAssistBot
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: PetalBot
+User-agent: Sogou web spider
+User-agent: 360Spider
+User-agent: Qwantify
+User-agent: MojeekBot
+User-agent: coccocbot-web
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: MistralAI-User
+User-agent: CCBot
 Allow: /
 
 Sitemap: https://jamesxujohnson.com/sitemap.xml
