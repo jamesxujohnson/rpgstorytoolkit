@@ -22,7 +22,7 @@ P = {
   n_boku='Boku no Natsuyasumi 2', list_h='On my backlog', boku_p='A PS2 game about a boy’s summer holiday. I haven’t played it yet, so no review for now.',
   vids='Videos', send_p='An RPG review in each issue, plus how Evenrift is coming along.', email='Your email', free='Free. Leave whenever you like.',
   ev_p='Three siblings, an old jeep, and a long way to go. The game I’m making.', ev_b='See evenrift.com', news='Newsletter', gear='Gear I use', mail='Email', influences='My influences',
-  a_sotc='A drawing of a colossus standing in haze, with a small rider below it', a_ico='A drawing of a castle in the mist', a_ff7='A drawing of a dark city glowing green', a_mh='A drawing of a campfire at the edge of a forest', a_ff12='A drawing of an airship at sunset', a_cc='A drawing of a sword on a cliff', a_boku='A drawing of a bright summer countryside', a_ev='Evenrift: an old jeep parked under a huge pink cloud'),
+  a_sotc='Key art from Shadow of the Colossus: Wander faces a stone colossus on a misty plain', a_ico='A drawing of a castle in the mist', a_ff7='A drawing of a dark city glowing green', a_mh='A drawing of a campfire at the edge of a forest', a_ff12='A drawing of an airship at sunset', a_cc='A drawing of a sword on a cliff', a_boku='A drawing of a bright summer countryside', a_ev='Evenrift: an old jeep parked under a huge pink cloud'),
  'es': dict(
   title='James Xu-Johnson · desarrollador independiente y reseñas de RPG', desc='James Xu-Johnson es un desarrollador de juegos independiente que crea Evenrift, un RPG animado a mano. Aquí publica sus reseñas de RPG: Shadow of the Colossus, Final Fantasy VII y más.',
   skip='Saltar al texto', light='Estás leyendo la versión ligera, porque tu conexión o dispositivo parecía lento.', open3d_any='Abrir en 3D de todos modos', open3d='Abrir en 3D (en inglés)',
@@ -39,7 +39,7 @@ P = {
   n_boku='Boku no Natsuyasumi 2', list_h='En mi lista de pendientes', boku_p='Un juego de PS2 sobre las vacaciones de verano de un niño. Aún no lo he jugado, así que de momento no hay reseña.',
   vids='Vídeos', send_p='Una reseña de RPG en cada número y cómo avanza Evenrift. El boletín está en inglés.', email='Tu correo', free='Gratis. Puedes darte de baja cuando quieras.',
   ev_p='Tres hermanos, un viejo jeep y un largo camino por delante. El juego que estoy haciendo.', ev_b='Ver evenrift.com', news='Boletín', gear='Mi equipo', mail='Correo', influences='Mis influencias',
-  a_sotc='Dibujo de un coloso entre la bruma, con un pequeño jinete a sus pies', a_ico='Dibujo de un castillo en la niebla', a_ff7='Dibujo de una ciudad oscura con un resplandor verde', a_mh='Dibujo de una hoguera al borde de un bosque', a_ff12='Dibujo de una nave voladora al atardecer', a_cc='Dibujo de una espada en un acantilado', a_boku='Dibujo de un campo luminoso en verano', a_ev='Evenrift: un viejo jeep aparcado bajo una enorme nube rosa',
+  a_sotc='Arte oficial de Shadow of the Colossus: Wander frente a un coloso de piedra en una llanura con niebla', a_ico='Dibujo de un castillo en la niebla', a_ff7='Dibujo de una ciudad oscura con un resplandor verde', a_mh='Dibujo de una hoguera al borde de un bosque', a_ff12='Dibujo de una nave voladora al atardecer', a_cc='Dibujo de una espada en un acantilado', a_boku='Dibujo de un campo luminoso en verano', a_ev='Evenrift: un viejo jeep aparcado bajo una enorme nube rosa',
   bad='Ese correo no parece correcto.', wait='Suscribiéndote…', done='Ya estás en la lista. Busca un correo de bienvenida de Substack.', more='Un paso más, tu correo ya está escrito:', finish='terminar en Substack', hint=('Este sitio también está en español.', 'Leer en español')),
  'de': dict(
   title='James Xu-Johnson · Solo-Spieleentwickler und RPG-Reviews', desc='James Xu-Johnson ist Solo-Spieleentwickler und macht Evenrift, ein handanimiertes RPG. Hier stehen seine RPG-Reviews: Shadow of the Colossus, Final Fantasy VII und mehr.',
@@ -57,7 +57,7 @@ P = {
   n_boku='Boku no Natsuyasumi 2', list_h='Auf meinem Backlog', boku_p='Ein PS2-Spiel über die Sommerferien eines Jungen. Ich habe es noch nicht gespielt, also vorerst kein Review.',
   vids='Videos', send_p='Ein RPG-Review pro Ausgabe und wie es mit Evenrift vorangeht. Der Newsletter ist auf Englisch.', email='Deine E-Mail', free='Kostenlos. Abmelden geht jederzeit.',
   ev_p='Drei Geschwister, ein alter Jeep und ein weiter Weg. Das Spiel, an dem ich arbeite.', ev_b='evenrift.com ansehen', news='Newsletter', gear='Meine Ausrüstung', mail='E-Mail', influences='Meine Einflüsse',
-  a_sotc='Zeichnung eines Kolosses im Dunst, darunter ein kleiner Reiter', a_ico='Zeichnung einer Burg im Nebel', a_ff7='Zeichnung einer dunklen, grün leuchtenden Stadt', a_mh='Zeichnung eines Lagerfeuers am Waldrand', a_ff12='Zeichnung eines Luftschiffs bei Sonnenuntergang', a_cc='Zeichnung eines Schwerts auf einer Klippe', a_boku='Zeichnung einer hellen Sommerlandschaft', a_ev='Evenrift: ein alter Jeep unter einer riesigen rosa Wolke',
+  a_sotc='Offizielles Bild zu Shadow of the Colossus: Wander steht in einer nebligen Ebene vor einem steinernen Koloss', a_ico='Zeichnung einer Burg im Nebel', a_ff7='Zeichnung einer dunklen, grün leuchtenden Stadt', a_mh='Zeichnung eines Lagerfeuers am Waldrand', a_ff12='Zeichnung eines Luftschiffs bei Sonnenuntergang', a_cc='Zeichnung eines Schwerts auf einer Klippe', a_boku='Zeichnung einer hellen Sommerlandschaft', a_ev='Evenrift: ein alter Jeep unter einer riesigen rosa Wolke',
   bad='Diese E-Mail-Adresse sieht nicht richtig aus.', wait='Du wirst angemeldet…', done='Du bist auf der Liste. Achte auf eine Willkommensmail von Substack.', more='Noch ein Schritt, deine E-Mail ist schon eingetragen:', finish='auf Substack abschließen', hint=('Diese Seite gibt es auch auf Deutsch.', 'Auf Deutsch lesen')),
  'pt': dict(
   title='James Xu-Johnson · desenvolvedor independente e reviews de RPG', desc='James Xu-Johnson é um desenvolvedor de jogos independente que cria Evenrift, um RPG animado à mão. Aqui estão seus reviews de RPG: Shadow of the Colossus, Final Fantasy VII e mais.',
@@ -75,7 +75,7 @@ P = {
   n_boku='Boku no Natsuyasumi 2', list_h='No meu backlog', boku_p='Um jogo de PS2 sobre as férias de verão de um menino. Ainda não joguei, então por enquanto não tem review.',
   vids='Vídeos', send_p='Um review de RPG em cada edição e como anda Evenrift. A newsletter é em inglês.', email='Seu e-mail', free='Grátis. Saia quando quiser.',
   ev_p='Três irmãos, um velho jipe e um longo caminho pela frente. O jogo que estou fazendo.', ev_b='Ver evenrift.com', news='Newsletter', gear='Meu equipamento', mail='E-mail', influences='Minhas influências',
-  a_sotc='Desenho de um colosso na névoa, com um pequeno cavaleiro embaixo', a_ico='Desenho de um castelo na neblina', a_ff7='Desenho de uma cidade escura com brilho verde', a_mh='Desenho de uma fogueira à beira da floresta', a_ff12='Desenho de uma aeronave ao pôr do sol', a_cc='Desenho de uma espada em um penhasco', a_boku='Desenho de um campo ensolarado de verão', a_ev='Evenrift: um velho jipe parado sob uma enorme nuvem rosa',
+  a_sotc='Arte oficial de Shadow of the Colossus: Wander diante de um colosso de pedra em uma planície com névoa', a_ico='Desenho de um castelo na neblina', a_ff7='Desenho de uma cidade escura com brilho verde', a_mh='Desenho de uma fogueira à beira da floresta', a_ff12='Desenho de uma aeronave ao pôr do sol', a_cc='Desenho de uma espada em um penhasco', a_boku='Desenho de um campo ensolarado de verão', a_ev='Evenrift: um velho jipe parado sob uma enorme nuvem rosa',
   bad='Esse e-mail não parece certo.', wait='Inscrevendo você…', done='Você está na lista. Procure um e-mail de boas-vindas do Substack.', more='Só mais um passo, seu e-mail já está preenchido:', finish='concluir no Substack', hint=('Este site também está em português.', 'Ler em português')),
  'zh': dict(
   title='James Xu-Johnson · 独立游戏开发者与 RPG 评测', desc='James Xu-Johnson 是一名独立游戏开发者，正在制作手绘动画 RPG《Evenrift》。这里是他的 RPG 评测：《旺达与巨像》《最终幻想VII》等。',
@@ -93,7 +93,7 @@ P = {
   n_boku='我的暑假2', list_h='还在待玩列表里', boku_p='一款讲述男孩暑假的 PS2 游戏。我还没玩过，所以暂时没有评测。',
   vids='视频', send_p='每期一篇 RPG 评测，以及《Evenrift》的开发进展。通讯为英文。', email='你的邮箱', free='免费，随时可以退订。',
   ev_p='三兄妹，一辆老吉普，一段漫长的路。这是我正在做的游戏。', ev_b='访问 evenrift.com', news='通讯', gear='我的装备', mail='邮箱', influences='影响我的作品',
-  a_sotc='插画：薄雾中的巨像，脚下是一名小小的骑手', a_ico='插画：雾中的城堡', a_ff7='插画：泛着绿光的黑暗城市', a_mh='插画：森林边的篝火', a_ff12='插画：夕阳下的飞空艇', a_cc='插画：悬崖上的一把剑', a_boku='插画：明亮的夏日乡间', a_ev='Evenrift：巨大粉色云朵下停着一辆老吉普',
+  a_sotc='《旺达与巨像》官方主视觉图：旺达在薄雾弥漫的平原上面对一尊石头巨像', a_ico='插画：雾中的城堡', a_ff7='插画：泛着绿光的黑暗城市', a_mh='插画：森林边的篝火', a_ff12='插画：夕阳下的飞空艇', a_cc='插画：悬崖上的一把剑', a_boku='插画：明亮的夏日乡间', a_ev='Evenrift：巨大粉色云朵下停着一辆老吉普',
   bad='这个邮箱地址似乎不对。', wait='正在为你订阅…', done='订阅成功。请留意 Substack 发来的欢迎邮件。', more='还差一步，你的邮箱已经填好：', finish='在 Substack 上完成', hint=('本站也有中文版。', '阅读中文版')),
  'ja': dict(
   title='James Xu-Johnson · 個人ゲーム開発者、RPGレビュー', desc='James Xu-Johnson は個人ゲーム開発者。手描きアニメーションのRPG『Evenrift』を制作中です。『ワンダと巨像』『ファイナルファンタジーVII』などのRPGレビューを掲載しています。',
@@ -111,7 +111,7 @@ P = {
   n_boku='ぼくのなつやすみ2', list_h='積みゲー', boku_p='少年の夏休みを描いたPS2のゲーム。まだ遊んでいないので、レビューはまた今度。',
   vids='動画', send_p='毎号RPGレビューを1本、そして『Evenrift』の近況をお届けします。ニュースレターは英語です。', email='メールアドレス', free='無料。いつでも解除できます。',
   ev_p='三人のきょうだいと古いジープ、そして長い道のり。いま作っているゲームです。', ev_b='evenrift.com を見る', news='ニュースレター', gear='使っている機材', mail='メール', influences='影響を受けた作品',
-  a_sotc='もやの中に立つ巨像と、その足もとの小さな騎手の絵', a_ico='霧の中の城の絵', a_ff7='緑に光る暗い街の絵', a_mh='森のはずれの焚き火の絵', a_ff12='夕焼けの空を行く飛空艇の絵', a_cc='崖に立つ剣の絵', a_boku='明るい夏の田舎の絵', a_ev='Evenrift：大きなピンクの雲の下に停まる古いジープ',
+  a_sotc='『ワンダと巨像』の公式キーアート。霧の平原で石の巨像に向き合うワンダ', a_ico='霧の中の城の絵', a_ff7='緑に光る暗い街の絵', a_mh='森のはずれの焚き火の絵', a_ff12='夕焼けの空を行く飛空艇の絵', a_cc='崖に立つ剣の絵', a_boku='明るい夏の田舎の絵', a_ev='Evenrift：大きなピンクの雲の下に停まる古いジープ',
   bad='メールアドレスが正しくないようです。', wait='登録しています…', done='登録しました。Substackからのウェルカムメールをご確認ください。', more='あと一歩です。メールアドレスは入力済みです：', finish='Substackで完了する', hint=('このサイトは日本語でも読めます。', '日本語で読む')),
  'hi': dict(
   title='James Xu-Johnson · सोलो गेम डेवलपर और RPG रिव्यू', desc='James Xu-Johnson एक सोलो गेम डेवलपर हैं और Evenrift बना रहे हैं, जो हाथ से एनिमेट किया गया RPG है। यहाँ उनके RPG रिव्यू हैं: Shadow of the Colossus, Final Fantasy VII और अन्य।',
@@ -129,7 +129,7 @@ P = {
   n_boku='Boku no Natsuyasumi 2', list_h='मेरे बैकलॉग में', boku_p='एक लड़के की गर्मी की छुट्टियों पर बना PS2 गेम। मैंने इसे अभी खेला नहीं है, इसलिए फ़िलहाल रिव्यू नहीं।',
   vids='वीडियो', send_p='हर अंक में एक RPG रिव्यू, और Evenrift कहाँ तक पहुँचा। न्यूज़लेटर अंग्रेज़ी में है।', email='आपका ईमेल', free='मुफ़्त। जब चाहें छोड़ दें।',
   ev_p='तीन भाई-बहन, एक पुरानी जीप और लंबा सफ़र। यही गेम मैं बना रहा हूँ।', ev_b='evenrift.com देखें', news='न्यूज़लेटर', gear='मेरे उपकरण', mail='ईमेल', influences='मेरी प्रेरणाएँ',
-  a_sotc='धुंध में खड़े एक कोलोसस और नीचे एक छोटे घुड़सवार का चित्र', a_ico='धुंध में एक क़िले का चित्र', a_ff7='हरी रोशनी में चमकते अँधेरे शहर का चित्र', a_mh='जंगल के किनारे अलाव का चित्र', a_ff12='सूर्यास्त में एक हवाई जहाज़ का चित्र', a_cc='चट्टान पर एक तलवार का चित्र', a_boku='गर्मियों के चमकीले गाँव का चित्र', a_ev='Evenrift: विशाल गुलाबी बादल के नीचे खड़ी पुरानी जीप',
+  a_sotc='Shadow of the Colossus का आधिकारिक आर्ट: धुंध भरे मैदान में पत्थर के कोलोसस के सामने खड़ा Wander', a_ico='धुंध में एक क़िले का चित्र', a_ff7='हरी रोशनी में चमकते अँधेरे शहर का चित्र', a_mh='जंगल के किनारे अलाव का चित्र', a_ff12='सूर्यास्त में एक हवाई जहाज़ का चित्र', a_cc='चट्टान पर एक तलवार का चित्र', a_boku='गर्मियों के चमकीले गाँव का चित्र', a_ev='Evenrift: विशाल गुलाबी बादल के नीचे खड़ी पुरानी जीप',
   bad='यह ईमेल सही नहीं लग रहा।', wait='आपको जोड़ा जा रहा है…', done='आप सूची में हैं। Substack से स्वागत ईमेल देखें।', more='बस एक क़दम और, आपका ईमेल पहले से भरा है:', finish='Substack पर पूरा करें', hint=('यह साइट हिन्दी में भी है।', 'हिन्दी में पढ़ें')),
  'ar': dict(
   title='James Xu-Johnson · مطوّر ألعاب مستقل ومراجعات ألعاب RPG', desc='James Xu-Johnson مطوّر ألعاب مستقل يصنع Evenrift، لعبة RPG متحركة يدويًا. هنا مراجعاته لألعاب RPG: Shadow of the Colossus وFinal Fantasy VII وغيرهما.',
@@ -147,6 +147,6 @@ P = {
   n_boku='Boku no Natsuyasumi 2', list_h='في قائمة الانتظار', boku_p='لعبة PS2 عن عطلة صبي الصيفية. لم ألعبها بعد، فلا مراجعة لها الآن.',
   vids='فيديو', send_p='مراجعة لعبة RPG في كل عدد، وأين وصلت Evenrift. النشرة بالإنجليزية.', email='بريدك الإلكتروني', free='مجانية. يمكنك إلغاء الاشتراك متى شئت.',
   ev_p='ثلاثة إخوة وسيارة جيب قديمة وطريق طويل. هذه هي اللعبة التي أصنعها.', ev_b='زيارة evenrift.com', news='النشرة البريدية', gear='معدّاتي', mail='البريد الإلكتروني', influences='ما أثّر فيّ',
-  a_sotc='رسم لعملاق حجري وسط الضباب وتحته فارس صغير', a_ico='رسم لقلعة في الضباب', a_ff7='رسم لمدينة مظلمة تتوهج بالأخضر', a_mh='رسم لنار مخيم عند طرف غابة', a_ff12='رسم لسفينة طائرة عند الغروب', a_cc='رسم لسيف على جرف', a_boku='رسم لريف صيفي مشرق', a_ev='Evenrift: سيارة جيب قديمة تحت سحابة وردية ضخمة',
+  a_sotc='الصورة الرسمية للعبة Shadow of the Colossus: وندر يواجه عملاقًا حجريًا في سهل ضبابي', a_ico='رسم لقلعة في الضباب', a_ff7='رسم لمدينة مظلمة تتوهج بالأخضر', a_mh='رسم لنار مخيم عند طرف غابة', a_ff12='رسم لسفينة طائرة عند الغروب', a_cc='رسم لسيف على جرف', a_boku='رسم لريف صيفي مشرق', a_ev='Evenrift: سيارة جيب قديمة تحت سحابة وردية ضخمة',
   bad='يبدو أن هذا البريد غير صحيح.', wait='جارٍ تسجيلك…', done='أنت الآن على القائمة. ترقّب رسالة ترحيب من Substack.', more='خطوة أخيرة، بريدك مكتوب بالفعل:', finish='أكمل على Substack', hint=('هذا الموقع متاح بالعربية أيضًا.', 'اقرأ بالعربية')),
 }

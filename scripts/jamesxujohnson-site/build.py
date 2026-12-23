@@ -567,7 +567,7 @@ if(why)w.PLAIN(why)}catch(e){}})()</script>""".replace('LANGS', json.dumps(LANGS
 
 def mag_head(lang, title, desc, canonical, ld=None):
     top = head(lang, title, desc, canonical, '', seo=True, ld=ld).replace(head_boot(lang), '', 1)
-    top = top.replace('/assets/img/og.jpg', '/assets/img/og-picks.jpg').replace('James Xu-Johnson: Evenrift and RPG Story Toolkit', 'A magazine called RPG Picks on the seat of an empty train crossing the sea at dusk')
+    top = top.replace('/assets/img/og.jpg', '/assets/img/og-rpg-picks.jpg').replace('James Xu-Johnson: Evenrift and RPG Story Toolkit', 'A magazine called RPG Picks on the seat of an empty train crossing the sea at dusk')
     top = re.sub(r'<style>.*?</style></head>$', '', top, flags=re.S)  # these pages have their own look
     return top.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">' + f'<base href="/{mag_dir()}">', 1)
 
@@ -609,7 +609,7 @@ def reviews_ld(lang, url):
     t, me = P[lang], {'@id': SITE + '/#james'}
     base = json.loads(json_ld(lang)[len('<script type="application/ld+json">'):-len('</script>')])
     page = {'@type': 'CollectionPage', '@id': url + '#page', 'url': url, 'name': t['title'], 'description': t['desc'], 'inLanguage': HTML_LANG[lang],
-            'author': me, 'publisher': me, 'about': me, 'datePublished': '2026-12-23', 'dateModified': LASTMOD, 'image': SITE + '/assets/img/og-picks.jpg', 'hasPart': []}
+            'author': me, 'publisher': me, 'about': me, 'datePublished': '2026-12-23', 'dateModified': LASTMOD, 'image': SITE + '/assets/img/og-rpg-picks.jpg', 'hasPart': []}
     for anchor, name, wiki, head_, words in (('shadow-of-the-colossus', 'Shadow of the Colossus', 'Shadow_of_the_Colossus', t['sotc_h'], t['sotc1'] + ' ' + t['sotc2']),
                                              ('final-fantasy-vii', 'Final Fantasy VII', 'Final_Fantasy_VII', t['ff7_h'], t['ff7_p'])):
         page['hasPart'].append({'@type': 'Review', '@id': url + '#' + anchor, 'url': url + '#' + anchor, 'name': head_, 'reviewBody': words, 'inLanguage': HTML_LANG[lang],
