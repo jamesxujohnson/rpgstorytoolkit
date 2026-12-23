@@ -10,7 +10,7 @@ H=sg-evenrift
 R=www/evenrift.com/public_html
 KEY=646628b74f024c5af1c2ef2606d9532a
 # the page before the road (out/index.html), then every road page that has been live. Add the live sha before the next change.
-BASES="e6a070b9722d8aec2b7e0ea156993a1ad35792ed07248d072df22569aca21eba e67d91490fb9cdc8fa5d64b03e9236853dbe7e07391b8cfe550745eb0ecc5b56"
+BASES="711cea55fd00d145f55831e7675d99207d512b016e17f7a3f13b0b132be41355 e6a070b9722d8aec2b7e0ea156993a1ad35792ed07248d072df22569aca21eba e67d91490fb9cdc8fa5d64b03e9236853dbe7e07391b8cfe550745eb0ecc5b56"
 BK=site-backups/evenrift-$(date +%Y%m%d-%H%M%S)-road
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
@@ -33,17 +33,21 @@ done < "$T/art.sha"
 for f in fonts/inter-latin.woff2 fonts/pixelify-sans-latin.woff2 img/james.jpg; do
   [ "$(ssh $H "sha256sum $R/$f | cut -d' ' -f1")" = "$(sha assets/$f)" ] || { echo "STOP: $f isn't on the server as expected"; exit 1; }
 done
-echo "   security headers now: $(curl -sI https://evenrift.com/ | tr -d '\r' | grep -i '^content-security-policy' || echo 'no content-security-policy')"
+# .htaccess: everything that is there stays, only our own block of security headers is added or renewed
+ssh $H "cat $R/.htaccess 2>/dev/null; true" > "$T/htaccess.live"
+{ sed '/^# BEGIN security-headers/,/^# END security-headers/d' "$T/htaccess.live" | awk 1; cat htaccess-block.txt; } > "$T/htaccess"
+echo "   .htaccess: $(wc -l < "$T/htaccess.live" | tr -d ' ') lines now, $(wc -l < "$T/htaccess" | tr -d ' ') after"
+grep -niE 'content-security-policy|strict-transport|x-frame' "$T/htaccess.live" | cut -c1-90 || true
 [ "${1:-}" = go ] || { echo "Pre-flight OK. Nothing uploaded. Run again with: go"; exit 0; }
 
 echo "2/6 Backup"
-ssh $H "mkdir -p ~/$BK && cp -p $R/index.html $R/sitemap.xml ~/$BK/ && ls -l ~/$BK/"
+ssh $H "mkdir -p ~/$BK && cp -p $R/index.html $R/sitemap.xml ~/$BK/ && { [ ! -f $R/.htaccess ] || cp -p $R/.htaccess ~/$BK/; } && ls -lA ~/$BK/"
 
 echo "3/6 Art"
-ssh $H "mkdir -p $R/road ~/$BK/new"
-scp -q road/art/*.png "$H:$BK/new/"
-ssh $H "cd ~/$BK/new && sha256sum -c --quiet -" < "$T/art.sha"
-ssh $H "cp ~/$BK/new/*.png $R/road/ && cd $R/road && sha256sum -c --quiet -" < "$T/art.sha"
+ssh $H "mkdir -p $R/road ~/$BK-new"
+scp -q road/art/*.png "$H:$BK-new/"
+ssh $H "cd ~/$BK-new && sha256sum -c --quiet -" < "$T/art.sha"
+ssh $H "cp ~/$BK-new/*.png $R/road/ && cd $R/road && sha256sum -c --quiet -" < "$T/art.sha"
 echo "   $(wc -l < "$T/art.sha" | tr -d ' ') pictures in /road/"
 while read -r s f; do
   c=$(curl -s -o /dev/null -w '%{http_code}' "https://evenrift.com/road/$f"); [ "$c" = 200 ] || { echo "STOP: /road/$f answers $c. The page wasn't changed."; exit 1; }
@@ -53,7 +57,15 @@ echo "4/6 Page"
 scp -q out-road/index.html "$H:$R/index.html.new"
 scp -q "$T/sitemap.xml" "$H:$R/sitemap.xml.new"
 ssh $H "cd $R && [ \$(sha256sum index.html.new | cut -d' ' -f1) = $NEW ] && [ \$(sha256sum sitemap.xml.new | cut -d' ' -f1) = $MAP ] && mv index.html.new index.html && mv sitemap.xml.new sitemap.xml && echo '   moved into place'"
-UNDO="ssh $H \"cp -p ~/$BK/index.html ~/$BK/sitemap.xml $R/ && site-tools-client domain-all update id=1 flush_cache=1\""
+if ! cmp -s "$T/htaccess" "$T/htaccess.live"; then
+  scp -q "$T/htaccess" "$H:$R/.htaccess.new"; ssh $H "cd $R && mv .htaccess.new .htaccess"; sleep 2
+  c=$(curl -s -o /dev/null -w '%{http_code}' "https://evenrift.com/?cb=$RANDOM$RANDOM")
+  if [ "$c" != 200 ]; then
+    ssh $H "cd $R && if [ -f ~/$BK/.htaccess ]; then cp -p ~/$BK/.htaccess .htaccess; else mv .htaccess ~/$BK/htaccess.broken; fi"
+    echo "   PROBLEM: the site answered $c with the security headers, so .htaccess is back as it was"
+  else echo "   security headers in place"; fi
+fi
+UNDO="ssh $H \"cp -Rp ~/$BK/. $R/ && site-tools-client domain-all update id=1 flush_cache=1\""
 
 echo "5/6 Flush cache + check"
 ssh $H "site-tools-client domain-all update id=1 flush_cache=1" || echo "   cache flush failed: Site Tools > Speed > Caching > Flush"
@@ -61,6 +73,7 @@ sleep 3
 for u in "https://evenrift.com/?cb=$(date +%s)" "https://evenrift.com/"; do
   [ "$(curl -fsS "$u" | shasum -a 256 | cut -d' ' -f1)" = "$NEW" ] && echo "   $u serves the road page" || echo "   PROBLEM: $u doesn't serve exactly the new page"
 done
+curl -sI "https://evenrift.com/?cb=$(date +%s)" | tr -d '\r' | grep -iE '^(content-security|strict-transport|x-content|x-frame|referrer|permissions)' | cut -c1-70 | sed 's/^/   /' || true
 echo "6/6 IndexNow"
 echo "   $(curl -s -o /dev/null -w '%{http_code}' "https://api.indexnow.org/indexnow?url=https%3A%2F%2Fevenrift.com%2F&key=$KEY")"
 echo "DONE $NEW"
