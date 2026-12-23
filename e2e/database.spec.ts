@@ -122,3 +122,32 @@ test("cells are typed into and moved between from the keyboard, and Open shows t
   await page.keyboard.press("Enter");
   await expect(page.locator(`.tc-props [data-cell="${roleCol}"] [contenteditable="true"]`)).toBeFocused();
 });
+
+test("pointing at a row or typing in its name doesn't change the table's width", async ({ page }) => {
+  await openApp(page);
+  await page.getByText("Characters", { exact: true }).click();
+  const rows = page.locator("tr[data-rowkey]");
+  const widths = () => page.locator(".tc-table thead th").evaluateAll((ths) => ths.map((th) => th.getBoundingClientRect().width));
+  await page.mouse.move(5, 5);
+  await expect(rows).toHaveCount(3);
+  const rest = await widths();
+
+  for (let i = 0; i < 3; i++) {
+    await rows.nth(i).hover();
+    await expect(rows.nth(i).getByTestId("row-open")).toHaveCSS("opacity", "1");
+    expect(await widths()).toEqual(rest);
+  }
+  // The name stops short of the Open button, and gets the whole cell back while you type in it.
+  const name = rows.nth(2).locator('[data-cell="name"] input');
+  const box = async () => (await name.boundingBox())!.width;
+  const hovered = await box();
+  await expect(name).toHaveCSS("padding-right", "72px");
+  // Only Safari's engine (the Mac app) adds that padding to the column's width, so Chromium can't show the
+  // table growing: check that the margin cancels the padding out (72 - 65 = the usual 7).
+  await expect(name).toHaveCSS("margin-right", "-65px");
+  await name.click();
+  await expect(name).toHaveCSS("padding-right", "7px");
+  await expect(name).toHaveCSS("margin-right", "0px");
+  expect(await box()).toBe(hovered);
+  expect(await widths()).toEqual(rest);
+});
