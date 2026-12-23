@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mergeProjects } from "../syncMerge";
-import { addActivity, agoParts, openReviews, readActivity, resolveReview, syncPillState, type SyncActivity } from "../syncStatus";
+import { addActivity, agoParts, desktopSyncStamp, openReviews, readActivity, resolveReview, syncPillState, type SyncActivity } from "../syncStatus";
 import type { Project } from "../types";
 import { seed } from "./helpers";
 
@@ -133,5 +133,15 @@ describe("review: items edited in two places", () => {
     const gone = clone(again);
     gone.collections = gone.collections.map((c) => (c.id === colId ? { ...c, rows: c.rows.filter((x) => x.id !== r.otherId) } : c));
     expect(openReviews(gone)).toHaveLength(0);
+  });
+});
+
+describe("desktop push stamp", () => {
+  it("names the linked folder without giving away its path", () => {
+    const now = new Date("2026-12-23T07:00:00.000Z");
+    const at = now.toISOString();
+    expect(desktopSyncStamp("/Users/sam/Games/Ember/", now)).toEqual({ at, folder: "Ember" });
+    expect(desktopSyncStamp("C:\\Users\\sam\\Ember", now)).toEqual({ at, folder: "Ember" });
+    expect(desktopSyncStamp(null, now)).toEqual({ at });
   });
 });

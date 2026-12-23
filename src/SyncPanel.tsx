@@ -52,6 +52,7 @@ export interface SyncPanelProps {
   onCreateAccount?: () => void;
   // Web
   desktopAt?: string | null;
+  desktopFolder?: string | null;
   webSavedLabel?: string;
   onGetDesktop?: () => void;
   // The project is also open somewhere else (src/openHere.ts).
@@ -362,7 +363,13 @@ export function SyncPanel(props: SyncPanelProps) {
               icon="laptop"
               title={t("sp.desktopApp")}
               ok={!!props.desktopAt}
-              lines={[props.desktopAt ? t("sp.desktopLast").replace("{ago}", ago(props.desktopAt)) : t("sp.desktopNone")]}
+              lines={props.desktopAt
+                ? [
+                    t("sp.desktopLast").replace("{ago}", ago(props.desktopAt)),
+                    ...(props.desktopFolder ? [t("sp.desktopFolder").replace("{folder}", () => props.desktopFolder!)] : []),
+                  ]
+                : [t("sp.desktopNone")]}
+              testId="sync-row-desktop"
               end={!props.desktopAt && props.onGetDesktop && <button type="button" className="sp-link" onClick={props.onGetDesktop}>{t("sp.getDesktop")}</button>}
             />
           </>

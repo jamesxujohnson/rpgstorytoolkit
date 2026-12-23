@@ -48,7 +48,9 @@ test("desktop launcher lists, finds, removes and opens projects", async ({ page 
 
   // Remove the missing project from recents.
   await lost.hover();
-  await lost.getByRole("button", { name: /Remove from recents/ }).click();
+  const remove = lost.getByRole("button", { name: /Remove from this list/ });
+  await expect(remove).toHaveAttribute("title", /Files and sync stay/);
+  await remove.click();
   await expect(page.getByTestId("launcher-project")).toHaveCount(1);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("evenstory_recent_vaults") || "[]"));
   expect(stored.map((v: { name: string }) => v.name)).toEqual([made]);

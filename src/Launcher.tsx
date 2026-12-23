@@ -175,7 +175,7 @@ export const Launcher: React.FC<LauncherProps> = (p) => {
                       type="button"
                       className="ln-row-remove"
                       onClick={() => p.onRemoveRecent(v.path)}
-                      title={t("launcher.removeFromRecents")}
+                      title={t("launcher.removeTip")}
                       aria-label={`${t("launcher.removeFromRecents")}: ${v.name}`}
                     >
                       <UiIcon name="x" size={14} />

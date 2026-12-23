@@ -433,8 +433,9 @@ export interface Project {
   worldMaps?: WorldMapEntry[]; // archive of all saved maps (incl. the active one)
 
   // Set on the WEB copy each time a desktop app pushes it, so the web app can show
-  // "also on desktop, last synced …".
-  desktopSync?: { at: string };
+  // "also on desktop, last synced …" and which folder it is linked to (`folder` is the
+  // folder's own name, never its path; absent on copies pushed by 0.1.27 and older).
+  desktopSync?: { at: string; folder?: string };
 
   // Items that were edited in two places (this device and the web, an AI assistant, …).
   // A merge keeps both versions and lists the pair here until the user picks one in the

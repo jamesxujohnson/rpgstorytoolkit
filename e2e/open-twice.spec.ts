@@ -110,6 +110,8 @@ test("desktop app and browser: the browser takes over, the desktop follows and c
   await web.getByTestId("sync-pill").click();
   await expect(web.getByTestId("open-now")).toBeVisible();
   if (EN) await expect(web.getByTestId("open-now")).toContainText(/desktop app/i);
+  // The web panel names the linked desktop folder (its name only, never the path).
+  await expect(web.getByTestId("sync-row-desktop")).toContainText(EN ? /Linked to the folder “[^/”]+”/ : /./);
   await shot(web, "02-web-editing-panel");
   await web.keyboard.press("Escape");
 

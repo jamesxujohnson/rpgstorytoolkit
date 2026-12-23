@@ -58,6 +58,13 @@ export function agoParts(iso: string | null | undefined, now = Date.now()): { un
   return { unit: "day", n: Math.round(mins / 1440) };
 }
 
+// What a desktop push leaves on the web copy: when, and the linked folder's own name
+// (never the full path, which can hold the user's name).
+export function desktopSyncStamp(vaultPath: string | null | undefined, now = new Date()): { at: string; folder?: string } {
+  const folder = (vaultPath ?? "").split(/[/\\]+/).filter(Boolean).pop();
+  return { at: now.toISOString(), ...(folder ? { folder } : {}) };
+}
+
 // ── Recent changes feed ──────────────────────────────────────────────────────
 // A short, per-device list of what changed the project from outside or went out, shown
 // in the sync panel. Stored in localStorage per project (not project data: it describes

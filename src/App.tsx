@@ -95,7 +95,7 @@ import { useOpenHere, type OpenHereState } from "./useOpenHere";
 import { OpenHereBar, OpenNowLines } from "./OpenHereBar";
 import { editingSid, placeName } from "./openHere";
 import { SyncReview } from "./SyncReview";
-import { addActivity, activityStorageKey, openReviews, readActivity, resolveReview, syncPillState, type ReviewChoice, type SyncActivity } from "./syncStatus";
+import { addActivity, activityStorageKey, desktopSyncStamp, openReviews, readActivity, resolveReview, syncPillState, type ReviewChoice, type SyncActivity } from "./syncStatus";
 import { webPlatform, getWebRowVersion, setWebRowVersion, fetchWebProjectRow, fetchWebRowUpdatedAt, WebProjectChangedError } from "./platform/web";
 import { createSeedProject } from "./platform/seedProject";
 import type { ProjectSummary } from "./platform/types";
@@ -3676,7 +3676,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       worldMapLabelPins: Array.isArray(raw?.worldMapLabelPins) ? raw.worldMapLabelPins : [],
       worldMaps: Array.isArray(raw?.worldMaps) ? raw.worldMaps : [],
       ...(Array.isArray(raw?.worldMapTexts) ? { worldMapTexts: raw.worldMapTexts } : {}),
-      ...(raw?.desktopSync?.at ? { desktopSync: { at: String(raw.desktopSync.at) } } : {}),
+      ...(raw?.desktopSync?.at ? { desktopSync: { at: String(raw.desktopSync.at), ...(raw.desktopSync.folder ? { folder: String(raw.desktopSync.folder) } : {}) } } : {}),
       // Items edited in two places, waiting for a pick in the review screen (SyncReview.tsx).
       ...(Array.isArray(raw?.syncReview) && raw.syncReview.some((r: any) => r && r.id && r.keepId && r.otherId)
         ? { syncReview: raw.syncReview.filter((r: any) => r && r.id && r.keepId && r.otherId) }
@@ -4714,7 +4714,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const live = (opts?.project ?? projectRef.current ?? project) as Project;
     const clone = structuredClone(live) as Project;
     // Lets the web app show "also on desktop, last synced …". Web copy only.
-    clone.desktopSync = { at: new Date().toISOString() };
+    clone.desktopSync = desktopSyncStamp(getVaultPath());
     const meta = await getVaultSyncMeta(getVaultPath() ?? undefined);
 
     // Safe pushes use optimistic concurrency against our last-synced timestamp (or the
@@ -5138,7 +5138,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         const created = await webPlatform.createProject(uid, structuredClone(live) as Project);
         const clone = structuredClone(live) as Project;
         clone.id = created.project.id ?? clone.id;
-        clone.desktopSync = { at: new Date().toISOString() };
+        clone.desktopSync = desktopSyncStamp(getVaultPath());
         const { uploads, allWebPaths } = rekeyForWeb(clone, uid);
         for (const u of uploads) {
           const data = await platform.readAssetBytes(u.oldPath).catch(() => null);
@@ -10363,6 +10363,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       onUpgrade={() => void platform.openExternal("https://app.rpgstorytoolkit.com/?upgrade=1")}
       onCreateAccount={() => void platform.openExternal("https://app.rpgstorytoolkit.com/?auth=signup")}
       desktopAt={project.desktopSync?.at ?? null}
+      desktopFolder={project.desktopSync?.folder ?? null}
       unsaved={isDirty}
       webSavedLabel={isOffline && isDirty ? t("sp.offlineUnsaved") : lastSavedAt ? t("sp.savedAt").replace("{time}", new Date(lastSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : t("sp.webSavedAuto")}
       onGetDesktop={() => void platform.openExternal("https://rpgstorytoolkit.com/#download")}
