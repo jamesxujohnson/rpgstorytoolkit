@@ -30,7 +30,8 @@ commercial service (see [License](#license)).
   to link a character, item or place, or create it right there. Rename it once
   and every chapter follows.
 - **Game database**: tables of records (characters, items, enemies, quests,
-  anything) with the fields you choose and IDs your code can use.
+  anything) with the fields you choose and IDs your code can use. Copy rows from
+  Google Sheets or Excel and paste them straight in.
 - **Dialogue and conditions**: write branching dialogue like a script, grouped
   by act and scene, or check every line in a grid. A line can also set a value
   or a record's column.
