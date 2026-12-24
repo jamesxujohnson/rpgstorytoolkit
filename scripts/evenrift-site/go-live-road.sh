@@ -11,10 +11,10 @@ H=sg-evenrift
 R=www/evenrift.com/public_html
 KEY=646628b74f024c5af1c2ef2606d9532a
 # the page before the road (out/index.html), then every road page that has been live. Add the live sha before the next change.
-BASES="f73be91b9d6a3c8df20215758fb89c425c9c9a855fa01997348ed9d0d01aa268 ce983d78e69a42e327021128b6be8cc63635147419f2854491d482d15e43e557 711cea55fd00d145f55831e7675d99207d512b016e17f7a3f13b0b132be41355 e6a070b9722d8aec2b7e0ea156993a1ad35792ed07248d072df22569aca21eba e67d91490fb9cdc8fa5d64b03e9236853dbe7e07391b8cfe550745eb0ecc5b56"
+BASES="0ece926cf03ccb6aba100ed06dc19e0d37b37aaefa95eeff833f26a24cabc7bd f73be91b9d6a3c8df20215758fb89c425c9c9a855fa01997348ed9d0d01aa268 ce983d78e69a42e327021128b6be8cc63635147419f2854491d482d15e43e557 711cea55fd00d145f55831e7675d99207d512b016e17f7a3f13b0b132be41355 e6a070b9722d8aec2b7e0ea156993a1ad35792ed07248d072df22569aca21eba e67d91490fb9cdc8fa5d64b03e9236853dbe7e07391b8cfe550745eb0ecc5b56"
 BK=site-backups/evenrift-$(date +%Y%m%d-%H%M%S)-road
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-LANGS="zh es de pt hi ar ja"
+LANGS="zh es de pt-br hi ar ja"   # /pt is the Patreon short link
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 grep -q 'data-art="/road/"' out-road/index.html || { echo "STOP: out-road/index.html isn't the road page"; exit 1; }
@@ -28,6 +28,9 @@ NEW=$(sha out-road/index.html)
 (cd road/art && shasum -a 256 *.png) > "$T/art.sha"
 
 echo "1/6 Pre-flight"
+for l in $LANGS; do   # a short link in .htaccess can swallow a language folder (it happened to /pt/ on 24 Dec 2026)
+  t=$(curl -s -o /dev/null -w '%{redirect_url}' "https://evenrift.com/$l/?cb=$RANDOM$RANDOM"); [ -z "$t" ] || { echo "STOP: /$l/ is a short link to $t"; exit 1; }
+done
 LIVE=$(ssh $H "sha256sum $R/index.html | cut -d' ' -f1")
 case " $BASES $NEW " in *" $LIVE "*) echo "   live index.html is the version we expect";; *) echo "STOP: live index.html is $LIVE, not a known version. Nothing uploaded."; exit 1;; esac
 ssh $H "cd $R && if [ -d road ]; then cd road && sha256sum *.png 2>/dev/null; fi; true" > "$T/have.sha"
@@ -40,7 +43,7 @@ for f in fonts/inter-latin.woff2 fonts/pixelify-sans-latin.woff2 img/james.jpg; 
 done
 # robots.txt and llms.txt: nothing that is live now may get lost (a line changed on the server only has to come into server/ first)
 for f in robots.txt llms.txt; do
-  ssh $H "cat $R/$f" | tr -d '\r' | grep -v '^ *$' | grep -vxF -f "server/$f" > "$T/lost" || true
+  ssh $H "cat $R/$f" | tr -d '\r' | grep -v '^ *$' | grep -vxF -f "server/$f" -f server/retired-lines.txt > "$T/lost" || true
   [ ! -s "$T/lost" ] || { echo "STOP: the live $f has lines that server/$f doesn't:"; cat "$T/lost"; exit 1; }
 done
 ssh $H "cd $R && ls -d $LANGS 2>/dev/null; true" | tr '\n' ' ' | sed 's/^/   language folders there now: /'; echo

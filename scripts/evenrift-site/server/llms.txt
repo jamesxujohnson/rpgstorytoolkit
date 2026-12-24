@@ -15,7 +15,7 @@
 
 The website is in eight languages. The languages of the game itself haven't been announced, and the newsletter is in English.
 
-- [English](https://evenrift.com/), [中文](https://evenrift.com/zh/), [Español](https://evenrift.com/es/), [Deutsch](https://evenrift.com/de/), [Português](https://evenrift.com/pt/), [हिन्दी](https://evenrift.com/hi/), [العربية](https://evenrift.com/ar/), [日本語](https://evenrift.com/ja/)
+- [English](https://evenrift.com/), [中文](https://evenrift.com/zh/), [Español](https://evenrift.com/es/), [Deutsch](https://evenrift.com/de/), [Português](https://evenrift.com/pt-br/), [हिन्दी](https://evenrift.com/hi/), [العربية](https://evenrift.com/ar/), [日本語](https://evenrift.com/ja/)
 
 ## Follow
 

@@ -34,7 +34,8 @@ def tr(s):
     """The English string in the language being built. Every string the visitor sees goes through this."""
     return s if L == 'en' else lang.S[s][lang.ORDER.index(L)]
 
-def url(code): return SITE + ('/' if code == 'en' else f'/{code}/')
+def path(code): return '/' if code == 'en' else '/pt-br/' if code == 'pt' else f'/{code}/'   # /pt is the Patreon short link
+def url(code): return SITE + path(code)
 def js(s): return "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 # ── Links (only accounts that exist; Patreon unpublished, Mastodon deleted) ──────
@@ -535,7 +536,7 @@ BODY_JS = r"""<script>
 
 
 # ── languages ─────────────────────────────────────────────────────────────────────────────────────
-# One static page per language, so every search engine can index each one: / (English), /zh/, /es/, /de/, /pt/, /hi/, /ar/, /ja/.
+# One static page per language, so every search engine can index each one: / (English), /zh/, /es/, /de/, /pt-br/, /hi/, /ar/, /ja/.
 # Same languages, codes and first-visit rule as rpgstorytoolkit.com. Texts: lang.py.
 BOTS = r"/bot\b|crawl|spider|slurp|yandex|baidu|yeti|daum|qwant|bingpreview|lighthouse/i"
 
@@ -552,23 +553,25 @@ def first_visit():
     someone who picked one before. Runs before analytics, so the visit is counted once, with its real referrer. Search engines
     stay where they are. The page links keep working without it."""
     if L != 'en': return ''
-    codes = json.dumps([c for c in lang.LANGS if c != 'en'])
+    codes = json.dumps({c: path(c) for c in lang.LANGS if c != 'en'})
     return f"""  <script>
     (function () {{
       if ({BOTS}.test(navigator.userAgent)) return;
       var ours = {codes}, to = null, saved = null, i, c;
       try {{ saved = localStorage.getItem('evenrift_lang'); }} catch (e) {{}}
       var want = saved ? [saved] : (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
-      for (i = 0; i < want.length && !to; i++) {{ c = String(want[i] || '').slice(0, 2).toLowerCase(); if (c === 'en') return; if (ours.indexOf(c) >= 0) to = c; }}
+      for (i = 0; i < want.length && !to; i++) {{ c = String(want[i] || '').slice(0, 2).toLowerCase(); if (c === 'en') return; if (ours[c]) to = ours[c]; }}
       if (!to) return;
+      // sent back here straight away: that page can't be reached, so stay instead of going round in circles
+      try {{ var sent = +sessionStorage.getItem('evenrift_sent'); sessionStorage.setItem('evenrift_sent', Date.now()); if (Date.now() - sent < 4000) return; }} catch (e) {{ return; }}
       try {{ if (document.referrer) sessionStorage.setItem('evenrift_ref', document.referrer); }} catch (e) {{}}
-      location.replace('/' + to + '/' + location.search + location.hash);
+      location.replace(to + location.search + location.hash);
     }})();
   </script>
 """
 
 def lang_links(kind):
-    links = ''.join(f'<a href="{"/" if c == "en" else f"/{c}/"}" lang="{v[1]}" hreflang="{c}" data-lang="{c}"{" aria-current=page" if c == L else ""}>{v[0]}</a>'
+    links = ''.join(f'<a href="{path(c)}" lang="{v[1]}" hreflang="{c}" data-lang="{c}"{" aria-current=page" if c == L else ""}>{v[0]}</a>'
                     for c, v in lang.LANGS.items())
     if kind == 'nav': return f'<nav class="flang" aria-label="{tr("Language")}">{links}</nav>'
     globe = ('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'
@@ -885,14 +888,14 @@ def sitemap():
             + ''.join(f'  <url>\n    <loc>{url(c)}</loc>\n    <lastmod>TODAY</lastmod>\n{alts}  </url>\n' for c in lang.LANGS) + '</urlset>\n')
 
 if __name__ == '__main__':
-    def write(path, s):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        open(path, 'w', encoding='utf-8').write(s)
-        print(os.path.relpath(path, HERE), len(s.encode('utf-8')), 'bytes')
+    def write(to, s):
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        open(to, 'w', encoding='utf-8').write(s)
+        print(os.path.relpath(to, HERE), len(s.encode('utf-8')), 'bytes')
     write(os.path.join(OUT, 'index.html'), page())
     if '--road' in sys.argv:   # the live site: see README, "The road"
         for L in lang.LANGS:
-            write(os.path.join(OUT + '-road', '' if L == 'en' else L, 'index.html'), road_page())
+            write(os.path.join(OUT + '-road', path(L).strip('/'), 'index.html'), road_page())
         L = 'en'
         write(os.path.join(OUT + '-road', 'sitemap.xml'), sitemap())
         write(os.path.join(OUT + '-road', 'preview.html'), road_preview())
