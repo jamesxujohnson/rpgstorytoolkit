@@ -185,6 +185,14 @@ describe("engine formats", () => {
     expect(yarn).toContain(`<<rpgst_set "Big {"{"}x{"}"} // sword {">"} \\\\ \\"q\\"" ${id} Name "{"{"}y{"}"}">>`);
   });
 
+  it("a speaker's name with # or brackets in it doesn't break the Yarn line", () => {
+    const p = seed();
+    const { ds } = conditionSlugs(p)[0];
+    const said = ds.entries.find((e) => e.subjectEntityId)!;
+    p.collections.find((c) => c.id === said.subjectCollectionId)!.rows.find((r) => r.id === said.subjectEntityId)!.values.name = "Guard #2 [night] {x}";
+    expect(conditionYarn(p, ds)).toMatch(/^Guard \\#2 \\\[night\\\] \\\{x\\\}: /m);
+  });
+
   it("Ink and Yarn have one knot / node per scene with every line", () => {
     const p = seed();
     for (const { ds } of conditionSlugs(p)) {

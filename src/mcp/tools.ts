@@ -10,6 +10,7 @@ import type {
   Collection, CollectionField, CollectionRow, Dataset, DatasetEntry, DatasetFieldDef, DatasetResult, Document, EntityLink, Id, Project,
 } from "../types";
 import { colVaultSegments } from "../platform/slugify";
+import { normalizeRecordId } from "../recordId";
 import {
   deriveTextAndLinks, ensureChips, linkPhrase, markdownToRich, parseRich, recordKey, recordLabel, recordRef, relabelChips,
   replaceInRich, richHasChips, richToMarkdown, serializeRich, unlinkRecord, type RecordRef, type RefResolver,
@@ -51,15 +52,7 @@ const parseFolder = (v: unknown): string[] => {
   return String(v ?? "").split("/").map((s) => s.trim()).filter(Boolean);
 };
 
-export function normalizeRecordId(raw: string): string {
-  return String(raw ?? "")
-    .trim()
-    .replace(/\s+/g, "_")
-    .replace(/[^a-zA-Z0-9_]+/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .toUpperCase();
-}
+export { normalizeRecordId };
 
 function findTable(p: Project, ref: unknown): Collection {
   const r = norm(ref);

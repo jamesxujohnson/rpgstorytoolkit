@@ -115,3 +115,22 @@ test("an unpublished wiki says so in the top bar", async ({ page, sb }) => {
   await expect(page.getByTestId("wiki-status-pill")).toHaveAttribute("data-status", "off");
   await expect(page.getByTestId("wiki-status-pill")).toContainText("Wiki off");
 });
+
+test("the publish dialog keeps its Publish button on screen, and Esc closes one layer at a time", async ({ page, sb }) => {
+  sb.signInAsPro();
+  await openApp(page);
+  await seedAssets(page, sb);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Publish as a wiki/ }).click();
+  const publish = page.getByRole("button", { name: "Publish", exact: true });
+  await expect(publish).toBeInViewport({ ratio: 1 });
+
+  await page.getByTestId("cover-choose").click();
+  await expect(page.getByTestId("cover-picker")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("cover-picker")).toHaveCount(0);
+  await expect(publish).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(publish).toHaveCount(0);
+});

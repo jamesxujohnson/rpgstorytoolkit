@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import type { FakeSupabase } from "./fakeSupabase";
 import { test, expect, openApp, editor, saveNow } from "./fixtures";
 
 test("a table shows its records and a new row can be added", async ({ page, sb }) => {
@@ -150,4 +152,98 @@ test("pointing at a row or typing in its name doesn't change the table's width",
   await expect(name).toHaveCSS("margin-right", "0px");
   expect(await box()).toBe(hovered);
   expect(await widths()).toEqual(rest);
+});
+
+// What Google Sheets / Excel put on the clipboard: tabs and newlines, plus an HTML table.
+async function pasteCells(page: Page, text: string) {
+  await page.evaluate((plain) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", plain);
+    data.setData("text/html", "<table><tr><td></td></tr></table>");
+    (document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+}
+const savedTable = (sb: FakeSupabase, name: string) => sb.savedProject().collections.find((c: any) => c.name === name);
+
+test("rows pasted from a spreadsheet make records and columns, and Undo takes them back", async ({ page, sb }) => {
+  await openApp(page);
+  await page.getByText("Characters", { exact: true }).click();
+  const rows = page.locator("tr[data-rowkey]");
+  await expect(rows).toHaveCount(3);
+  await saveNow(page);
+  const before = savedTable(sb, "Characters");
+
+  // No cell focused, first row names the columns: Theron is updated, two are new.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await pasteCells(page, 'ID\tName\tHealth\tNotes\nTHERON\tTheron the Grey\t90\t\n\tBog Witch\t1,200\t"Likes\ntea"\n\tMira\t30\tHums.\n');
+  await expect(rows).toHaveCount(5);
+  await expect(page.getByTestId("sync-toast")).toContainText("Records added: 2 · Updated: 1");
+  await expect(page.getByTestId("sync-toast")).toContainText("New columns: Health, Notes.");
+  await saveNow(page);
+  let table = savedTable(sb, "Characters");
+  expect(table.schema.slice(-2)).toEqual([{ id: "health", label: "Health", type: "number" }, { id: "notes", label: "Notes", type: "text" }]);
+  expect(table.rows.slice(3).map((r: any) => [r.values.id, r.values.name, r.values.health, r.values.notes])).toEqual([
+    ["BOG_WITCH", "Bog Witch", 1200, "Likes\ntea"], ["MIRA", "Mira", 30, "Hums."],
+  ]);
+  expect(table.rows[1].values).toMatchObject({ id: "THERON", name: "Theron the Grey", health: 90 });
+  // Theron's new name reaches the text that links him.
+  expect(sb.savedProject().documents.some((d: any) => d.content.includes("Theron the Grey"))).toBe(true);
+
+  await page.getByTestId("toast-action").click();
+  await expect(rows).toHaveCount(3);
+  await saveNow(page);
+  table = savedTable(sb, "Characters");
+  expect(table.schema).toEqual(before.schema);
+  expect(table.rows.map((r: any) => r.values)).toEqual(before.rows.map((r: any) => r.values));
+});
+
+test("cells pasted into a cell fill in from there; ordinary text still pastes as text", async ({ page, sb }) => {
+  await openApp(page);
+  await page.getByText("Characters", { exact: true }).click();
+  const nameIn = (row: number) => page.locator("tr[data-rowkey]").nth(row).locator('[data-cell="name"] input');
+  await nameIn(2).click();
+  await pasteCells(page, "Vesk Two\tSmith\nNew One\tBaker");
+  await expect(page.locator("tr[data-rowkey]")).toHaveCount(4);
+  await expect(nameIn(2)).toHaveValue("Vesk Two");
+  await expect(nameIn(3)).toHaveValue("New One");
+  await saveNow(page);
+  const saved = savedTable(sb, "Characters").rows;
+  const role = Object.keys(saved[0].values).find((k) => /role/i.test(k))!;
+  expect(saved.slice(2).map((r: any) => [r.values.id, r.values[role]])).toEqual([["VESK", "Smith"], ["NEW_ONE", "Baker"]]);
+
+  // One value is just text: the browser pastes it into the box as always.
+  const handled = await nameIn(0).evaluate((el: HTMLInputElement) => {
+    el.focus();
+    const data = new DataTransfer();
+    data.setData("text/plain", "Lady Aria");
+    return !el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  expect(handled).toBe(false);
+});
+
+test("a new record is ready to name, takes its ID from the name, and Enter adds the next", async ({ page, sb }) => {
+  await openApp(page);
+  await page.getByText("Characters", { exact: true }).click();
+  const rows = page.locator("tr[data-rowkey]");
+  await page.getByTestId("table-add-row").click();
+  await expect(rows.nth(3).locator('[data-cell="name"] input')).toBeFocused();
+  await expect(rows.nth(3).locator('[data-cell="id"] input')).toHaveValue("CHARACTERS_4");
+  await page.keyboard.type("Old Tobin");
+  await page.keyboard.press("Enter");
+  await expect(rows.nth(4).locator('[data-cell="name"] input')).toBeFocused();
+  await expect(rows.nth(3).locator('[data-cell="id"] input')).toHaveValue("OLD_TOBIN");
+  await page.keyboard.type("Wren");
+  await page.keyboard.press("Escape");
+  await expect(rows.nth(4).locator('[data-cell="id"] input')).toHaveValue("WREN");
+
+  // An ID typed by hand stays, and renaming a record later never touches its ID.
+  await page.getByTestId("table-add-row").click();
+  await rows.nth(5).locator('[data-cell="id"] input').fill("BOSS_1");
+  await rows.nth(5).locator('[data-cell="name"] input').fill("The Tide");
+  await rows.nth(3).locator('[data-cell="name"] input').fill("Tobin");
+  await page.keyboard.press("Escape");
+  await saveNow(page);
+  expect(savedTable(sb, "Characters").rows.slice(3).map((r: any) => [r.values.id, r.values.name])).toEqual([
+    ["OLD_TOBIN", "Tobin"], ["WREN", "Wren"], ["BOSS_1", "The Tide"],
+  ]);
 });

@@ -41,14 +41,14 @@ const es: Record<string, HelpArticleText> = {
   tables: {
     title: "Tablas y registros",
     summary: "Guarda datos estructurados del juego (personajes, objetos, enemigos, misiones) como tablas de registros.",
-    keywords: "base de datos tabla registro fila columna campo id estadísticas objetos enemigos hoja de cálculo",
+    keywords: "base de datos tabla registro fila columna campo id estadísticas objetos enemigos hoja de cálculo paste import google sheets excel csv",
     blocks: [
       { p: "La **Base de datos** guarda los datos de tu juego. Una tabla (Personajes, Objetos, Enemigos…) tiene las columnas que definas, y cada fila es un registro con un **ID** como `ARIA` o `IRON_SWORD`. Tu juego busca los registros por ese ID, así que nunca cambia al renombrar algo." },
       { h: "Crear una tabla" },
       { steps: [
         "Haz clic en **+** en la cabecera **Base de datos** para añadir una tabla.",
         "Usa **Columna** para añadir campos: texto corto, texto largo, número o verdadero/falso. Las celdas de texto corto pueden enlazar registros con `/`.",
-        "Usa **+ Registro** para añadir filas. Escribe directamente en las celdas.",
+        "Usa **+ Registro** para añadir filas. Escribe un nombre y pulsa **Intro** para el siguiente; el ID sale del nombre hasta que escribas el tuyo.",
       ] },
       { h: "Trabajar con ella" },
       { list: [
@@ -56,6 +56,7 @@ const es: Record<string, HelpArticleText> = {
         "**Columnas** (o **⋯** → Ocultar en esta tabla) ordena solo tu vista. Nunca cambia la wiki, la página del registro ni los archivos del juego.",
         "Pasa el ratón por una fila y pulsa **Abrir** (o **Ctrl/⌘+Intro** en una celda) para una página completa con todas las propiedades y una descripción enriquecida.",
         "Muévete como en una hoja de cálculo: **Intro** o **↓** baja una fila, **Mayús+Intro** o **↑** sube, **Tab** pasa a la celda siguiente y **Esc** sale de la celda.",
+        "¿Vienes de Google Sheets o Excel? Copia las filas y pégalas en la tabla. Si la primera fila tiene los nombres de las columnas, se crean las que falten, y una fila cuyo **ID** ya existe actualiza ese registro. **Deshacer** aparece unos segundos después.",
         "La columna **Recursos** guarda las imágenes, sprites, audio y modelos 3D de cada registro.",
         "Arrastra filas para reordenarlas; ese es el orden en tus archivos del motor.",
       ] },

@@ -50,7 +50,13 @@ export const CoverPicker: React.FC<{
   const gridRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => { searchRef.current?.focus(); }, []);
+  // Closing hands the keyboard back to where it was (or its dialog, when that button is gone).
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    const dialog = from?.closest<HTMLElement>('[role="dialog"]');
+    searchRef.current?.focus();
+    return () => { setTimeout(() => (from?.isConnected ? from : dialog)?.focus(), 0); };
+  }, []);
   useEffect(() => { setShown(PAGE); gridRef.current?.scrollTo({ top: 0 }); }, [query, kind, scope.collectionId, scope.rowId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };

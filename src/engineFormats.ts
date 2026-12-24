@@ -786,7 +786,7 @@ export function conditionYarn(project: Project, ds: Dataset): string {
       const tag = r.subject ? ` #speaker:${tagSafe(r.subject.record).replace(/\s+/g, "_")}` : "";
       for (const line of String(res.value ?? "").split(/\r?\n/)) {
         if (!line.trim()) continue;
-        out.push(`${who ? who + ": " : ""}${yarnEscape(line)}${tag}`);
+        out.push(`${who ? yarnEscape(who) + ": " : ""}${yarnEscape(line)}${tag}`);
       }
     }
     out.push("===", "");

@@ -41,14 +41,14 @@ const de: Record<string, HelpArticleText> = {
   tables: {
     title: "Tabellen und Einträge",
     summary: "Halte strukturierte Spieldaten (Figuren, Gegenstände, Gegner, Quests) als Tabellen mit Einträgen.",
-    keywords: "datenbank tabelle eintrag zeile spalte feld id werte gegenstände gegner tabellenkalkulation",
+    keywords: "datenbank tabelle eintrag zeile spalte feld id werte gegenstände gegner tabellenkalkulation paste import google sheets excel csv",
     blocks: [
       { p: "Die **Datenbank** enthält deine Spieldaten. Eine Tabelle (Figuren, Gegenstände, Gegner…) hat Spalten, die du festlegst, und jede Zeile ist ein Eintrag mit einer **ID** wie `ARIA` oder `IRON_SWORD`. Dein Spiel sucht Einträge über diese ID, sie ändert sich also nie beim Umbenennen." },
       { h: "Eine Tabelle anlegen" },
       { steps: [
         "Klick auf **+** am Kopf **Datenbank**, um eine Tabelle anzulegen.",
         "Mit **Spalte** fügst du Felder hinzu: kurzer Text, langer Text, Zahl oder wahr/falsch. Kurze Textzellen können mit `/` Einträge verknüpfen.",
-        "Mit **+ Eintrag** fügst du Zeilen hinzu. Tippe direkt in die Zellen.",
+        "Mit **+ Eintrag** fügst du Zeilen hinzu. Tippe einen Namen und drück **Enter** für den nächsten; die ID entsteht aus dem Namen, bis du eine eigene eintippst.",
       ] },
       { h: "Damit arbeiten" },
       { list: [
@@ -56,6 +56,7 @@ const de: Record<string, HelpArticleText> = {
         "**Spalten** (oder **⋯** → In dieser Tabelle ausblenden) räumt nur deine eigene Ansicht auf. Wiki, Datensatzseite und Spieldateien ändern sich nie.",
         "Zeig auf eine Zeile und klick auf **Öffnen** (oder **Strg/⌘+Enter** in einer Zelle) für eine ganze Seite mit allen Eigenschaften und einer formatierten Beschreibung.",
         "Beweg dich wie in einer Tabellenkalkulation: **Enter** oder **↓** geht eine Zeile nach unten, **Umschalt+Enter** oder **↑** nach oben, **Tab** zur nächsten Zelle, **Esc** verlässt die Zelle.",
+        "Du kommst von Google Sheets oder Excel? Kopiere die Zeilen und füge sie in die Tabelle ein. Stehen in der ersten Zeile Spaltennamen, werden fehlende Spalten angelegt, und eine Zeile, deren **ID** es schon gibt, aktualisiert diesen Eintrag. Danach steht einige Sekunden lang **Rückgängig** bereit.",
         "Die Spalte **Medien** enthält Bilder, Sprites, Audio und 3D-Modelle jedes Eintrags.",
         "Zieh Zeilen, um sie umzusortieren; diese Reihenfolge gilt auch in deinen Engine-Dateien.",
       ] },

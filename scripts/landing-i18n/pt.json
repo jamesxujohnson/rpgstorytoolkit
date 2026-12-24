@@ -363,7 +363,7 @@
  "lp.f1": "Escreva e ligue",
  "lp.f1d": "Ligue qualquer palavra a um registro. Renomeie um personagem uma vez e toda menção acompanha, nos seus textos e nos arquivos do jogo.",
  "lp.f2": "Banco de dados do jogo",
- "lp.f2d": "Personagens, itens, missões, o que for. Seus campos, seus IDs, com uma página para cada registro.",
+ "lp.f2d": "Personagens, itens, missões, o que for. Cole suas linhas do Sheets ou do Excel, ou digite. Seus campos, seus IDs, com uma página para cada registro.",
  "lp.f3": "Diálogos e condições",
  "lp.f3d": "Escreva falas como um roteiro, por personagem e cena. Condições escolhem uma fala, definem um valor ou ativam uma flag.",
  "lp.f4": "Sprites e modelos 3D",

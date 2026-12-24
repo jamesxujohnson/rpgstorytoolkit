@@ -155,6 +155,7 @@ import { WikiVisibilityButton } from "./wiki/WikiVisibilityButton";
 import { descriptionHiddenOnWiki, loadColumnSettings, visibleFields, withColumnHidden, withColumnWikiVisibility } from "./columnVisibility";
 import { TableFind, TableColumnsMenu, TableColorButton, ColumnMenuButton, SortMark } from "./TableToolbar";
 import { cellKindOf, cellMove, moveCellFocus, type CellMove } from "./tableCells";
+import { isTablePaste, newRecordId, parseClipboardTable, planIsEmpty, planPaste, type CellChange, type PastePlan } from "./tablePaste";
 import { EMPTY_TABLE_VIEW, canReorder, visibleRows, type TableViewState } from "./tableView";
 import { LANGS, useLang } from "./i18n";
 import { Launcher } from "./Launcher";
@@ -538,60 +539,36 @@ type ProfileRow = {
 const Modal: React.FC<{
   onClose: () => void;
   children: React.ReactNode;
+  footer?: React.ReactNode; // stays in view while the body scrolls
   width?: number;
   title?: string;
-}> = ({ onClose, children, width = 860, title }) => {
+}> = ({ onClose, children, footer, width = 860, title }) => {
   const { t } = useLang();
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { panelRef.current?.focus(); }, []);
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        backgroundColor: "var(--overlay)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 110,
-        padding: 16,
-      }}
-      onMouseDown={(e) => {
-        // click outside closes
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className="mdl-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div
-        style={{
-          width,
-          maxWidth: "100%",
-          maxHeight: "90vh",
-          overflow: "auto",
-          backgroundColor: "var(--bg-panel)",
-          border: "1px solid var(--border-2)",
-          borderRadius: 12,
-          padding: 14,
-          boxShadow: "0 12px 30px var(--overlay-2)",
+        ref={panelRef}
+        className="mdl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title ?? t("nav.assets")}
+        tabIndex={-1}
+        style={{ width }}
+        onKeyDown={(e) => {
+          // Dialogs opened on top of this one (preview, cover picker) handle Esc themselves.
+          if (e.key === "Escape" && !e.defaultPrevented && (e.target as HTMLElement).closest('[role="dialog"]') === panelRef.current) onClose();
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-          <div style={{ fontSize: 14, fontWeight: 800 }}>{title ?? t("nav.assets")}</div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              borderRadius: 8,
-              border: "1px solid var(--border-3)",
-              backgroundColor: "transparent",
-              color: "var(--text-2)",
-              cursor: "pointer",
-              padding: "6px 10px",
-              height: 34,
-            }}
-          >
-            {t("common.close")}
+        <div className="mdl-head">
+          <h2>{title ?? t("nav.assets")}</h2>
+          <button type="button" className="sp-x" onClick={onClose} aria-label={t("common.close")} title={`${t("common.close")} (Esc)`}>
+            <UiIcon name="x" size={16} />
           </button>
         </div>
-
-        {children}
+        <div className="mdl-body">{children}</div>
+        {footer && <div className="mdl-foot">{footer}</div>}
       </div>
     </div>
   );
@@ -2823,10 +2800,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const clean = name.trim();
     if (!prev || !col || !clean) return null;
     const used = new Set(col.rows.map((r) => finalizeEntityDisplayId(String(r.values["id"] ?? ""))).filter(Boolean));
-    let base = finalizeEntityDisplayId(clean) || `${col.id.toUpperCase()}_${col.rows.length + 1}`;
-    if (/^[0-9]/.test(base)) base = `${col.id.toUpperCase()}_${base}`;
-    let displayId = base;
-    for (let n = 1; used.has(displayId); n++) displayId = `${base}_${n}`;
+    const displayId = newRecordId(clean, col.name, col.rows.length, used);
     const rowId = `${col.id.toUpperCase()}_${Date.now()}_${col.rows.length + 1}`;
     const values: Record<string, string | number> = {};
     col.schema.forEach((f) => { values[f.id] = f.id === "id" ? displayId : f.id === "name" ? clean : f.type === "number" ? 0 : ""; });
@@ -7954,7 +7928,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       openRecordPage(collectionId, rowId);
       return true;
     }
-    moveCellFocus(el, move);
+    // Enter on the name of a record you just added at the end: on to the next new one.
+    if (!moveCellFocus(el, move) && move === "down" && el instanceof HTMLInputElement && el.value.trim()
+      && el.closest<HTMLElement>("[data-cell]")?.dataset.cell === "name" && el.closest('[data-cells="grid"]')) {
+      const [cid, rid] = (el.closest<HTMLElement>("[data-rowkey]")?.dataset.rowkey ?? "").split(":");
+      if (cid === activeCollectionId && addedRowsRef.current.has(rid)) { patchTableView(cid, { query: "" }); addRowToActiveCollection(); }
+    }
     return true;
   };
   const onCellKeyDown = (e: React.KeyboardEvent) => {
@@ -8108,50 +8087,195 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
   };
 
+  // Records added since the app opened. `freshRowsRef` holds the ones still on their automatic
+  // ID ("ENEMIES_4"): naming one gives it an ID from the name ("BOG_WITCH"). Older records never
+  // change ID by themselves, because the game looks them up by it.
+  const freshRowsRef = useRef<Map<Id, string>>(new Map());
+  const addedRowsRef = useRef<Set<Id>>(new Set());
+
   const addRowToActiveCollection = () => {
-    if (!project || !activeCollectionId) return;
+    const col = projectRef.current?.collections.find((c) => c.id === activeCollectionId);
+    if (!col) return;
     trackFeature("record");
 
-    setProject((prev) => {
-      if (!prev) return prev;
-      const col = prev.collections.find((c) => c.id === activeCollectionId);
-      if (!col) return prev;
-
-      const internalRowId = `${col.id.toUpperCase()}_${Date.now()}_${col.rows.length + 1}`;
-      const baseDisplayId = `${col.id.toUpperCase()}_${col.rows.length + 1}`;
-
-      const used = new Set(
-        col.rows
-          .map((r) => String(r.values["id"] ?? ""))
-          .map((v) => normalizeEntityDisplayId(v))
-          .filter(Boolean)
-      );
-
-      let displayId = normalizeEntityDisplayId(baseDisplayId);
-      if (used.has(displayId)) {
-        let n = 1;
-        let candidate = `${displayId}_${n}`;
-        while (used.has(candidate)) {
-          n++;
-          candidate = `${displayId}_${n}`;
-        }
-        displayId = candidate;
-      }
-
-      const values: Record<string, string | number> = {};
-      col.schema.forEach((field) => {
-        values[field.id] = field.id === "id" ? displayId : field.type === "number" ? 0 : "";
-      });
-
-      const newRow: CollectionRow = { id: internalRowId, values };
-      return {
-        ...prev,
-        collections: prev.collections.map((c) =>
-          c.id === col.id ? { ...c, rows: [...c.rows, newRow] } : c
-        ),
-      };
+    const rowId = `${col.id.toUpperCase()}_${Date.now()}_${col.rows.length + 1}`;
+    const used = new Set(col.rows.map((r) => finalizeEntityDisplayId(String(r.values["id"] ?? ""))).filter(Boolean));
+    const displayId = newRecordId("", col.name, col.rows.length, used);
+    const values: Record<string, string | number> = {};
+    col.schema.forEach((field) => {
+      values[field.id] = field.id === "id" ? displayId : field.type === "number" ? 0 : "";
     });
+    freshRowsRef.current.set(rowId, displayId);
+    addedRowsRef.current.add(rowId);
+    setProject((prev) => prev && {
+      ...prev,
+      collections: prev.collections.map((c) => (c.id === col.id && !c.rows.some((r) => r.id === rowId) ? { ...c, rows: [...c.rows, { id: rowId, values }] } : c)),
+    });
+    setActiveRowId(rowId);
+    // Ready to type its name (this also scrolls to it in a long table).
+    pendingCellFocusRestoreRef.current = { key: `${col.id}:${rowId}:name`, selectionStart: null, selectionEnd: null, t: Date.now() };
   };
+
+  // Leaving the Name box of a just-added record: its ID follows the name, unless the ID was
+  // already typed or files were added under it.
+  const nameFreshRecord = (collectionId: Id, rowId: Id, name: string) => {
+    const auto = freshRowsRef.current.get(rowId);
+    if (auto === undefined || !name.trim()) return;
+    freshRowsRef.current.delete(rowId);
+    const col = projectRef.current?.collections.find((c) => c.id === collectionId);
+    const row = col?.rows.find((r) => r.id === rowId);
+    if (!col || !row || String(row.values["id"] ?? "") !== auto || row.assets?.length) return;
+    const used = new Set(col.rows.filter((r) => r.id !== rowId).map((r) => finalizeEntityDisplayId(String(r.values["id"] ?? ""))).filter(Boolean));
+    if (!finalizeEntityDisplayId(name)) return; // a name with no letters an ID can use (e.g. 花子)
+    updateCollectionCell(collectionId, rowId, "id", newRecordId(name, col.name, col.rows.length, used));
+  };
+
+  // Rows copied from a spreadsheet (tablePaste.ts has the rules). Shows what it did, with Undo.
+  const pasteIntoTable = (collectionId: Id, visibleFieldIds: Id[], visibleRowIds: Id[], anchor: { rowId: Id; fieldId: Id } | null, grid: string[][]) => {
+    const col = projectRef.current?.collections.find((c) => c.id === collectionId);
+    if (!col) return;
+    const stamp = Date.now();
+    const plan = planPaste({
+      grid, tableName: col.name, schema: col.schema, rows: col.rows, visibleFieldIds, visibleRowIds, anchor,
+      freshRowIds: new Set(col.rows.filter((r) => freshRowsRef.current.get(r.id) === String(r.values["id"] ?? "")).map((r) => r.id)),
+      makeRowId: (n) => `${col.id.toUpperCase()}_${stamp}_${n}`,
+    });
+    if (planIsEmpty(plan)) {
+      showSyncToast({ tone: plan.unread || plan.droppedColumns ? "warn" : "info", icon: "table", title: t("tp.nothing"), body: pasteNotes(plan) });
+      return;
+    }
+    trackFeature("paste_rows", { mode: plan.mode });
+    pendingCellFocusRestoreRef.current = null;
+    const before = new Map(col.rows.filter((r) => plan.changes.some((c) => c.rowId === r.id)).map((r) => [r.id, r]));
+    const freshBefore = new Map(freshRowsRef.current);
+    // Names go through the normal edit so linked text follows; the rest in one step.
+    const names = plan.changes.filter((c) => c.fieldId === "name");
+    const others = plan.changes.filter((c) => c.fieldId !== "name");
+    const byRow = new Map<Id, CellChange[]>();
+    for (const c of others) byRow.set(c.rowId, [...(byRow.get(c.rowId) ?? []), c]);
+    setProject((prev) => prev && {
+      ...prev,
+      collections: prev.collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        const fields = plan.newFields.filter((f) => !c.schema.some((x) => x.id === f.id));
+        const rows = c.rows.map((r) => {
+          const mine = byRow.get(r.id);
+          if (!mine && !fields.length) return r;
+          const values = { ...r.values };
+          for (const f of fields) values[f.id] = f.type === "number" ? 0 : f.type === "bool" ? "false" : "";
+          const cellLinks = { ...r.cellLinks };
+          const out: CollectionRow = { ...r, values };
+          for (const ch of mine ?? []) {
+            values[ch.fieldId] = ch.value;
+            delete cellLinks[ch.fieldId];
+            if (ch.fieldId === "description") { out.descriptionRich = undefined; out.descriptionLinks = undefined; }
+          }
+          out.cellLinks = Object.keys(cellLinks).length ? cellLinks : undefined;
+          return out;
+        });
+        const added = plan.newRows.filter((n) => !rows.some((r) => r.id === n.id));
+        return { ...c, schema: [...c.schema, ...fields], rows: [...rows, ...added] };
+      }),
+    });
+    for (const c of names) updateCollectionCell(collectionId, c.rowId, "name", String(c.value));
+    for (const c of plan.changes) if (c.fieldId === "name" || c.fieldId === "id") freshRowsRef.current.delete(c.rowId);
+    plan.newRows.forEach((r) => addedRowsRef.current.add(r.id));
+
+    const undo = () => {
+      const now = projectRef.current?.collections.find((c) => c.id === collectionId);
+      if (!now) return;
+      const valueOf = (rowId: Id, fieldId: Id) => now.rows.find((r) => r.id === rowId)?.values[fieldId];
+      // Anything edited since the paste is left as it is.
+      for (const c of names) if (valueOf(c.rowId, "name") === c.value) updateCollectionCell(collectionId, c.rowId, "name", String(before.get(c.rowId)?.values["name"] ?? ""));
+      setProject((prev) => prev && {
+        ...prev,
+        collections: prev.collections.map((c) => {
+          if (c.id !== collectionId) return c;
+          let rows = c.rows.filter((r) => {
+            const pasted = plan.newRows.find((n) => n.id === r.id);
+            return !pasted || !!r.assets?.length || Object.keys(pasted.values).some((k) => r.values[k] !== pasted.values[k]);
+          }).map((r) => {
+            const old = before.get(r.id);
+            const mine = byRow.get(r.id);
+            if (!old || !mine) return r;
+            const values = { ...r.values };
+            const cellLinks = { ...r.cellLinks };
+            const out: CollectionRow = { ...r, values };
+            for (const ch of mine) {
+              if (values[ch.fieldId] !== ch.value) continue;
+              values[ch.fieldId] = old.values[ch.fieldId] ?? "";
+              if (old.cellLinks?.[ch.fieldId]) cellLinks[ch.fieldId] = old.cellLinks[ch.fieldId];
+              if (ch.fieldId === "description") { out.descriptionRich = old.descriptionRich; out.descriptionLinks = old.descriptionLinks; }
+            }
+            out.cellLinks = Object.keys(cellLinks).length ? cellLinks : undefined;
+            return out;
+          });
+          const gone = plan.newFields.filter((f) => rows.every((r) => !r.values[f.id] || r.values[f.id] === "false")).map((f) => f.id);
+          if (gone.length) rows = rows.map((r) => ({ ...r, values: Object.fromEntries(Object.entries(r.values).filter(([k]) => !gone.includes(k))) }));
+          return { ...c, schema: c.schema.filter((f) => !gone.includes(f.id)), rows };
+        }),
+      });
+      freshBefore.forEach((v, k) => freshRowsRef.current.set(k, v));
+      setSyncToast(null);
+    };
+    const parts: string[] = [];
+    if (plan.addedRows) parts.push(t("tp.added").replace("{n}", String(plan.addedRows)));
+    if (plan.changedRows) parts.push(t("tp.updated").replace("{n}", String(plan.changedRows)));
+    if (!parts.length) parts.push(t("tp.columnsOnly"));
+    showSyncToast({ tone: "ok", icon: "table", title: parts.join(" · "), body: pasteNotes(plan), action: { label: t("tp.undo"), run: undo } });
+    // Show where it went: scroll to the first row and tint the pasted ones for a moment.
+    const ids = [...new Set([...plan.changes.map((c) => c.rowId), ...plan.newRows.map((r) => r.id)])];
+    window.setTimeout(() => {
+      const els = ids.map((id) => document.querySelector<HTMLElement>(`tr[data-rowkey="${window.CSS.escape(`${collectionId}:${id}`)}"]`)).filter((x): x is HTMLElement => !!x);
+      els[0]?.scrollIntoView({ block: "nearest" });
+      els.forEach((el) => { el.classList.add("is-pasted"); window.setTimeout(() => el.classList.remove("is-pasted"), 1800); });
+    }, 60);
+  };
+
+  const pasteNotes = (plan: PastePlan): string | undefined => {
+    const notes: string[] = [];
+    if (plan.newFields.length) notes.push(t("tp.newColumns").replace("{list}", plan.newFields.map((f) => f.label).join(", ")));
+    if (plan.unread) notes.push(t("tp.unread").replace("{n}", String(plan.unread)));
+    if (plan.droppedColumns) notes.push(t("tp.dropped").replace("{n}", String(plan.droppedColumns)));
+    return notes.join(" ") || undefined;
+  };
+
+  // Paste over a table, or anywhere while a table is the focused pane and no text box is.
+  const onTablePaste = (e: ClipboardEvent | React.ClipboardEvent, col: Collection, fieldIds: Id[], rowIds: Id[]) => {
+    const data = e.clipboardData;
+    const el = e.target as HTMLElement;
+    if (!data || viewOnlyRef.current) return; // read-only: the other copy edits
+    const cell = el.closest?.<HTMLElement>("[data-cell]");
+    const fieldId = cell?.dataset.cell;
+    const rowId = cell?.closest<HTMLElement>("[data-rowkey]")?.dataset.rowkey?.split(":")[1];
+    const kind = fieldId === "id" || fieldId === "name" ? fieldId
+      : !fieldId ? "none"
+      : col.schema.find((f) => f.id === fieldId)?.type === "text" && fieldId !== "description" ? "multiline" : "single";
+    const grid = parseClipboardTable(data.getData("text/plain"));
+    if (!isTablePaste(grid, data.getData("text/html"), kind)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (document.activeElement as HTMLElement | null)?.blur();
+    pasteIntoTable(col.id, fieldIds, rowIds, fieldId && rowId ? { rowId, fieldId } : null, grid);
+  };
+  const pasteTargetRef = useRef<((e: ClipboardEvent) => void) | null>(null);
+  useEffect(() => {
+    const col = focusedPaneKind === "data" && !rightShowsDataset && !showAssetBrowser ? activeCollection : null;
+    pasteTargetRef.current = !col ? null : (e) => {
+      const fields = visibleFields(col);
+      onTablePaste(e, col, fields.map((f) => f.id), visibleRows(col.rows, fields, tableViews[col.id] || EMPTY_TABLE_VIEW).map((r) => r.id));
+    };
+  });
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.defaultPrevented || !el?.closest || el.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('[aria-modal="true"]')) return; // a dialog is open on top
+      pasteTargetRef.current?.(e);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
 
   const moveRowToIndex = (collectionId: Id, rowId: Id, targetIndex: number) => {
     setProject((prev) => {
@@ -10951,6 +11075,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 <input
                                   value={String(rpRow!.values["name"] ?? "")}
                                   onChange={(e) => updateCollectionCell(cid, rid, "name", e.target.value)}
+                                  onBlur={(e) => nameFreshRecord(cid, rid, e.currentTarget.value)}
                                   placeholder={String(rpRow!.values["id"] ?? t("common.untitled"))}
                                   style={{ width: "100%", border: "none", background: "transparent", color: "var(--text)", fontSize: 28, fontWeight: 800, padding: 0, outline: "none", fontFamily: "inherit" }}
                                 />
@@ -11201,6 +11326,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           className="tc-table"
                           data-cells="grid"
                           onKeyDown={onCellKeyDown}
+                          onPasteCapture={(e) => onTablePaste(e, activeCollection, activeTableFields.map((f) => f.id), activeTableRows.map((r) => r.id))}
                           style={{
                             width: "max-content",
                             borderCollapse: "collapse",
@@ -11308,6 +11434,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 <td colSpan={activeTableFields.length + 1 + (activeCollection.assetsEnabled !== false ? 1 : 0)} className="tt-empty" data-testid="table-no-match">
                                   <span>{t("tv.noMatch").replace("{q}", activeTableView.query.trim())}</span>
                                   <button type="button" className="tt-btn" onClick={() => patchTableView(activeCollection.id, { query: "" })}>{t("tv.clear")}</button>
+                                </td>
+                              </tr>
+                            )}
+                            {activeCollection.rows.length === 0 && (
+                              <tr>
+                                <td colSpan={activeTableFields.length + 1 + (activeCollection.assetsEnabled !== false ? 1 : 0)} className="tt-empty" data-testid="table-empty">
+                                  <b>{t("tp.emptyTitle")}</b>
+                                  <div>{t("tp.emptyBody")}</div>
                                 </td>
                               </tr>
                             )}
@@ -11602,6 +11736,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                             };
                                             updateCollectionCell(activeCollection.id, r.id, f.id, e.target.value);
                                           }}
+                                          onBlur={f.id === "name" ? (e) => nameFreshRecord(activeCollection.id, r.id, e.currentTarget.value) : undefined}
                                           className="tc-in"
                                           aria-label={f.label}
                                         />
@@ -14727,6 +14862,36 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           title={project.view?.wiki?.published ? t("wiki.titlePublished") : t("wiki.titleUnpublished")}
           width={920}
           onClose={closeWikiModal}
+          footer={<>
+            {project.view?.wiki?.published && (
+              <button
+                type="button"
+                className="mdl-btn is-danger"
+                onClick={async () => {
+                  const ok = await appModal.confirm({
+                    title: t("wiki.unpublishTitle"),
+                    message: t("wiki.unpublishMsg"),
+                    confirmText: t("wiki.unpublish"),
+                    cancelText: t("common.cancel"),
+                    danger: true,
+                  });
+                  if (!ok) return;
+                  await unpublishWiki();
+                  setWikiModalOpen(false);
+                }}
+                disabled={wikiBusy}
+              >
+                {t("wiki.unpublish")}
+              </button>
+            )}
+            <div className="mdl-msg" role="status">
+              {wikiErr ? <span style={{ color: "var(--error-text)" }}>{wikiErr}</span> : wikiInfo ? <span style={{ color: "var(--accent-text)" }}>{wikiInfo}</span> : null}
+            </div>
+            <button type="button" className="mdl-btn" onClick={closeWikiModal} disabled={wikiBusy}>{t("common.cancel")}</button>
+            <button type="button" className="mdl-btn is-primary" onClick={publishOrUpdateWiki} disabled={wikiBusy}>
+              {wikiBusy ? t("file.working") : project.view?.wiki?.published ? t("common.save") : t("wiki.publish")}
+            </button>
+          </>}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <WikiStatusLine status={wikiState} slug={project.view?.wiki?.slug} updatedAt={wikiUpdatedAt} onOpenSite={openWikiSite} variant="banner" />
@@ -15069,79 +15234,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               </div>
             )}
 
-            <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "flex-end" }}>
-              {project.view?.wiki?.published && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await appModal.confirm({
-                      title: t("wiki.unpublishTitle"),
-                      message: t("wiki.unpublishMsg"),
-                      confirmText: t("wiki.unpublish"),
-                      cancelText: t("common.cancel"),
-                      danger: true,
-                    });
-                    if (!ok) return;
-                    await unpublishWiki();
-                    setWikiModalOpen(false);
-                  }}
-                  disabled={wikiBusy}
-                  style={{
-                    borderRadius: 8,
-                    border: "1px solid var(--danger-border-2)",
-                    backgroundColor: "var(--danger-bg-2)",
-                    color: "var(--danger-text)",
-                    cursor: wikiBusy ? "default" : "pointer",
-                    padding: "8px 10px",
-                    fontSize: 13,
-                    marginRight: "auto",
-                  }}
-                >
-                  {t("wiki.unpublish")}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={closeWikiModal}
-                disabled={wikiBusy}
-                style={{
-                  borderRadius: 8,
-                  border: "1px solid var(--border-3)",
-                  backgroundColor: "transparent",
-                  color: "var(--text-2)",
-                  cursor: wikiBusy ? "default" : "pointer",
-                  padding: "8px 10px",
-                  fontSize: 13,
-                }}
-              >
-                {t("common.cancel")}
-              </button>
-
-              <button
-                type="button"
-                onClick={publishOrUpdateWiki}
-                disabled={wikiBusy}
-                style={{
-                  borderRadius: 8,
-                  border: "1px solid var(--accent)",
-                  backgroundColor: "var(--accent-bg)",
-                  color: "var(--text)",
-                  cursor: wikiBusy ? "default" : "pointer",
-                  padding: "8px 10px",
-                  fontSize: 13,
-                }}
-              >
-                {wikiBusy ? t("file.working") : project.view?.wiki?.published ? t("common.save") : t("wiki.publish")}
-              </button>
-            </div>
-
-            {(wikiInfo || wikiErr) && (
-              <div style={{ fontSize: 12 }}>
-                {wikiInfo && <div style={{ color: "var(--accent-text)" }}>{wikiInfo}</div>}
-                {wikiErr && <div style={{ color: "var(--error-text)" }}>{wikiErr}</div>}
-              </div>
-            )}
           </div>
         </Modal>
       )}

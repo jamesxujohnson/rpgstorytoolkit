@@ -437,6 +437,8 @@ export interface SyncToastData {
   title: string;
   body?: string;
   review?: boolean;
+  icon?: UiIconName;
+  action?: { label: string; run: () => void }; // e.g. Undo; the toast stays up longer
 }
 
 export function SyncToast(props: { toast: SyncToastData | null; onClose: () => void; onReview: () => void }) {
@@ -444,16 +446,21 @@ export function SyncToast(props: { toast: SyncToastData | null; onClose: () => v
   const { toast, onClose } = props;
   useEffect(() => {
     if (!toast || toast.review) return;
-    const id = window.setTimeout(onClose, 6000);
+    const id = window.setTimeout(onClose, toast.action ? 15000 : 6000);
     return () => window.clearTimeout(id);
   }, [toast, onClose]);
   if (!toast) return null;
   return (
-    <div className={`sp-toast is-${toast.tone}`} role="status" data-testid="sync-toast">
-      <div className="sp-ic"><UiIcon name={toast.tone === "warn" ? "alert" : toast.tone === "ok" ? "refresh" : "cloud"} size={17} /></div>
+    <div className={`sp-toast is-${toast.tone}${toast.action ? " has-action" : ""}`} role="status" data-testid="sync-toast">
+      <div className="sp-ic"><UiIcon name={toast.icon ?? (toast.tone === "warn" ? "alert" : toast.tone === "ok" ? "refresh" : "cloud")} size={17} /></div>
       <div className="sp-toastmain">
         <b>{toast.title}</b>
         {toast.body && <div className="sp-line">{toast.body}</div>}
+        {toast.action && (
+          <div className="sp-actions">
+            <button type="button" className="sp-btn" data-testid="toast-action" onClick={toast.action.run}>{toast.action.label}</button>
+          </div>
+        )}
         {toast.review && (
           <div className="sp-actions">
             <button type="button" className="sp-btn is-primary" onClick={() => { onClose(); props.onReview(); }}>{t("sp.review")}</button>

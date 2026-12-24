@@ -30,6 +30,7 @@ const LANG_KEY = "evenstory_lang";
 type Dict = Record<string, string>;
 const en: Dict = {
   "tc.openTip": "Open this record as a page (Ctrl/⌘+Enter). Alt+click opens it beside.",
+  "tp.added": "Records added: {n}", "tp.updated": "Updated: {n}", "tp.columnsOnly": "Columns added", "tp.newColumns": "New columns: {list}.", "tp.unread": "Cells left out because they don't fit their column's type: {n}.", "tp.dropped": "Columns left out because there are no more to the right: {n}.", "tp.nothing": "Nothing to paste here", "tp.undo": "Undo", "tp.emptyTitle": "No records yet", "tp.emptyBody": "Add one with + Record, or copy rows from Google Sheets or Excel and paste them here. If the first row has column names, the columns are made for you.",
   "tv.find": "Find in table", "tv.count": "{n} of {m}", "tv.clear": "Clear", "tv.noMatch": "No records match “{q}”", "tv.showTip": "Choose which columns you see in this table", "tv.inTable": "Columns in this table", "tv.viewNote": "Only changes what you see here.", "tv.viewNoteWiki": "Your wiki stays the same; the globe on a column changes that.", "tv.hideColumn": "Hide from this table", "tv.showAll": "Show all columns", "tv.addColumn": "Add column", "tv.hiddenN": "{n} hidden", "tv.columns": "Columns", "tv.colour": "Colour", "tv.customColour": "Custom colour…", "tv.columnMenu": "{c}: sort, hide or delete", "tv.sortAsc": "Sort A → Z, 1 → 9", "tv.sortDesc": "Sort Z → A, 9 → 1", "tv.clearSort": "Clear sort", "tv.dragOff": "Clear the search and sort to drag rows into a new order", "tv.total": "{n} records", "tv.toolbar": "Table tools", "tv.record": "Record", "ft.string": "String (short text)", "ft.number": "Number (numeric value)", "ft.bool": "Bool (true / false)", "ft.text": "Text (long notes)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Engine files…",
@@ -1337,7 +1338,7 @@ const en: Dict = {
   "record.addIcon": "Add an icon",
   "table.color": "Table colour",
   "table.addColumnTip": "Add a column to this table",
-  "table.addRowTip": "Add a row to this table",
+  "table.addRowTip": "Add a record (or paste rows copied from a spreadsheet)",
   "table.assetsTip": "Show or hide assets for this table",
   "table.profileCol": "Profile",
   "table.deleteColumn": "Delete column",
@@ -1622,6 +1623,7 @@ const en: Dict = {
 
 const zh: Dict = {
   "tc.openTip": "将此记录作为页面打开（Ctrl/⌘+Enter）。Alt+点击可在旁边打开。",
+  "tp.added": "新增 {n} 条记录", "tp.updated": "更新 {n} 条记录", "tp.columnsOnly": "已添加列", "tp.newColumns": "新列：{list}。", "tp.unread": "{n} 个单元格与列的类型不符，已跳过。", "tp.dropped": "有 {n} 列放不下：右侧没有更多列了。", "tp.nothing": "这里没有可粘贴的内容", "tp.undo": "撤销", "tp.emptyTitle": "还没有记录", "tp.emptyBody": "用“+ 记录”添加，或从 Google 表格或 Excel 复制几行后粘贴到这里。如果第一行是列名，会自动为你创建这些列。",
   "tv.find": "在表中查找", "tv.count": "{n} / {m}", "tv.clear": "清除", "tv.noMatch": "没有记录匹配“{q}”", "tv.showTip": "选择你在此表中看到的列", "tv.inTable": "此表中的列", "tv.viewNote": "只影响你在这里看到的内容。", "tv.viewNoteWiki": "百科不受影响；要更改百科，请使用列上的地球图标。", "tv.hideColumn": "在此表中隐藏", "tv.showAll": "显示所有列", "tv.addColumn": "添加列", "tv.hiddenN": "已隐藏 {n}", "tv.columns": "列", "tv.colour": "颜色", "tv.customColour": "自定义颜色…", "tv.columnMenu": "{c}：排序、隐藏或删除", "tv.sortAsc": "排序 A → Z，1 → 9", "tv.sortDesc": "排序 Z → A，9 → 1", "tv.clearSort": "取消排序", "tv.dragOff": "清除搜索和排序后才能拖动行调整顺序", "tv.total": "{n} 条记录", "tv.toolbar": "数据表工具", "tv.record": "记录", "ft.string": "字符串（短文本）", "ft.number": "数字（数值）", "ft.bool": "布尔（真 / 假）", "ft.text": "文本（长备注）",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "引擎文件…",
@@ -2795,7 +2797,7 @@ const zh: Dict = {
   "record.addIcon": "添加图标",
   "table.color": "数据表颜色",
   "table.addColumnTip": "向此数据表添加一列",
-  "table.addRowTip": "向此数据表添加一行",
+  "table.addRowTip": "添加一条记录（也可以粘贴从电子表格复制的行）",
   "table.assetsTip": "显示或隐藏此数据表的素材",
   "table.profileCol": "头像",
   "table.deleteColumn": "删除列",
@@ -3080,6 +3082,7 @@ const zh: Dict = {
 
 const es: Dict = {
   "tc.openTip": "Abrir este registro como página (Ctrl/⌘+Intro). Alt+clic lo abre al lado.",
+  "tp.added": "Registros añadidos: {n}", "tp.updated": "Actualizados: {n}", "tp.columnsOnly": "Columnas añadidas", "tp.newColumns": "Columnas nuevas: {list}.", "tp.unread": "Celdas omitidas por no encajar con el tipo de su columna: {n}.", "tp.dropped": "Columnas omitidas porque no hay más a la derecha: {n}.", "tp.nothing": "No hay nada que pegar aquí", "tp.undo": "Deshacer", "tp.emptyTitle": "Aún no hay registros", "tp.emptyBody": "Añade uno con + Registro, o copia filas de Google Sheets o Excel y pégalas aquí. Si la primera fila tiene los nombres de las columnas, se crean solas.",
   "tv.find": "Buscar en la tabla", "tv.count": "{n} de {m}", "tv.clear": "Borrar", "tv.noMatch": "Ningún registro coincide con «{q}»", "tv.showTip": "Elige qué columnas ves en esta tabla", "tv.inTable": "Columnas de esta tabla", "tv.viewNote": "Solo cambia lo que ves aquí.", "tv.viewNoteWiki": "Tu wiki no cambia; para eso usa el globo de cada columna.", "tv.hideColumn": "Ocultar en esta tabla", "tv.showAll": "Mostrar todas las columnas", "tv.addColumn": "Añadir columna", "tv.hiddenN": "{n} ocultas", "tv.columns": "Columnas", "tv.colour": "Color", "tv.customColour": "Color personalizado…", "tv.columnMenu": "{c}: ordenar, ocultar o eliminar", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Quitar orden", "tv.dragOff": "Borra la búsqueda y el orden para arrastrar filas", "tv.total": "{n} registros", "tv.toolbar": "Herramientas de tabla", "tv.record": "Registro", "ft.string": "Cadena (texto corto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadero / falso)", "ft.text": "Texto (notas largas)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Archivos para el motor…",
@@ -4253,7 +4256,7 @@ const es: Dict = {
   "record.addIcon": "Añadir un icono",
   "table.color": "Color de la tabla",
   "table.addColumnTip": "Añadir una columna a esta tabla",
-  "table.addRowTip": "Añadir una fila a esta tabla",
+  "table.addRowTip": "Añadir un registro (o pega filas copiadas de una hoja de cálculo)",
   "table.assetsTip": "Mostrar u ocultar los recursos de esta tabla",
   "table.profileCol": "Perfil",
   "table.deleteColumn": "Eliminar columna",
@@ -4538,6 +4541,7 @@ const es: Dict = {
 
 const de: Dict = {
   "tc.openTip": "Diesen Eintrag als Seite öffnen (Strg/⌘+Enter). Alt+Klick öffnet ihn daneben.",
+  "tp.added": "Neue Einträge: {n}", "tp.updated": "Aktualisiert: {n}", "tp.columnsOnly": "Spalten hinzugefügt", "tp.newColumns": "Neue Spalten: {list}.", "tp.unread": "Ausgelassene Zellen, die nicht zum Typ ihrer Spalte passen: {n}.", "tp.dropped": "Ausgelassene Spalten, weil es rechts keine weiteren gibt: {n}.", "tp.nothing": "Hier gibt es nichts einzufügen", "tp.undo": "Rückgängig", "tp.emptyTitle": "Noch keine Einträge", "tp.emptyBody": "Füge mit + Eintrag einen hinzu oder kopiere Zeilen aus Google Sheets oder Excel und füge sie hier ein. Stehen in der ersten Zeile Spaltennamen, werden die Spalten für dich angelegt.",
   "tv.find": "In Tabelle suchen", "tv.count": "{n} von {m}", "tv.clear": "Leeren", "tv.noMatch": "Keine Einträge passen zu „{q}“", "tv.showTip": "Wähle, welche Spalten du in dieser Tabelle siehst", "tv.inTable": "Spalten in dieser Tabelle", "tv.viewNote": "Ändert nur, was du hier siehst.", "tv.viewNoteWiki": "Dein Wiki bleibt gleich; das änderst du über die Weltkugel an der Spalte.", "tv.hideColumn": "In dieser Tabelle ausblenden", "tv.showAll": "Alle Spalten anzeigen", "tv.addColumn": "Spalte hinzufügen", "tv.hiddenN": "{n} ausgeblendet", "tv.columns": "Spalten", "tv.colour": "Farbe", "tv.customColour": "Eigene Farbe…", "tv.columnMenu": "{c}: sortieren, ausblenden oder löschen", "tv.sortAsc": "Sortieren A → Z, 1 → 9", "tv.sortDesc": "Sortieren Z → A, 9 → 1", "tv.clearSort": "Sortierung aufheben", "tv.dragOff": "Suche und Sortierung leeren, um Zeilen zu verschieben", "tv.total": "{n} Einträge", "tv.toolbar": "Tabellenwerkzeuge", "tv.record": "Eintrag", "ft.string": "String (kurzer Text)", "ft.number": "Zahl (numerischer Wert)", "ft.bool": "Bool (wahr / falsch)", "ft.text": "Text (lange Notizen)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Engine-Dateien…",
@@ -5711,7 +5715,7 @@ const de: Dict = {
   "record.addIcon": "Symbol hinzufügen",
   "table.color": "Tabellenfarbe",
   "table.addColumnTip": "Dieser Tabelle eine Spalte hinzufügen",
-  "table.addRowTip": "Dieser Tabelle eine Zeile hinzufügen",
+  "table.addRowTip": "Eintrag hinzufügen (oder kopierte Zeilen aus einer Tabellenkalkulation einfügen)",
   "table.assetsTip": "Medien für diese Tabelle ein- oder ausblenden",
   "table.profileCol": "Profil",
   "table.deleteColumn": "Spalte löschen",
@@ -5996,6 +6000,7 @@ const de: Dict = {
 
 const pt: Dict = {
   "tc.openTip": "Abrir este registro como página (Ctrl/⌘+Enter). Alt+clique abre ao lado.",
+  "tp.added": "Registros adicionados: {n}", "tp.updated": "Atualizados: {n}", "tp.columnsOnly": "Colunas adicionadas", "tp.newColumns": "Novas colunas: {list}.", "tp.unread": "Células deixadas de fora por não combinarem com o tipo da coluna: {n}.", "tp.dropped": "Colunas deixadas de fora porque não há mais à direita: {n}.", "tp.nothing": "Nada para colar aqui", "tp.undo": "Desfazer", "tp.emptyTitle": "Nenhum registro ainda", "tp.emptyBody": "Adicione um com + Registro, ou copie linhas do Google Sheets ou do Excel e cole aqui. Se a primeira linha tiver os nomes das colunas, elas são criadas para você.",
   "tv.find": "Buscar na tabela", "tv.count": "{n} de {m}", "tv.clear": "Limpar", "tv.noMatch": "Nenhum registro corresponde a “{q}”", "tv.showTip": "Escolha quais colunas você vê nesta tabela", "tv.inTable": "Colunas desta tabela", "tv.viewNote": "Só muda o que você vê aqui.", "tv.viewNoteWiki": "Sua wiki continua igual; para mudá-la, use o globo da coluna.", "tv.hideColumn": "Ocultar nesta tabela", "tv.showAll": "Mostrar todas as colunas", "tv.addColumn": "Adicionar coluna", "tv.hiddenN": "{n} ocultas", "tv.columns": "Colunas", "tv.colour": "Cor", "tv.customColour": "Cor personalizada…", "tv.columnMenu": "{c}: ordenar, ocultar ou excluir", "tv.sortAsc": "Ordenar A → Z, 1 → 9", "tv.sortDesc": "Ordenar Z → A, 9 → 1", "tv.clearSort": "Remover ordenação", "tv.dragOff": "Limpe a busca e a ordenação para arrastar linhas", "tv.total": "{n} registros", "tv.toolbar": "Ferramentas da tabela", "tv.record": "Registro", "ft.string": "String (texto curto)", "ft.number": "Número (valor numérico)", "ft.bool": "Booleano (verdadeiro / falso)", "ft.text": "Texto (notas longas)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "Arquivos para o motor…",
@@ -7169,7 +7174,7 @@ const pt: Dict = {
   "record.addIcon": "Adicionar um ícone",
   "table.color": "Cor da tabela",
   "table.addColumnTip": "Adicionar uma coluna a esta tabela",
-  "table.addRowTip": "Adicionar uma linha a esta tabela",
+  "table.addRowTip": "Adicionar um registro (ou cole linhas copiadas de uma planilha)",
   "table.assetsTip": "Mostrar ou ocultar recursos nesta tabela",
   "table.profileCol": "Perfil",
   "table.deleteColumn": "Excluir coluna",
@@ -7454,6 +7459,7 @@ const pt: Dict = {
 
 const hi: Dict = {
   "tc.openTip": "इस रिकॉर्ड को पेज के रूप में खोलें (Ctrl/⌘+Enter)। Alt+क्लिक से बगल में खुलता है।",
+  "tp.added": "{n} नए रिकॉर्ड", "tp.updated": "{n} रिकॉर्ड अपडेट हुए", "tp.columnsOnly": "कॉलम जोड़े गए", "tp.newColumns": "नए कॉलम: {list}।", "tp.unread": "{n} सेल अपने कॉलम के प्रकार से मेल नहीं खाए, इसलिए छोड़ दिए गए।", "tp.dropped": "{n} कॉलम नहीं आ पाए: दाईं ओर और कॉलम नहीं हैं।", "tp.nothing": "यहाँ पेस्ट करने के लिए कुछ नहीं है", "tp.undo": "पूर्ववत करें", "tp.emptyTitle": "अभी कोई रिकॉर्ड नहीं", "tp.emptyBody": "+ रिकॉर्ड से जोड़ें, या Google Sheets या Excel से पंक्तियाँ कॉपी करके यहाँ पेस्ट करें। पहली पंक्ति में कॉलम के नाम हों तो कॉलम अपने आप बन जाते हैं।",
   "tv.find": "टेबल में खोजें", "tv.count": "{m} में से {n}", "tv.clear": "साफ़ करें", "tv.noMatch": "“{q}” से कोई रिकॉर्ड मेल नहीं खाता", "tv.showTip": "चुनें कि इस टेबल में आपको कौन से कॉलम दिखें", "tv.inTable": "इस टेबल के कॉलम", "tv.viewNote": "सिर्फ़ वही बदलता है जो आपको यहाँ दिखता है।", "tv.viewNoteWiki": "आपकी विकि वैसी ही रहती है; उसे बदलने के लिए कॉलम पर ग्लोब का उपयोग करें।", "tv.hideColumn": "इस टेबल से छिपाएँ", "tv.showAll": "सभी कॉलम दिखाएँ", "tv.addColumn": "कॉलम जोड़ें", "tv.hiddenN": "{n} छिपे", "tv.columns": "कॉलम", "tv.colour": "रंग", "tv.customColour": "अपना रंग…", "tv.columnMenu": "{c}: क्रम बदलें, छिपाएँ या हटाएँ", "tv.sortAsc": "क्रम A → Z, 1 → 9", "tv.sortDesc": "क्रम Z → A, 9 → 1", "tv.clearSort": "क्रम हटाएँ", "tv.dragOff": "पंक्तियाँ खींचने के लिए खोज और क्रम हटाएँ", "tv.total": "{n} रिकॉर्ड", "tv.toolbar": "टेबल टूल", "tv.record": "रिकॉर्ड", "ft.string": "स्ट्रिंग (छोटा टेक्स्ट)", "ft.number": "संख्या (अंकीय मान)", "ft.bool": "बूल (सही / गलत)", "ft.text": "टेक्स्ट (लंबे नोट्स)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "इंजन फ़ाइलें…",
@@ -8627,7 +8633,7 @@ const hi: Dict = {
   "record.addIcon": "आइकन जोड़ें",
   "table.color": "टेबल का रंग",
   "table.addColumnTip": "इस टेबल में कॉलम जोड़ें",
-  "table.addRowTip": "इस टेबल में पंक्ति जोड़ें",
+  "table.addRowTip": "रिकॉर्ड जोड़ें (या स्प्रेडशीट से कॉपी की गई पंक्तियाँ पेस्ट करें)",
   "table.assetsTip": "इस टेबल के एसेट्स दिखाएँ या छिपाएँ",
   "table.profileCol": "प्रोफ़ाइल",
   "table.deleteColumn": "कॉलम हटाएँ",
@@ -8912,6 +8918,7 @@ const hi: Dict = {
 
 const ar: Dict = {
   "tc.openTip": "افتح هذا السجل كصفحة (Ctrl/⌘+Enter). Alt+نقرة تفتحه بجانب الصفحة.",
+  "tp.added": "السجلات الجديدة: {n}", "tp.updated": "السجلات المحدّثة: {n}", "tp.columnsOnly": "أُضيفت أعمدة", "tp.newColumns": "أعمدة جديدة: {list}.", "tp.unread": "خلايا لم تناسب نوع عمودها فتُركت: {n}.", "tp.dropped": "أعمدة لم يتسع لها الجدول: {n}. لا توجد أعمدة أخرى بعد ذلك.", "tp.nothing": "لا يوجد ما يُلصق هنا", "tp.undo": "تراجع", "tp.emptyTitle": "لا توجد سجلات بعد", "tp.emptyBody": "أضف سجلًا بزر + سجل، أو انسخ صفوفًا من Google Sheets أو Excel والصقها هنا. إذا كان الصف الأول يحوي أسماء الأعمدة فستُنشأ الأعمدة تلقائيًا.",
   "tv.find": "ابحث في الجدول", "tv.count": "{n} من {m}", "tv.clear": "مسح", "tv.noMatch": "لا توجد سجلات تطابق «{q}»", "tv.showTip": "اختر الأعمدة التي تراها في هذا الجدول", "tv.inTable": "أعمدة هذا الجدول", "tv.viewNote": "يغيّر فقط ما تراه هنا.", "tv.viewNoteWiki": "تبقى الويكي كما هي؛ لتغييرها استخدم رمز الكرة الأرضية على العمود.", "tv.hideColumn": "إخفاء من هذا الجدول", "tv.showAll": "إظهار كل الأعمدة", "tv.addColumn": "إضافة عمود", "tv.hiddenN": "{n} مخفية", "tv.columns": "الأعمدة", "tv.colour": "اللون", "tv.customColour": "لون مخصص…", "tv.columnMenu": "{c}: ترتيب أو إخفاء أو حذف", "tv.sortAsc": "ترتيب A → Z، 1 → 9", "tv.sortDesc": "ترتيب Z → A، 9 → 1", "tv.clearSort": "إلغاء الترتيب", "tv.dragOff": "امسح البحث والترتيب لسحب الصفوف", "tv.total": "{n} سجلات", "tv.toolbar": "أدوات الجدول", "tv.record": "سجل", "ft.string": "نص قصير (String)", "ft.number": "رقم (قيمة عددية)", "ft.bool": "منطقي (صح / خطأ)", "ft.text": "نص (ملاحظات طويلة)",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "ملفات المحرك…",
@@ -10085,7 +10092,7 @@ const ar: Dict = {
   "record.addIcon": "إضافة أيقونة",
   "table.color": "لون الجدول",
   "table.addColumnTip": "إضافة عمود إلى هذا الجدول",
-  "table.addRowTip": "إضافة صف إلى هذا الجدول",
+  "table.addRowTip": "إضافة سجل (أو الصق صفوفًا منسوخة من جدول بيانات)",
   "table.assetsTip": "إظهار أصول هذا الجدول أو إخفاؤها",
   "table.profileCol": "الصورة",
   "table.deleteColumn": "حذف العمود",
@@ -10370,6 +10377,7 @@ const ar: Dict = {
 
 const ja: Dict = {
   "tc.openTip": "このレコードをページとして開く（Ctrl/⌘+Enter）。Alt+クリックで横に開きます。",
+  "tp.added": "新しいレコード {n} 件", "tp.updated": "更新したレコード {n} 件", "tp.columnsOnly": "列を追加しました", "tp.newColumns": "新しい列：{list}。", "tp.unread": "列の型に合わない {n} 個のセルは取り込みませんでした。", "tp.dropped": "{n} 列は入りませんでした（右側に列がありません）。", "tp.nothing": "ここに貼り付けられるものがありません", "tp.undo": "元に戻す", "tp.emptyTitle": "レコードはまだありません", "tp.emptyBody": "「+ レコード」で追加するか、Google スプレッドシートや Excel の行をコピーしてここに貼り付けてください。1 行目が列名なら、列は自動で作られます。",
   "tv.find": "テーブル内を検索", "tv.count": "{m} 件中 {n} 件", "tv.clear": "クリア", "tv.noMatch": "「{q}」に一致するレコードはありません", "tv.showTip": "このテーブルで自分に表示する列を選ぶ", "tv.inTable": "このテーブルの列", "tv.viewNote": "ここでの見え方だけが変わります。", "tv.viewNoteWiki": "ウィキは変わりません。ウィキでの表示は列の地球アイコンで変更します。", "tv.hideColumn": "このテーブルで非表示にする", "tv.showAll": "すべての列を表示", "tv.addColumn": "列を追加", "tv.hiddenN": "{n} 件非表示", "tv.columns": "列", "tv.colour": "色", "tv.customColour": "カスタムカラー…", "tv.columnMenu": "{c}：並べ替え・非表示・削除", "tv.sortAsc": "並べ替え A → Z、1 → 9", "tv.sortDesc": "並べ替え Z → A、9 → 1", "tv.clearSort": "並べ替えを解除", "tv.dragOff": "行をドラッグするには検索と並べ替えを解除してください", "tv.total": "{n} 件のレコード", "tv.toolbar": "テーブルツール", "tv.record": "レコード", "ft.string": "文字列（短いテキスト）", "ft.number": "数値", "ft.bool": "真偽値（true / false）", "ft.text": "テキスト（長いメモ）",
   // Engine files (File → Engine files…, src/EngineFilesDialog.tsx)
   "file.engineFiles": "エンジン用ファイル…",
@@ -11543,7 +11551,7 @@ const ja: Dict = {
   "record.addIcon": "アイコンを追加",
   "table.color": "テーブルの色",
   "table.addColumnTip": "このテーブルに列を追加",
-  "table.addRowTip": "このテーブルに行を追加",
+  "table.addRowTip": "レコードを追加（スプレッドシートからコピーした行の貼り付けもできます）",
   "table.assetsTip": "このテーブルのアセットを表示／非表示",
   "table.profileCol": "プロフィール",
   "table.deleteColumn": "列を削除",

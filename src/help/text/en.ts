@@ -42,14 +42,14 @@ const en: Record<string, HelpArticleText> = {
   tables: {
     title: "Tables and records",
     summary: "Keep structured game data (characters, items, enemies, quests) as tables of records.",
-    keywords: "database table record row column field id stats items enemies spreadsheet",
+    keywords: "database table record row column field id stats items enemies spreadsheet paste import google sheets excel csv",
     blocks: [
       { p: "The **Database** holds your game data. A table (Characters, Items, Enemies…) has columns you define, and each row is a record with an **ID** like `ARIA` or `IRON_SWORD`. Your game looks records up by that ID, so it never changes when you rename something." },
       { h: "Build a table" },
       { steps: [
         "Click **+** on the **Database** head to add a table.",
         "Use **Column** to add fields: short text, long text, number or true/false. Short text cells can link records with `/`.",
-        "Use **+ Record** to add rows. Type straight into the cells.",
+        "Use **+ Record** to add rows. Type a name and press **Enter** for the next one; the record's ID comes from its name until you type your own.",
       ] },
       { h: "Work with it" },
       { list: [
@@ -57,6 +57,7 @@ const en: Record<string, HelpArticleText> = {
         "**Columns** (or **⋯** → Hide from this table) tidies your own view. It never changes the wiki, the record's page or your game files.",
         "Point at a row and press **Open** (or **Ctrl/⌘+Enter** in a cell) for a full page with every property and a rich description.",
         "Move like in a spreadsheet: **Enter** or **↓** goes to the row below, **Shift+Enter** or **↑** above, **Tab** to the next cell, **Esc** leaves the cell.",
+        "Coming from Google Sheets or Excel? Copy the rows and paste them into the table. If the first row has column names, missing columns are made for you, and a row whose **ID** is already there updates that record. **Undo** shows for a few seconds after.",
         "The **Assets** column holds each record's images, sprites, audio and 3D models.",
         "Drag rows to reorder them; that order is the order in your engine files.",
       ] },

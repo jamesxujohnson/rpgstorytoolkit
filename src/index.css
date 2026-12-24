@@ -2897,3 +2897,29 @@ textarea.tc-in { field-sizing: content; max-height: 200px; resize: none; line-he
 .ts-label { color: var(--text-dim); font-weight: 500; }
 .ts-menu { max-height: min(340px, 60vh); overflow-y: auto; }
 @media (prefers-reduced-motion: reduce) { .tc-in, .tc-open, .tc-resize { transition: none; } }
+
+/* ── Pasting rows into a table ── */
+/* Stays up for a while, so it sits under dialogs instead of over their buttons. */
+.sp-toast.has-action { z-index: 100; }
+.tc-row.is-pasted > td { animation: tp-flash 1.8s ease-out; }
+@keyframes tp-flash { from, 40% { background-color: color-mix(in srgb, var(--accent) 22%, transparent); } }
+td.tt-empty[data-testid="table-empty"] { padding: 28px 24px; }
+.tt-empty b { display: block; color: var(--text); font-size: 13.5px; margin-bottom: 4px; }
+.tt-empty div { max-width: 460px; margin: 0 auto; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .tc-row.is-pasted > td { animation-timing-function: steps(1); } }
+
+/* ── Large dialog (publish as a wiki): fixed title and buttons, the middle scrolls ── */
+.mdl-overlay { position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--overlay); }
+.mdl { display: flex; flex-direction: column; max-width: 100%; max-height: 90vh; overflow: hidden; background: var(--bg-panel); border: 1px solid var(--border-2); border-radius: 14px; box-shadow: 0 24px 60px var(--overlay-2); box-sizing: border-box; outline: none; }
+.mdl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--border); }
+[dir="rtl"] .mdl-head { padding: 12px 18px 12px 12px; }
+.mdl-head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.mdl-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px; }
+.mdl-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); background: var(--bg-panel); }
+.mdl-msg { flex: 1; min-width: 0; font-size: 12px; text-align: end; }
+.mdl-btn { height: 34px; padding: 0 14px; border: 1px solid var(--border-3); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.mdl-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.mdl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mdl-btn:disabled { opacity: 0.6; cursor: default; }
+.mdl-btn.is-primary { border-color: var(--accent); background: var(--accent-bg); font-weight: 600; }
+.mdl-btn.is-danger { border-color: transparent; color: var(--danger-text); }

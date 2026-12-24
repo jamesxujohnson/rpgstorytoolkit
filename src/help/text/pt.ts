@@ -41,14 +41,14 @@ const pt: Record<string, HelpArticleText> = {
   tables: {
     title: "Tabelas e registros",
     summary: "Guarde dados estruturados do jogo (personagens, itens, inimigos, missões) como tabelas de registros.",
-    keywords: "banco de dados tabela registro linha coluna campo id atributos itens inimigos planilha",
+    keywords: "banco de dados tabela registro linha coluna campo id atributos itens inimigos planilha paste import google sheets excel csv",
     blocks: [
       { p: "O **Banco de dados** guarda os dados do seu jogo. Uma tabela (Personagens, Itens, Inimigos…) tem as colunas que você define, e cada linha é um registro com um **ID** como `ARIA` ou `IRON_SWORD`. Seu jogo busca os registros por esse ID, então ele nunca muda quando você renomeia algo." },
       { h: "Montar uma tabela" },
       { steps: [
         "Clique em **+** no cabeçalho **Banco de dados** para adicionar uma tabela.",
         "Use **Coluna** para adicionar campos: texto curto, texto longo, número ou verdadeiro/falso. Células de texto curto podem vincular registros com `/`.",
-        "Use **+ Registro** para adicionar linhas. Digite direto nas células.",
+        "Use **+ Registro** para adicionar linhas. Digite um nome e pressione **Enter** para o próximo; o ID vem do nome até você digitar o seu.",
       ] },
       { h: "No dia a dia" },
       { list: [
@@ -56,6 +56,7 @@ const pt: Record<string, HelpArticleText> = {
         "**Colunas** (ou **⋯** → Ocultar nesta tabela) organiza só a sua visualização. Nunca muda a wiki, a página do registro nem os arquivos do jogo.",
         "Passe o mouse sobre uma linha e clique em **Abrir** (ou **Ctrl/⌘+Enter** em uma célula) para uma página completa com todas as propriedades e uma descrição formatada.",
         "Navegue como em uma planilha: **Enter** ou **↓** desce uma linha, **Shift+Enter** ou **↑** sobe, **Tab** vai para a próxima célula e **Esc** sai da célula.",
+        "Vem do Google Sheets ou do Excel? Copie as linhas e cole na tabela. Se a primeira linha tiver os nomes das colunas, as que faltam são criadas, e uma linha cujo **ID** já existe atualiza aquele registro. **Desfazer** aparece por alguns segundos depois.",
         "A coluna **Recursos** guarda as imagens, sprites, áudios e modelos 3D de cada registro.",
         "Arraste linhas para reordená-las; essa é a ordem nos seus arquivos do motor.",
       ] },

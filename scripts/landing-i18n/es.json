@@ -363,7 +363,7 @@
  "lp.f1": "Escribe y enlaza",
  "lp.f1d": "Enlaza cualquier palabra a un registro. Renombra un personaje una vez y cada mención se actualiza, en tus documentos y en los archivos del juego.",
  "lp.f2": "Base de datos del juego",
- "lp.f2d": "Personajes, objetos, misiones, lo que sea. Tus campos, tus IDs, con una vista de página para cada registro.",
+ "lp.f2d": "Personajes, objetos, misiones, lo que sea. Pega tus filas de Sheets o Excel, o escríbelas. Tus campos, tus IDs, con una vista de página para cada registro.",
  "lp.f3": "Diálogos y condiciones",
  "lp.f3d": "Escribe líneas como un guion, por personaje y escena. Las condiciones eligen una línea, fijan un valor o activan un flag.",
  "lp.f4": "Sprites y modelos 3D",
