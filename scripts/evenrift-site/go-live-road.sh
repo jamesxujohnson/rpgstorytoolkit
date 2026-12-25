@@ -11,7 +11,7 @@ H=sg-evenrift
 R=www/evenrift.com/public_html
 KEY=646628b74f024c5af1c2ef2606d9532a
 # the page before the road (out/index.html), then every road page that has been live. Add the live sha before the next change.
-BASES="0ece926cf03ccb6aba100ed06dc19e0d37b37aaefa95eeff833f26a24cabc7bd f73be91b9d6a3c8df20215758fb89c425c9c9a855fa01997348ed9d0d01aa268 ce983d78e69a42e327021128b6be8cc63635147419f2854491d482d15e43e557 711cea55fd00d145f55831e7675d99207d512b016e17f7a3f13b0b132be41355 e6a070b9722d8aec2b7e0ea156993a1ad35792ed07248d072df22569aca21eba e67d91490fb9cdc8fa5d64b03e9236853dbe7e07391b8cfe550745eb0ecc5b56"
+BASES="1c0321ea656cfa66cc5b8b07ed8810799bdf3a926587d8072f2ccc323471aa64 0ece926cf03ccb6aba100ed06dc19e0d37b37aaefa95eeff833f26a24cabc7bd f73be91b9d6a3c8df20215758fb89c425c9c9a855fa01997348ed9d0d01aa268 ce983d78e69a42e327021128b6be8cc63635147419f2854491d482d15e43e557 711cea55fd00d145f55831e7675d99207d512b016e17f7a3f13b0b132be41355 e6a070b9722d8aec2b7e0ea156993a1ad35792ed07248d072df22569aca21eba e67d91490fb9cdc8fa5d64b03e9236853dbe7e07391b8cfe550745eb0ecc5b56"
 BK=site-backups/evenrift-$(date +%Y%m%d-%H%M%S)-road
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 LANGS="zh es de pt-br hi ar ja"   # /pt is the Patreon short link
