@@ -1,6 +1,6 @@
 // Every sound is made here in code, so there is nothing to download and nothing to license.
 // It starts as the page loads where the browser allows that. Most block it on a first visit until a click, tap or key press,
-// so until then the sound button says "Play sound". The mute choice is remembered.
+// so until then the sound button shows the crossed-out speaker. The mute choice is remembered.
 const Snd = { ctx: null, on: true, loops: {} };
 try { Snd.on = localStorage.getItem('jxj_sound') !== 'off'; } catch { }
 const soundOn = () => Snd.on;

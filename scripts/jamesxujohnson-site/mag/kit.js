@@ -68,7 +68,9 @@ function letter(w = .9) { const p = mat('#e9dcbf'); const m = new THREE.Mesh(box
 function camera(s = .5) { const g = new THREE.Group(), b = mat('#2b2724', .6), a = mat('#b9b1a2', .35, { metalness: .4 }); put(g, box(1.5, .82, .42), b, 0, .5, 0); put(g, box(1.52, .16, .44), a, 0, .98, 0); put(g, box(.42, .2, .34), a, 0, 1.12, 0); put(g, cyl(.09, .09, .1), mat('#c23b28', .5), .52, 1.1, 0); put(g, box(1.2, .7, .02), mat('#0d0c0b', .4), 0, .5, .22);
   const sc = put(g, new THREE.PlaneGeometry(1.1, .62), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }), 0, .5, .235, false); g.scale.setScalar(s); return g; }
 // Evenrift, the game James is making, in a game case of the PS2 years. No console logos: it is a PC game.
-const coverArt = new Image(); coverArt.src = 'evenrift.webp';
+// Hidden since 25 Dec 2026, while the magazine itself is about Evenrift (James). Set to true to bring it and its name label back.
+const GAME_CASE = false;
+const coverArt = new Image(); if (GAME_CASE) coverArt.src = 'evenrift.webp';
 const caseTex = () => { const t = tex(640, 910, () => {}), paint = () => { const g = t.image.getContext('2d'); g.fillStyle = '#17181d'; g.fillRect(0, 0, 640, 910); g.fillStyle = '#f3ead6'; g.font = '600 46px In,sans-serif'; g.fillText('PC', 36, 67);
   if (coverArt.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(coverArt, 24, 0, 353, 450, 0, 96, 640, 814); } const q = g.createLinearGradient(0, 96, 0, 460); q.addColorStop(0, 'rgba(26,34,70,.82)'); q.addColorStop(1, 'rgba(26,34,70,0)'); g.fillStyle = q; g.fillRect(0, 96, 640, 370);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '600 158px Fr,serif'; g.fillText('Evenrift', 320, 268); g.textAlign = 'start'; t.needsUpdate = true; }; coverArt.addEventListener('load', paint); paint(); return t; };

@@ -22,7 +22,7 @@ THEME_KEY = 'jxj_theme'
 LANG_KEY = 'jxj_lang'
 EMAIL = 'hello@evenrift.com'
 YEAR = 2026
-LASTMOD = '2026-12-23'
+LASTMOD = '2026-12-25'
 V = '20261213'  # cache-buster for CSS-referenced assets
 
 URL = {
@@ -521,9 +521,8 @@ def gear(lang):
 # mag/ holds the pages and scripts, mag/art/ the pictures. They are served from one folder whose name
 # carries a hash of its contents, so browsers can keep them for a month and still get every update.
 MAG = os.path.join(HERE, 'mag')
-MAG_TITLE = 'James Xu-Johnson · solo game developer and RPG reviews'
-MAG_DESC = ('James Xu-Johnson is a solo game developer making Evenrift, a hand-animated pixel RPG, and RPG Story Toolkit. '
-            'Read his RPG reviews in a 3D magazine.')
+MAG_TITLE = P['en']['title']
+MAG_DESC = P['en']['desc']
 PLACES = {  # path: (source, place, title, description)
   '': ('world.html', '', MAG_TITLE, MAG_DESC),
   'map/': ('map.html', 'map', 'My influences · James Xu-Johnson', 'The games and films behind Evenrift, on one map: Shadow of the Colossus, ICO, Final Fantasy VII, Monster Hunter and the reasons they connect.'),
@@ -541,7 +540,9 @@ def mag_script(name):
 
 def mag_files():
     out = {n: mag_script(n).encode() for n in sorted(os.listdir(MAG)) if n.endswith(('.js', '.css'))}
+    used = ''.join(open(os.path.join(MAG, f), encoding='utf-8').read() for f in os.listdir(MAG) if f.endswith(('.html', '.js')) and 'three' not in f)
     for n in sorted(os.listdir(os.path.join(MAG, 'art'))):
+        if n.startswith('r_') and n not in used: continue  # pictures of sections that are put away
         out[n] = open(os.path.join(MAG, 'art', n), 'rb').read()
     return out
 
@@ -569,7 +570,7 @@ if(why)w.PLAIN(why)}catch(e){}})()</script>""".replace('LANGS', json.dumps(LANGS
 
 def mag_head(lang, title, desc, canonical, ld=None):
     top = head(lang, title, desc, canonical, '', seo=True, ld=ld).replace(head_boot(lang), '', 1)
-    top = top.replace('/assets/img/og.jpg', '/assets/img/og-rpg-picks.jpg').replace('James Xu-Johnson: Evenrift and RPG Story Toolkit', 'A magazine called RPG Picks on the seat of an empty train crossing the sea at dusk')
+    top = top.replace('/assets/img/og.jpg', '/assets/img/og-evenrift-magazine.jpg').replace('James Xu-Johnson: Evenrift and RPG Story Toolkit', 'A magazine about Evenrift on the seat of an empty train crossing the sea at dusk')
     top = re.sub(r'<style>.*?</style></head>$', '', top, flags=re.S)  # these pages have their own look
     return top.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">' + f'<base href="/{mag_dir()}">', 1)
 
@@ -593,11 +594,11 @@ def mag_page(path):
     style, body = mag_source(src)
     known = f'<script>window.PLACE={json.dumps(place)}</script>' if place else ''
     # The same words as text, for screen readers, search engines, AI assistants and browsers without scripts
-    words = (f'<h1>{esc(MAG_TITLE)}</h1><p>{esc(t["me1"])} {esc(t["me2"])} {esc(t["me3"])}</p>'
-             f'<h2>Game reviews</h2><ul><li><a href="/read/#shadow-of-the-colossus">{esc(t["sotc_h"])}</a></li>'
-             f'<li><a href="/read/#final-fantasy-vii">{esc(t["ff7_h"])}</a></li>'
-             f'<li><a href="/read/#play-next">{esc(t["three"])}: Monster Hunter, Final Fantasy XII and Crisis Core</a></li><li><a href="/map/">{esc(t["influences"])}: the games and films behind Evenrift</a></li></ul>'
-             f'<h2>What I make</h2><p><a href="https://evenrift.com/">Evenrift</a>: {esc(T["en"]["ev_desc"])} <a href="https://rpgstorytoolkit.com/?ref=8UVNVJ6F">RPG Story Toolkit</a>: {esc(T["en"]["rp_desc"])}</p>')
+    words = (f'<h1>{esc(MAG_TITLE)}</h1><p>{esc(t["me1"])} {esc(t["me2"])}</p>'
+             f'<h2>Evenrift</h2><p>{esc(T["en"]["ev_desc"])}</p><ul>' + ''.join(f'<li>{esc(k)}: {esc(v)}</li>' for k, v in t['facts']) + '</ul>'
+             f'<h2>{esc(t["made_h"])}</h2><p>{esc(t["made_p"])}</p>'
+             f'<ul><li><a href="https://evenrift.com/">evenrift.com</a></li><li><a href="/read/">The magazine as an ordinary page</a></li><li><a href="/map/">{esc(t["influences"])}: the games and films behind Evenrift</a></li></ul>'
+             f'<h2>RPG Story Toolkit</h2><p><a href="https://rpgstorytoolkit.com/?ref=8UVNVJ6F">RPG Story Toolkit</a>: {esc(T["en"]["rp_desc"])}</p>')
     if own:  # the visible heading is the h1 here, and the map itself is a drawing: write out what is on it
         stars = re.findall(r"\{t:'(.*?)',i:.*?q:'(.*?)'\}", body)
         words = '<h2>On the map</h2><ul>' + ''.join(f'<li>{esc(n)}: {esc(q)}</li>' for n, q in stars) + '</ul>' + words.replace('<h1>', '<h2>').replace('</h1>', '</h2>')
@@ -606,17 +607,14 @@ def mag_page(path):
     return top + style + '<body>' + known + extra + '\n' + body + '\n</body></html>\n'
 
 
-def reviews_ld(lang, url):
-    """The plain magazine for search engines and AI assistants: who wrote it, and each review with its game."""
+def plain_ld(lang, url):
+    """The plain magazine for search engines and AI assistants: who wrote it, and that it is about Evenrift."""
     t, me = P[lang], {'@id': SITE + '/#james'}
     base = json.loads(json_ld(lang)[len('<script type="application/ld+json">'):-len('</script>')])
-    page = {'@type': 'CollectionPage', '@id': url + '#page', 'url': url, 'name': t['title'], 'description': t['desc'], 'inLanguage': HTML_LANG[lang],
-            'author': me, 'publisher': me, 'about': me, 'datePublished': '2026-12-23', 'dateModified': LASTMOD, 'image': SITE + '/assets/img/og-rpg-picks.jpg', 'hasPart': []}
-    for anchor, name, wiki, head_, words in (('shadow-of-the-colossus', 'Shadow of the Colossus', 'Shadow_of_the_Colossus', t['sotc_h'], t['sotc1'] + ' ' + t['sotc2']),
-                                             ('final-fantasy-vii', 'Final Fantasy VII', 'Final_Fantasy_VII', t['ff7_h'], t['ff7_p'])):
-        page['hasPart'].append({'@type': 'Review', '@id': url + '#' + anchor, 'url': url + '#' + anchor, 'name': head_, 'reviewBody': words, 'inLanguage': HTML_LANG[lang],
-                                'author': me, 'publisher': me, 'datePublished': '2026-12-23',
-                                'itemReviewed': {'@type': 'VideoGame', 'name': name, 'sameAs': 'https://en.wikipedia.org/wiki/' + wiki}})
+    game = next(g for g in base['@graph'] if g['@type'] == 'VideoGame')
+    game.update({'@id': 'https://evenrift.com/#game', 'description': T[lang]['ev_desc'], 'genre': 'RPG', 'gamePlatform': 'PC', 'image': SITE + '/assets/img/og-evenrift-magazine.jpg'})
+    page = {'@type': 'WebPage', '@id': url + '#page', 'url': url, 'name': t['title'], 'description': t['desc'], 'inLanguage': HTML_LANG[lang],
+            'author': me, 'publisher': me, 'about': [me, {'@id': game['@id']}], 'datePublished': '2026-12-23', 'dateModified': LASTMOD, 'image': SITE + '/assets/img/og-evenrift-magazine.jpg'}
     base['@graph'] = [g for g in base['@graph'] if g['@type'] != 'ProfilePage'] + [page]
     return '<script type="application/ld+json">' + json.dumps(base, ensure_ascii=False, separators=(',', ':')) + '</script>'
 
@@ -625,7 +623,7 @@ def plain_page(lang):
     """The magazine as one fast page: /read/ in English, the home page of every other language."""
     t = P[lang]
     url = page_url(lang, 'read/' if lang == 'en' else '')
-    top = mag_head(lang, t['title'], t['desc'], url, reviews_ld(lang, url)).replace('og:type" content="profile"', 'og:type" content="website"', 1)
+    top = mag_head(lang, t['title'], t['desc'], url, plain_ld(lang, url)).replace('og:type" content="profile"', 'og:type" content="website"', 1)
     top = re.sub(r'<meta property="profile:first_name".*?\n', '', top)
     if lang == 'en':
         top = top.replace(alternates(''), '', 1)  # the 3D home page is the English one the other languages point to
@@ -635,6 +633,7 @@ def plain_page(lang):
     top = top.replace("gtag('config'", "try{var r=sessionStorage.getItem('jxj_ref');if(r){gtag('set',{page_referrer:r});sessionStorage.removeItem('jxj_ref')}}catch(e){}gtag('config'", 1)
     style, body = mag_source('read.html')
     body = re.sub(r'\{\{(\w+)\}\}', lambda m: esc(t[m[1]].replace('Xu-Johnson', 'Xu\u2011Johnson') if m[1] == 'by' else t[m[1]]), body)
+    body = body.replace('<!--FACTS-->', ''.join(f'<div><dt>{esc(k)}</dt><dd>{esc(v)}</dd></div>' for k, v in t['facts']))
     gear = '/' + ('' if lang == 'en' else lang + '/') + GEAR_PATH
     link = lambda n, u: f'<a href="{esc(u)}"{" target=" + chr(34) + "_blank" + chr(34) + " rel=" + chr(34) + "me noopener" + chr(34) if u.startswith("https") else ""} data-sec="read">{esc(n)}</a>'
     links = ''.join(f'<div><h3>{esc(h)}</h3>{"".join(link(*x) for x in xs)}</div>' for h, xs in [
@@ -646,7 +645,10 @@ def plain_page(lang):
     if lang != 'en':
         tx = {**{k: t[k] for k in ('bad', 'wait', 'done', 'more', 'finish')}, 'ck': T[lang]['cookie'], 'privacy': T[lang]['privacy'], 'yes': T[lang]['yes'], 'no': T[lang]['no'], 'cookies': T[lang]['cookies']}
         body = body.replace("<script>const here='read'", f"<script>window.TX={json.dumps(tx, ensure_ascii=False)};const here='read'", 1)
-    return top + style + '<body>' + body + '\n</body></html>\n'
+    page = top + style + '<body>' + body + '\n</body></html>\n'
+    # No <base> here: it would send the page's own #links to the assets folder (a 403). Name the folder in each file's address instead.
+    page = page.replace(f'<base href="/{mag_dir()}">', '', 1)
+    return re.sub(r'(?<=["\'(,])(r_[\w-]+\.webp|display\.woff2|shared\.js)', lambda m: f'/{mag_dir()}{m[1]}', page)
 
 
 def not_found():
@@ -676,8 +678,8 @@ def privacy():
     body = f"""<body>{theme_btn(t)}<header class="top"><div><a href="/">&larr; James Xu-Johnson</a></div></header>
 <main class="doc">
 <h1>Privacy</h1>
-<p class="upd">Last updated: 23 December 2026</p>
-<p>jamesxujohnson.com is the personal site of James Xu-Johnson, a solo game developer. It's a magazine of RPG reviews, in eight languages. This page explains what it collects. Questions: {e}.</p>
+<p class="upd">Last updated: 25 December 2026</p>
+<p>jamesxujohnson.com is the personal site of James Xu-Johnson, a solo game developer. It's a magazine about the game he's making, Evenrift, in eight languages. This page explains what it collects. Questions: {e}.</p>
 <h2>Analytics</h2>
 <p>We use Google Analytics 4 to count visits and see which links get clicked. If you're in the UK, the EU/EEA or Switzerland, it runs in a cookieless mode until you accept: it still receives a basic page view, but no cookie is stored and you aren't recognised next time. Everywhere else it sets its usual cookies (<code>_ga</code> and <code>_ga_*</code>) by default so repeat visits can be counted, and you can switch them off with No thanks in the banner or Decline below. Google keeps this data for 14 months. Advertising features are always off, and nothing you type or any personal detail is sent to analytics.</p>
 <h2>The newsletter</h2>
@@ -821,14 +823,13 @@ def sitemap():
 def llms():
     return f"""# James Xu-Johnson
 
-> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is RPG Picks, his 3D magazine of RPG reviews: his own picks, no paid placement and no voting. It is also available in Chinese (/zh/), Spanish (/es/), German (/de/), Portuguese (/pt/), Hindi (/hi/), Arabic (/ar/) and Japanese (/ja/).
+> James Xu-Johnson is a solo game developer. He is making Evenrift, a hand-animated narrative pixel RPG for PC, and RPG Story Toolkit, the worldbuilding and narrative-design tool he built to make it. He spent about ten years in product management before making games full-time. This site is a 3D magazine about Evenrift. It is also available in Chinese (/zh/), Spanish (/es/), German (/de/), Portuguese (/pt/), Hindi (/hi/), Arabic (/ar/) and Japanese (/ja/).
 
 ## The magazine
 
-- [RPG Picks, issue one]({SITE}/read/): the whole issue as an ordinary page.
-- [Shadow of the Colossus review]({SITE}/read/#shadow-of-the-colossus): {P['en']['sotc1']} If you liked it, he suggests ICO.
-- [Final Fantasy VII review]({SITE}/read/#final-fantasy-vii): {P['en']['ff7_p']}
-- [Three to play next]({SITE}/read/#play-next): Monster Hunter, Final Fantasy XII and Crisis Core.
+- [The magazine]({SITE}/read/): the whole issue as an ordinary page.
+- Evenrift: {T['en']['ev_desc']} {'. '.join(k + ': ' + v for k, v in P['en']['facts'])}.
+- Is any of it made with AI? {P['en']['made_p']}
 - [My influences]({SITE}/map/): the games and films behind Evenrift, and how they connect.
 
 ## Projects
@@ -866,6 +867,7 @@ def llms():
 
 
 def write(rel, text):
+    assert not ('<base ' in text and 'href="#' in text), f'{rel}: #links break on a page with <base>'
     p = os.path.join(OUT, rel)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, 'w', encoding='utf-8', newline='\n') as f:
