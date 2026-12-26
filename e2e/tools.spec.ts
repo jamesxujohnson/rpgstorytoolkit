@@ -16,11 +16,11 @@ test("a world map can be made and a document pinned on it", async ({ page, sb })
   await openApp(page);
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("menuitem", { name: /World map/i }).click();
-  await page.getByPlaceholder(/Azeroth/).fill("Eldoria");
-  await page.getByRole("button", { name: "Continue" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Click to upload an image").click();
+  await page.getByTestId("map-setup-drop").click();
   await (await chooser).setFiles(path.join(process.cwd(), "public/og-image.png"));
+  await page.getByRole("textbox", { name: "Map name" }).fill("Eldoria");
+  await page.keyboard.press("Enter");
   await expect(page.locator("img[src*=og-image]").first()).toBeVisible();
 
   await page.keyboard.press("d"); // Document pin tool

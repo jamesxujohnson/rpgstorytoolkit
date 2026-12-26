@@ -115,7 +115,7 @@ const es: Record<string, HelpArticleText> = {
     blocks: [
       { p: "Ábrelo desde **Herramientas → Abrir el mapa del mundo**. Un mapa pertenece a un registro (tu mundo, una ciudad, una mazmorra), así que una ciudad fijada en el mapa del mundo puede abrir su propio mapa." },
       { steps: [
-        "Pon nombre al mundo (o elige un registro) y elige o sube la imagen del mapa.",
+        "Dale una imagen (suéltala, pégala o elígela) o empieza con un **pergamino**, una **carta náutica** o una **cuadrícula** en blanco. Luego ponle nombre o elige un registro y pulsa **Crear mapa**.",
         "Elige una herramienta: **Pin de documento (D)**, **Pin de registro (R)**, **Texto (T)** o **Medir (M)**, y haz clic en el mapa.",
         "Clic derecho en un pin para su icono, color, una nota privada u ocultarlo a los jugadores.",
       ] },

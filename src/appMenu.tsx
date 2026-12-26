@@ -10,7 +10,7 @@ export type UiIconName =
   | "laptop" | "user" | "heart" | "help" | "logOut" | "cloud" | "refresh" | "history"
   | "folder" | "folderOpen" | "table" | "pencil" | "language" | "star" | "externalLink" | "check"
   | "search" | "more" | "x" | "grip" | "code" | "copy" | "script" | "grid"
-  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine" | "move" | "gift" | "link" | "keyboard" | "book" | "mail" | "columns";
+  | "play" | "pause" | "stepBack" | "stepForward" | "film" | "music" | "image" | "file" | "wand" | "chevronLeft" | "splitView" | "swap" | "video" | "tiles" | "list" | "cloudOff" | "alert" | "engine" | "move" | "gift" | "link" | "keyboard" | "book" | "mail" | "columns" | "database";
 
 const P: Record<UiIconName, React.ReactNode> = {
   save: (
@@ -46,6 +46,12 @@ const P: Record<UiIconName, React.ReactNode> = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  database: (
+    <>
+      <ellipse cx="12" cy="5" rx="9" ry="3" />
+      <path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0" />
+    </>
+  ),
   conditions: (
     <>
       <circle cx="6" cy="6" r="2.5" />

@@ -22,10 +22,10 @@ test("desktop: publish a wiki from a synced project", async ({ page, sb }) => {
   // Not signed in yet: publishing asks to sign in first.
   await fileMenu(page).click();
   await page.getByRole("menuitem", { name: /Publish as a wiki/ }).click();
-  await page.getByPlaceholder("Email").fill("tester@example.com");
-  await page.getByPlaceholder("Password").fill("secret123");
+  await page.getByLabel("Email").fill("tester@example.com");
+  await page.getByLabel("Password").fill("secret123");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByPlaceholder("Password")).toBeHidden();
+  await expect(page.getByLabel("Password")).toBeHidden();
 
   // Signed in, not linked yet: offer to sync, then open the publish dialog.
   await fileMenu(page).click();

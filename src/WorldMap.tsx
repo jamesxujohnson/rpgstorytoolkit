@@ -2,6 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import type { Id, Document, Collection, WorldMapDocPin, WorldMapLabelPin, WorldNameCtx, MapScale, MapTextLabel, MapPinPatch, MapFog, MapFogReveal, MapBorderPoint, MapTravelSpeed } from "./types";
 import { entityLabel } from "./entityLabel";
 import { useLang } from "./i18n";
+import { Submenu, UiIcon } from "./appMenu";
+import { menuKeyNav } from "./menuKeys";
+import MapSetup, { MapRecordChip } from "./MapSetup";
+import { recordFromItem, recordItems } from "./mapStart";
 import { trackFeature } from "./analytics";
 import { MapIcon, Tip, ToolButton, PickerPopover, MenuItem, type PickerItem } from "./mapUi";
 import { MAP_PIN_ICONS, pinGlyph, MAP_TEXT_SIZES, MAP_TEXT_COLORS, MAP_TEXT_DEFAULT_COLOR, MAP_TEXT_FONT, mapTextFontPx, mapTextHalo, isLightColor as isLightText, travelPresetsFor, fmtTravelDays } from "./mapLabels";
@@ -212,11 +216,9 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(worldName);
-  const [nameSourceMode, setNameSourceMode] = useState<"text" | "entity">(
-    worldNameCollectionId ? "entity" : "text"
-  );
-  const [nameCollectionId, setNameCollectionId] = useState(worldNameCollectionId ?? "");
-  const [nameEntityId, setNameEntityId] = useState(worldNameEntityId ?? "");
+  // Record the map belongs to while its name is being edited (null = a typed name).
+  const [nameRecord, setNameRecord] = useState<{ collectionId: Id; entityId: Id } | null>(null);
+  const [pickingName, setPickingName] = useState(false);
 
   const [popupPinId, setPopupPinId] = useState<string | null>(null);
   // Private note editor inside a pin's popup (only one at a time).
@@ -667,17 +669,28 @@ const WorldMap: React.FC<WorldMapProps> = ({
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [loadOpen, setLoadOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
+  const fileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const replaceFileRef = useRef<HTMLInputElement | null>(null);
+  // Esc closes the File menu wherever the focus is.
+  useEffect(() => {
+    if (!fileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setFileMenuOpen(false);
+      setLoadOpen(false);
+      setReplaceOpen(false);
+      fileMenuBtnRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [fileMenuOpen]);
 
   // In-component confirm dialog (window.confirm is a no-op inside the Tauri webview).
   const [confirmDialog, setConfirmDialog] = useState<{ message: string; confirmLabel: string; danger?: boolean; onYes: () => void } | null>(null);
   const askConfirm = (message: string, onYes: () => void, opts?: { confirmLabel?: string; danger?: boolean }) =>
     setConfirmDialog({ message, onYes, confirmLabel: opts?.confirmLabel ?? t("modal.confirm"), danger: opts?.danger });
-
-  // Current name selection, packaged so an upload can be filed against the right record.
-  const currentNameCtx = (): WorldNameCtx =>
-    nameSourceMode === "entity" && nameCollectionId && nameEntityId
-      ? { mode: "entity", collectionId: nameCollectionId as Id, entityId: nameEntityId as Id }
-      : { mode: "text", name: nameDraft.trim() };
 
   // Image attachments on a single record — the source for "choose from this record's images".
   const recordImageAssets = (colId?: string, entId?: string) => {
@@ -705,11 +718,15 @@ const WorldMap: React.FC<WorldMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageUrl]);
 
-  // Two-step setup wizard: 1 = create/select the world record, 2 = set its map image.
-  const [setupStep, setSetupStep] = useState<1 | 2>(1);
+  // The open map has a picture whose address isn't ready yet: wait for it instead of
+  // flashing the "New map" screen (which still shows if it never arrives).
+  const waitingForImage = !imageUrl && savedMaps.some((m) => m.id === activeMapId && m.hasImage);
+  const [waitedTooLong, setWaitedTooLong] = useState(false);
   useEffect(() => {
-    if (!imageUrl) setSetupStep(1);
-  }, [imageUrl]);
+    if (!waitingForImage) return;
+    const id = window.setTimeout(() => setWaitedTooLong(true), 5000);
+    return () => { window.clearTimeout(id); setWaitedTooLong(false); };
+  }, [waitingForImage]);
 
   // Tracks when the map image fails to load (e.g. the underlying asset was deleted
   // from the record). We keep the world's reference but show a "replace it" prompt.
@@ -1104,11 +1121,9 @@ const WorldMap: React.FC<WorldMapProps> = ({
 
   const commitName = () => {
     setEditingName(false);
-    if (nameSourceMode === "entity" && nameCollectionId && nameEntityId) {
-      const col = collections.find((c) => c.id === nameCollectionId);
-      const row = col?.rows.find((r) => r.id === nameEntityId);
-      const entityName = row ? entityLabel(row) : "";
-      onSetWorldName(entityName, nameCollectionId as Id, nameEntityId as Id);
+    if (nameRecord) {
+      const row = collections.find((c) => c.id === nameRecord.collectionId)?.rows.find((r) => r.id === nameRecord.entityId);
+      onSetWorldName(row ? entityLabel(row) : "", nameRecord.collectionId, nameRecord.entityId);
     } else {
       onSetWorldName(nameDraft.trim());
     }
@@ -1154,17 +1169,6 @@ const WorldMap: React.FC<WorldMapProps> = ({
     overflow: "hidden",
   };
 
-  const toolbarStyle: React.CSSProperties = {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    padding: "8px 12px",
-    borderBottom: "1px solid var(--border-2)",
-    background: "var(--bg-panel)",
-    flexWrap: "wrap",
-  };
-
   const btnBase: React.CSSProperties = {
     borderRadius: 6,
     border: "1px solid var(--border-3)",
@@ -1191,263 +1195,95 @@ const WorldMap: React.FC<WorldMapProps> = ({
     fontSize: 12,
   };
 
-  const menuDivider: React.CSSProperties = { height: 1, background: "var(--border)", margin: "4px 0" };
-
-  // File menu — matches the top-bar File menu: bordered items + right-flyout submenus.
-  const fileItem: React.CSSProperties = {
-    width: "100%",
-    borderRadius: 8,
-    border: "1px solid var(--border-3)",
-    backgroundColor: "transparent",
-    color: "var(--text-2)",
-    cursor: "pointer",
-    padding: "8px 10px",
-    fontSize: 13,
-    textAlign: "start",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  };
-  const flyoutPanel: React.CSSProperties = {
-    position: "absolute",
-    insetInlineStart: "100%",
-    top: -10,
-    marginInlineStart: 4,
-    minWidth: 220,
-    backgroundColor: "var(--bg-elevated)",
-    border: "1px solid var(--border-2)",
-    borderRadius: 10,
-    padding: 10,
-    zIndex: 112,
-    boxShadow: "0 10px 25px var(--overlay-3, rgba(0,0,0,0.45))",
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-  };
-
-  const renderFileMenu = (inMap: boolean) => {
+  const closeFileMenu = () => { setFileMenuOpen(false); setLoadOpen(false); setReplaceOpen(false); };
+  const renderFileMenu = () => {
     const loadable = savedMaps.filter((m) => m.hasImage);
-    const closeMenu = () => { setFileMenuOpen(false); setLoadOpen(false); setReplaceOpen(false); };
     const recAssets = recordImageAssets(worldNameCollectionId, worldNameEntityId);
-    return (
-      <div style={{ position: "relative" }}>
-        <button type="button" className={`wm-ghost${fileMenuOpen ? " is-open" : ""}`} onClick={() => setFileMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={fileMenuOpen}>{t("menu.file")}<MapIcon name="chevron" size={14} style={{ opacity: 0.6 }} /></button>
-        {fileMenuOpen && (
-          <>
-            <div onClick={closeMenu} style={{ position: "fixed", inset: 0, zIndex: 110 }} />
-            <div
-              style={{
-                position: "absolute",
-                top: "100%",
-                insetInlineStart: 0,
-                marginTop: 6,
-                zIndex: 111,
-                minWidth: 230,
-                background: "var(--bg-elevated)",
-                border: "1px solid var(--border-2)",
-                borderRadius: 10,
-                padding: 10,
-                boxShadow: "0 10px 25px var(--overlay-3, rgba(0,0,0,0.45))",
-                display: "flex",
-                flexDirection: "column",
-                gap: 6,
-              }}
-            >
-              {inMap && (
-                <>
-                  <button
-                    type="button"
-                    style={fileItem}
-                    onMouseEnter={() => { setLoadOpen(false); setReplaceOpen(false); }}
-                    onClick={() => { closeMenu(); onSave(); }}
-                  >
-                    <span>{t("file.saveNow")}</span>
-                  </button>
-                  <div style={menuDivider} />
-                  <button
-                    type="button"
-                    style={fileItem}
-                    onMouseEnter={() => { setLoadOpen(false); setReplaceOpen(false); }}
-                    onClick={() => {
-                      closeMenu();
-                      askConfirm(
-                        t("wmap.newMapConfirm"),
-                        () => onMakeNewMap(),
-                        { confirmLabel: t("wmap.makeNewMap") }
-                      );
-                    }}
-                  >
-                    <span>{t("wmap.makeNewMap")}</span>
-                  </button>
-                </>
-              )}
-
-              {/* Load map ▸ */}
-              <div style={{ position: "relative" }} onMouseLeave={() => setLoadOpen(false)}>
-                <button
-                  type="button"
-                  style={fileItem}
-                  onMouseEnter={() => { setLoadOpen(loadable.length > 0); setReplaceOpen(false); }}
-                  onClick={() => loadable.length > 0 && setLoadOpen((o) => !o)}
-                >
-                  <span style={{ opacity: loadable.length > 0 ? 1 : 0.5 }}>{t("wmap.loadMap")}</span>
-                  <span className="flip-rtl" style={{ opacity: 0.9 }}>▸</span>
-                </button>
-                {loadOpen && (
-                  <div style={flyoutPanel} onMouseEnter={() => setLoadOpen(true)}>
-                    {loadable.length === 0 ? (
-                      <div style={{ ...fileItem, border: "none", cursor: "default", opacity: 0.5 }}>{t("wmap.noSavedMaps")}</div>
-                    ) : (
-                      loadable.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          style={{ ...fileItem, opacity: m.id === activeMapId ? 0.6 : 1 }}
-                          onClick={() => { closeMenu(); if (m.id !== activeMapId) onLoadMap(m.id); }}
-                        >
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {m.name || "(unnamed)"}
-                          </span>
-                          {m.id === activeMapId && <span>✓</span>}
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {inMap && (
-                <>
-                  <div style={menuDivider} />
-
-                  {/* Replace image ▸ */}
-                  <div style={{ position: "relative" }} onMouseLeave={() => setReplaceOpen(false)}>
-                    <button
-                      type="button"
-                      style={fileItem}
-                      onMouseEnter={() => { setReplaceOpen(true); setLoadOpen(false); }}
-                      onClick={() => setReplaceOpen((o) => !o)}
-                    >
-                      <span>{uploading ? t("common.uploading") : t("wmap.replaceImage")}</span>
-                      <span className="flip-rtl" style={{ opacity: 0.9 }}>▸</span>
-                    </button>
-                    {replaceOpen && (
-                      <div style={flyoutPanel} onMouseEnter={() => setReplaceOpen(true)}>
-                        <label style={{ ...fileItem, cursor: uploading ? "default" : "pointer" }}>
-                          <span>{t("wmap.uploadNewImage")}</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            style={{ display: "none" }}
-                            disabled={uploading}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              e.currentTarget.value = "";
-                              if (!f) return;
-                              closeMenu();
-                              askConfirm(
-                                t("wmap.replaceConfirm"),
-                                async () => { setUploading(true); await onUploadImage(f); setUploading(false); },
-                                { confirmLabel: t("wmap.replaceBtn") }
-                              );
-                            }}
-                          />
-                        </label>
-                        {recAssets.length > 0 && (
-                          <button
-                            type="button"
-                            style={fileItem}
-                            onClick={() => { closeMenu(); openAssetPicker(recAssets); }}
-                          >
-                            <span>{t("wmap.chooseFromAssets")}</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={menuDivider} />
-
-                  <button
-                    type="button"
-                    style={fileItem}
-                    onMouseEnter={() => { setLoadOpen(false); setReplaceOpen(false); }}
-                    onClick={() => {
-                      closeMenu();
-                      askConfirm(t("wmap.clearDocPinsQ"), () => onClearDocPins(), { confirmLabel: t("wmap.clearBtn"), danger: true });
-                    }}
-                  >
-                    <span>{t("wmap.clearDocPins")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    style={fileItem}
-                    onMouseEnter={() => { setLoadOpen(false); setReplaceOpen(false); }}
-                    onClick={() => {
-                      closeMenu();
-                      askConfirm(t("wmap.clearRecordPinsQ"), () => onClearLabelPins(), { confirmLabel: t("wmap.clearBtn"), danger: true });
-                    }}
-                  >
-                    <span>{t("wmap.clearRecordPins")}</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-    );
-  };
-
-  // Setup phase: a standalone "Load map" button (no File menu needed there).
-  const renderLoadMapButton = () => {
-    const loadable = savedMaps.filter((m) => m.hasImage);
-    const empty = loadable.length === 0;
+    const closeSubs = () => { setLoadOpen(false); setReplaceOpen(false); };
+    const run = (fn: () => void) => () => { closeFileMenu(); fn(); };
     return (
       <div style={{ position: "relative" }}>
         <button
           type="button"
-          style={{ ...(loadOpen ? btnActive : btnBase), opacity: empty ? 0.5 : 1, cursor: empty ? "default" : "pointer" }}
-          title={empty ? t("wmap.noSavedMaps") : t("wmap.loadMap")}
-          onClick={() => !empty && setLoadOpen((o) => !o)}
+          ref={fileMenuBtnRef}
+          className={`wm-ghost${fileMenuOpen ? " is-open" : ""}`}
+          onClick={() => (fileMenuOpen ? closeFileMenu() : setFileMenuOpen(true))}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown") return;
+            e.preventDefault();
+            setFileMenuOpen(true);
+            const wrap = e.currentTarget.parentElement;
+            window.setTimeout(() => wrap?.querySelector<HTMLElement>(".app-menu-item")?.focus(), 0);
+          }}
+          aria-haspopup="menu"
+          aria-expanded={fileMenuOpen}
         >
-          {t("wmap.loadMap")} ▾
+          {t("menu.file")}<MapIcon name="chevron" size={14} style={{ opacity: 0.6 }} />
         </button>
-        {loadOpen && !empty && (
+        <input
+          ref={replaceFileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          disabled={uploading}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.currentTarget.value = "";
+            if (!f) return;
+            askConfirm(
+              t("wmap.replaceConfirm"),
+              async () => { setUploading(true); try { await onUploadImage(f); } finally { setUploading(false); } },
+              { confirmLabel: t("wmap.replaceBtn") }
+            );
+          }}
+        />
+        {fileMenuOpen && (
           <>
-            <div onClick={() => setLoadOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 110 }} />
-            <div
-              style={{
-                position: "absolute",
-                top: "100%",
-                right: 0,
-                marginTop: 4,
-                zIndex: 111,
-                minWidth: 200,
-                background: "var(--bg-elevated)",
-                border: "1px solid var(--border-2)",
-                borderRadius: 10,
-                padding: 10,
-                boxShadow: "0 10px 25px var(--overlay-3, rgba(0,0,0,0.45))",
-                display: "flex",
-                flexDirection: "column",
-                gap: 6,
-              }}
-            >
-              {loadable.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  style={{ ...fileItem, opacity: m.id === activeMapId ? 0.6 : 1 }}
-                  onClick={() => { setLoadOpen(false); if (m.id !== activeMapId) onLoadMap(m.id); }}
-                >
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {m.name || "(unnamed)"}
-                  </span>
-                  {m.id === activeMapId && <span>✓</span>}
+            <div onClick={closeFileMenu} style={{ position: "fixed", inset: 0, zIndex: 110 }} />
+            <div className="app-menu" role="menu" aria-label={t("menu.file")} style={{ width: 250, zIndex: 111 }} onKeyDown={menuKeyNav}>
+              <button type="button" role="menuitem" className="app-menu-item" onMouseEnter={closeSubs} onClick={run(onSave)}>
+                <UiIcon name="save" /><span className="app-menu-label">{t("file.saveNow")}</span>
+              </button>
+              <div className="app-menu-sep" />
+              <button type="button" role="menuitem" className="app-menu-item" onMouseEnter={closeSubs}
+                onClick={run(() => askConfirm(t("wmap.newMapConfirm"), () => onMakeNewMap(), { confirmLabel: t("wmap.makeNewMap") }))}>
+                <UiIcon name="plus" /><span className="app-menu-label">{t("wmap.makeNewMap")}</span>
+              </button>
+              {loadable.length > 0 && (
+                <Submenu icon="map" label={t("wmap.loadMap")} hint={loadable.length} open={loadOpen} setOpen={(v) => { setLoadOpen(v); if (v) setReplaceOpen(false); }}>
+                  {loadable.map((m) => (
+                    <button key={m.id} type="button" role="menuitem" className={`app-menu-item${m.id === activeMapId ? " is-active" : ""}`}
+                      onClick={run(() => { if (m.id !== activeMapId) onLoadMap(m.id); })}>
+                      <span className="app-menu-label" dir="auto">{m.name || t("wmap.unnamedWorld")}</span>
+                      {m.id === activeMapId && <UiIcon name="check" size={14} />}
+                    </button>
+                  ))}
+                </Submenu>
+              )}
+              <div className="app-menu-sep" />
+              {recAssets.length > 0 ? (
+                <Submenu icon="image" label={uploading ? t("common.uploading") : t("wmap.replaceImage")} open={replaceOpen} setOpen={(v) => { setReplaceOpen(v); if (v) setLoadOpen(false); }}>
+                  <button type="button" role="menuitem" className="app-menu-item" disabled={uploading} onClick={run(() => replaceFileRef.current?.click())}>
+                    <UiIcon name="upload" /><span className="app-menu-label">{t("wmap.uploadNewImage")}</span>
+                  </button>
+                  <button type="button" role="menuitem" className="app-menu-item" onClick={run(() => openAssetPicker(recAssets))}>
+                    <UiIcon name="tiles" /><span className="app-menu-label">{t("wmap.chooseFromAssets")}</span>
+                  </button>
+                </Submenu>
+              ) : (
+                <button type="button" role="menuitem" className="app-menu-item" disabled={uploading} onMouseEnter={closeSubs} onClick={run(() => replaceFileRef.current?.click())}>
+                  <UiIcon name="image" /><span className="app-menu-label">{uploading ? t("common.uploading") : t("wmap.replaceImage")}</span>
                 </button>
-              ))}
+              )}
+              <div className="app-menu-sep" />
+              <button type="button" role="menuitem" className="app-menu-item is-danger" disabled={docPins.length === 0} onMouseEnter={closeSubs}
+                onClick={run(() => askConfirm(t("wmap.clearDocPinsQ"), () => onClearDocPins(), { confirmLabel: t("wmap.clearBtn"), danger: true }))}>
+                <UiIcon name="trash" /><span className="app-menu-label">{t("wmap.clearDocPins")}</span>
+              </button>
+              <button type="button" role="menuitem" className="app-menu-item is-danger" disabled={labelPins.length === 0} onMouseEnter={closeSubs}
+                onClick={run(() => askConfirm(t("wmap.clearRecordPinsQ"), () => onClearLabelPins(), { confirmLabel: t("wmap.clearBtn"), danger: true }))}>
+                <UiIcon name="trash" /><span className="app-menu-label">{t("wmap.clearRecordPins")}</span>
+              </button>
             </div>
           </>
         )}
@@ -1558,218 +1394,32 @@ const WorldMap: React.FC<WorldMapProps> = ({
     </div>
   ) : null;
 
-  // ---- Setup wizard (no image yet) ----
+  // ---- No picture yet: the "New map" screen ----
   if (!imageUrl) {
-    const selectedRow = collections.find((c) => c.id === nameCollectionId)?.rows.find((r) => r.id === nameEntityId) ?? null;
-    const existingEntityName = selectedRow ? entityLabel(selectedRow) : "";
-    const step1Valid =
-      nameSourceMode === "entity" ? !!(nameCollectionId && nameEntityId) : !!nameDraft.trim();
-    const step2Assets = nameSourceMode === "entity" ? recordImageAssets(nameCollectionId, nameEntityId) : [];
-    const worldLabel = nameSourceMode === "entity" ? existingEntityName : nameDraft.trim() || t("wmap.yourWorld");
-
-    const uploadDropzone = (
-      <label
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 10,
-          border: "2px dashed var(--border-2)",
-          borderRadius: 10,
-          padding: "20px 16px",
-          cursor: uploading ? "default" : "pointer",
-          color: "var(--text-dim)",
-          fontSize: 13,
-          background: "var(--bg-surface)",
-        }}
-      >
-        <input
-          type="file"
-          accept="image/*"
-          style={{ display: "none" }}
-          disabled={uploading}
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            setUploading(true);
-            await onUploadImage(file, currentNameCtx());
-            setUploading(false);
-          }}
-        />
-        {uploading ? t("common.uploading") : t("wmap.clickToUpload")}
-      </label>
-    );
-
     return (
-      <div style={overlayStyle}>
-        {confirmModal}
-        <div style={toolbarStyle}>
-          <span style={{ fontWeight: 700, fontSize: 13, color: "var(--text)" }}>{t("term.worldMap")}</span>
-          <span style={{ fontSize: 11, opacity: 0.6 }}>{t("wmap.stepOf").replace("{n}", String(setupStep)).replace("{total}", "2")}</span>
-          <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-            {renderLoadMapButton()}
-            <button type="button" onClick={onClose} style={btnBase}>{t("common.close")}</button>
-          </div>
-        </div>
-
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <div
-            style={{
-              background: "var(--bg-elevated)",
-              border: "1px solid var(--border-2)",
-              borderRadius: 14,
-              padding: 28,
-              maxWidth: 480,
-              width: "100%",
-              display: "flex",
-              flexDirection: "column",
-              gap: 18,
-            }}
-          >
-            {setupStep === 1 ? (
-              <>
-                <div style={{ fontWeight: 800, fontSize: 16, color: "var(--text)" }}>{t("wmap.createWorld")}</div>
-
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button type="button" onClick={() => setNameSourceMode("text")} style={nameSourceMode === "text" ? btnActive : btnBase}>
-                    {t("wmap.createNew")}
-                  </button>
-                  <button type="button" onClick={() => setNameSourceMode("entity")} style={nameSourceMode === "entity" ? btnActive : btnBase}>
-                    {t("wmap.useExisting")}
-                  </button>
-                </div>
-
-                {nameSourceMode === "text" ? (
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", marginBottom: 6 }}>{t("wmap.worldName")}</div>
-                    <input
-                      autoFocus
-                      style={{ ...inputStyle, width: "100%", boxSizing: "border-box" }}
-                      placeholder={t("wmap.worldNamePh")}
-                      value={nameDraft}
-                      onChange={(e) => setNameDraft(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter" && step1Valid) setSetupStep(2); }}
-                    />
-                    <div style={{ fontSize: 11, opacity: 0.6, marginTop: 6 }}>
-                      {t("wmap.createsRecord")}
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", marginBottom: 6 }}>{t("wmap.pickRecord")}</div>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <select
-                        className="themed-select"
-                        style={{ ...inputStyle, flex: 1 }}
-                        value={nameCollectionId}
-                        onChange={(e) => { setNameCollectionId(e.target.value); setNameEntityId(""); }}
-                      >
-                        <option value="">{t("cond.phTable")}</option>
-                        {collections.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
-                      </select>
-                      <select
-                        className="themed-select"
-                        style={{ ...inputStyle, flex: 1 }}
-                        value={nameEntityId}
-                        onChange={(e) => setNameEntityId(e.target.value)}
-                        disabled={!nameCollectionId}
-                      >
-                        <option value="">{t("cond.phRecord")}</option>
-                        {(collections.find((c) => c.id === nameCollectionId)?.rows ?? []).map((r) => (
-                          <option key={r.id} value={r.id}>{entityLabel(r)}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {existingEntityName && (
-                      <div style={{ fontSize: 11, opacity: 0.7, marginTop: 6 }}>
-                        {t("wmap.worldNameWillBe")} <b>{existingEntityName}</b>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button
-                    type="button"
-                    disabled={!step1Valid}
-                    onClick={() => {
-                      if (nameSourceMode === "entity" && nameCollectionId && nameEntityId) {
-                        onSelectRecord(nameCollectionId as Id, nameEntityId as Id, existingEntityName);
-                      }
-                      setSetupStep(2);
-                    }}
-                    style={{ ...(step1Valid ? btnActive : btnBase), opacity: step1Valid ? 1 : 0.5, cursor: step1Valid ? "pointer" : "default" }}
-                  >
-                    {t("common.continue")}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontWeight: 800, fontSize: 16, color: "var(--text)" }}>{t("wmap.setMapImage")}</div>
-                <div style={{ fontSize: 12, opacity: 0.75, marginTop: -8 }}>
-                  {t("wmap.forWorld")} <b>{worldLabel}</b>
-                </div>
-
-                {step2Assets.length > 0 && (
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)", marginBottom: 6 }}>
-                      {t("wmap.chooseFromRecordImages")}
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 200, overflow: "auto" }}>
-                      {step2Assets.map((a) => (
-                        <button
-                          key={a.path}
-                          type="button"
-                          onClick={() => onPickImagePath(a.path)}
-                          style={{
-                            textAlign: "start",
-                            border: "1px solid var(--border-2)",
-                            borderRadius: 8,
-                            background: "var(--bg-surface)",
-                            color: "var(--text)",
-                            cursor: "pointer",
-                            padding: "8px 10px",
-                            fontSize: 13,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                          onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
-                          onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--border-2)")}
-                        >
-                          {a.name}
-                        </button>
-                      ))}
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0 4px" }}>
-                      <div style={{ flex: 1, height: 1, background: "var(--border-2)" }} />
-                      <span style={{ fontSize: 11, opacity: 0.6 }}>{t("wmap.orUpload")}</span>
-                      <div style={{ flex: 1, height: 1, background: "var(--border-2)" }} />
-                    </div>
-                  </div>
-                )}
-
-                {uploadDropzone}
-                <div style={{ fontSize: 11, opacity: 0.6, marginTop: -8 }}>{t("wmap.imageFormats")}</div>
-
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <button type="button" onClick={() => setSetupStep(1)} style={btnBase}>{t("common.back")}</button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+      <div ref={rootRef} style={overlayStyle}>
+        {waitingForImage && !waitedTooLong ? (
+          <div className="ms-wait">{t("wmap.loading")}</div>
+        ) : (
+          <MapSetup
+            collections={collections}
+            savedMaps={savedMaps}
+            initialName={worldName}
+            initialRecord={worldNameCollectionId && worldNameEntityId ? { collectionId: worldNameCollectionId, entityId: worldNameEntityId } : null}
+            recordImages={recordImageAssets}
+            onUpload={onUploadImage}
+            onSelectRecord={onSelectRecord}
+            onPickImagePath={onPickImagePath}
+            onLoadMap={onLoadMap}
+            onClose={onClose}
+          />
+        )}
       </div>
     );
   }
 
   // ---- Map view ----
-  const selectedCollection = collections.find((c) => c.id === nameCollectionId);
-  const selectedEntity = selectedCollection?.rows.find((r) => r.id === nameEntityId);
-  const entityDisplayName = selectedEntity
-    ? entityLabel(selectedEntity)
-    : "";
+  const nameRow = nameRecord ? collections.find((c) => c.id === nameRecord.collectionId)?.rows.find((r) => r.id === nameRecord.entityId) : undefined;
 
   // Note block for a pin popup: shows the note, or a small editor while editing.
   const saveNote = (kind: "doc" | "label", pinId: string, text: string) => {
@@ -1837,7 +1487,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
       {/* Toolbar (hidden in player view) */}
       {!playerView && <div className="wm-bar">
         {/* File menu (left, next to the name) */}
-        {renderFileMenu(true)}
+        {renderFileMenu()}
 
         {mapStack.length > 0 && (
           <button type="button" onClick={goBackMap} className="wm-ghost">
@@ -1853,90 +1503,58 @@ const WorldMap: React.FC<WorldMapProps> = ({
             onClick={() => {
               if (editingName) { setEditingName(false); return; }
               setNameDraft(worldName);
-              setNameSourceMode(worldNameCollectionId ? "entity" : "text");
-              setNameCollectionId(worldNameCollectionId ?? "");
-              setNameEntityId(worldNameEntityId ?? "");
+              setNameRecord(worldNameCollectionId && worldNameEntityId ? { collectionId: worldNameCollectionId, entityId: worldNameEntityId } : null);
+              setPickingName(false);
               setEditingName(true);
             }}
+            data-testid="map-title"
             className={`wm-ghost wm-title${editingName ? " is-open" : ""}`}
           >
-            {worldName || entityDisplayName || t("wmap.unnamedWorld")}
+            <span className="ms-ell" dir="auto">{worldName || t("wmap.unnamedWorld")}</span>
             <span className="wm-pen" style={{ fontSize: 12 }}>✎</span>
             <Tip label={t("wmap.editWorldName")} />
           </button>
 
-          {editingName && (
+          {editingName && pickingName && (
+            <PickerPopover
+              title={t("mapnew.pickTitle")}
+              icon="database"
+              placeholder={t("wmap.searchRecords")}
+              items={recordItems(collections)}
+              filters={collections.filter((c) => c.rows.length > 0).map((c) => ({ id: c.id, label: c.name, color: c.color }))}
+              allLabel={t("wmap.allTables")}
+              emptyText={t("mapnew.noRecords")}
+              noMatchText={t("wmap.noMatches")}
+              footer={t("wmap.pickerFooter")}
+              onPick={(it) => { setNameRecord(recordFromItem(it.id)); setPickingName(false); }}
+              onClose={() => setPickingName(false)}
+            />
+          )}
+          {editingName && !pickingName && (
             <>
-              <div onClick={() => setEditingName(false)} style={{ position: "fixed", inset: 0, zIndex: 110 }} />
-              <div
-                style={{
-                  position: "absolute",
-                  top: "100%",
-                  left: 0,
-                  marginTop: 6,
-                  zIndex: 111,
-                  width: 250,
-                  background: "var(--bg-elevated)",
-                  border: "1px solid var(--border-2)",
-                  borderRadius: 10,
-                  padding: 12,
-                  boxShadow: "0 10px 25px var(--overlay-3, rgba(0,0,0,0.45))",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                }}
+              <div className="wm-scrim" onMouseDown={() => setEditingName(false)} />
+              <form
+                className="wm-popover ms-namepop"
+                role="dialog"
+                aria-label={t("wmap.editWorldName")}
+                onSubmit={(e) => { e.preventDefault(); commitName(); }}
+                onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEditingName(false); } }}
               >
-                <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-dim)" }}>{t("wmap.worldName")}</div>
-
-                <div style={{ display: "flex", gap: 6 }}>
-                  <button type="button" onClick={() => setNameSourceMode("text")} style={{ ...(nameSourceMode === "text" ? btnActive : btnBase), flex: 1 }}>
-                    {t("wmap.typeName")}
-                  </button>
-                  <button type="button" onClick={() => setNameSourceMode("entity")} style={{ ...(nameSourceMode === "entity" ? btnActive : btnBase), flex: 1 }}>
-                    {t("wmap.fromRecord")}
-                  </button>
-                </div>
-
-                {nameSourceMode === "text" ? (
-                  <input
-                    autoFocus
-                    style={{ ...inputStyle, width: "100%", boxSizing: "border-box" }}
-                    placeholder={t("wmap.worldNameInputPh")}
-                    value={nameDraft}
-                    onChange={(e) => setNameDraft(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") commitName(); if (e.key === "Escape") setEditingName(false); }}
-                  />
+                <div className="ms-label" id="wm-name-label">{t("mapnew.name")}</div>
+                {nameRow ? (
+                  <MapRecordChip collections={collections} record={nameRecord!} onRemove={() => { setNameRecord(null); setNameDraft(worldName); }} />
                 ) : (
-                  <>
-                    <select
-                      className="themed-select"
-                      style={{ ...inputStyle, width: "100%", boxSizing: "border-box" }}
-                      value={nameCollectionId}
-                      onChange={(e) => { setNameCollectionId(e.target.value); setNameEntityId(""); }}
-                    >
-                      <option value="">{t("cond.phTable")}</option>
-                      {collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                    <select
-                      className="themed-select"
-                      style={{ ...inputStyle, width: "100%", boxSizing: "border-box" }}
-                      value={nameEntityId}
-                      onChange={(e) => setNameEntityId(e.target.value)}
-                      disabled={!nameCollectionId}
-                    >
-                      <option value="">{t("cond.phRecord")}</option>
-                      {(collections.find((c) => c.id === nameCollectionId)?.rows ?? []).map((r) => (
-                        <option key={r.id} value={r.id}>{entityLabel(r)}</option>
-                      ))}
-                    </select>
-                  </>
+                  <input autoFocus className="ms-input" dir="auto" maxLength={120} aria-labelledby="wm-name-label" placeholder={t("mapnew.namePh")}
+                    value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
                 )}
-
-                <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 2 }}>
-                  <button type="button" onClick={() => setEditingName(false)} style={btnBase}>{t("common.cancel")}</button>
-                  <button type="button" onClick={commitName} style={btnActive}>{t("common.save")}</button>
+                <button type="button" className="ms-link" onClick={() => setPickingName(true)}>
+                  <UiIcon name="database" size={13} />{nameRow ? t("mapnew.otherRecord") : t("mapnew.useRecord")}
+                </button>
+                <div className="ms-foot">
+                  <button type="button" className="cv-ghost" onClick={() => setEditingName(false)}>{t("common.cancel")}</button>
+                  <button type="submit" className="cv-primary" disabled={!nameRow && !nameDraft.trim()}>{t("common.save")}</button>
                 </div>
-              </div>
+              </form>
             </>
           )}
         </div>
@@ -2573,7 +2191,7 @@ const WorldMap: React.FC<WorldMapProps> = ({
                     e.currentTarget.value = "";
                     if (!f) return;
                     setUploading(true);
-                    await onUploadImage(f, currentNameCtx());
+                    await onUploadImage(f);
                     setUploading(false);
                   }}
                 />

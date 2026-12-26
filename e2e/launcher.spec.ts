@@ -100,3 +100,14 @@ test("the window is hidden while it changes between the launcher and a project",
   await expect(page.getByTestId("launcher")).toBeVisible();
   expect(await takeSwitch()).toEqual({ before: "project", width: 800, after: "launcher" });
 });
+
+test("the desktop sign-in box is ready to type in and closes with Esc", async ({ page }) => {
+  await installFakeTauri(page);
+  await page.goto("/");
+  await expect(page.getByTestId("launcher")).toBeVisible({ timeout: 20000 });
+  await page.getByRole("button", { name: "Sign in to sync" }).click();
+  const box = page.getByRole("dialog", { name: "Sign in to sync" });
+  await expect(box.getByLabel("Email")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+});

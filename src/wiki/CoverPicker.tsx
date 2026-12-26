@@ -55,7 +55,8 @@ export const CoverPicker: React.FC<{
     const from = document.activeElement as HTMLElement | null;
     const dialog = from?.closest<HTMLElement>('[role="dialog"]');
     searchRef.current?.focus();
-    return () => { setTimeout(() => (from?.isConnected ? from : dialog)?.focus(), 0); };
+    // Straight away, not on a timer: a quick second Esc has to reach the dialog underneath.
+    return () => { (from?.isConnected ? from : dialog)?.focus(); };
   }, []);
   useEffect(() => { setShown(PAGE); gridRef.current?.scrollTo({ top: 0 }); }, [query, kind, scope.collectionId, scope.rowId]);
   useEffect(() => {

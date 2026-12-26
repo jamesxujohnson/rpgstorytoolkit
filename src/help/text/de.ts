@@ -115,7 +115,7 @@ const de: Record<string, HelpArticleText> = {
     blocks: [
       { p: "Öffne sie über **Werkzeuge → Weltkarte öffnen**. Eine Karte gehört zu einem Eintrag (deine Welt, eine Stadt, ein Dungeon), daher kann eine Stadt, die auf der Weltkarte gepinnt ist, ihre eigene Karte öffnen." },
       { steps: [
-        "Gib der Welt einen Namen (oder wähle einen Eintrag) und wähle oder lade das Kartenbild hoch.",
+        "Gib ihr ein Bild (ablegen, einfügen oder auswählen) oder starte mit leerem **Pergament**, einer **Seekarte** oder einem **Raster**. Dann benennen oder einen Datensatz wählen und **Karte erstellen**.",
         "Wähle ein Werkzeug: **Dokument-Pin (D)**, **Eintrags-Pin (R)**, **Text (T)** oder **Messen (M)**, und klick auf die Karte.",
         "Rechtsklick auf einen Pin für Symbol, Farbe, eine private Notiz oder um ihn vor Spielern zu verbergen.",
       ] },

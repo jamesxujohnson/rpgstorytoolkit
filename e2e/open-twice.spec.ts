@@ -122,8 +122,16 @@ test("desktop app and browser: the browser takes over, the desktop follows and c
 
   // The desktop app takes it back; the browser saves first and steps back.
   await typeAtEnd(web, " Saved on hand over.");
+  // "taking-over" can come and go between two looks, so note every state the bar goes through.
+  await page.evaluate(() => {
+    const seen: string[] = ((window as any).__barStates = []);
+    new MutationObserver(() => {
+      const state = document.querySelector('[data-testid="open-here-bar"]')?.getAttribute("data-state");
+      if (state && seen[seen.length - 1] !== state) seen.push(state);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"] });
+  });
   await bar(page).getByTestId("open-here-claim").click();
-  await expect(bar(page)).toHaveAttribute("data-state", "taking-over");
+  await expect.poll(() => page.evaluate(() => (window as any).__barStates)).toContain("taking-over");
   await expect(bar(web)).toHaveAttribute("data-state", "viewing", { timeout: 10000 });
   await expect(bar(page)).toHaveCount(0, { timeout: 20000 });
   await expect(editor(page)).toContainText("Saved on hand over.");

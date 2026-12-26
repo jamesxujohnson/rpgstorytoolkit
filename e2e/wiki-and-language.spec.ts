@@ -123,3 +123,19 @@ test("hiding a column in the table and hiding it on the wiki are separate, and b
   await expect.poll(() => wikiTable().rows[0].values.description).toBe("");
   await expect(head("Description")).toBeVisible();
 });
+
+test("on a phone the wiki pill leaves room for the rest of the top bar", async ({ page, sb }) => {
+  sb.signInAsPro();
+  await openApp(page);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Publish as a wiki/ }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect.poll(() => sb.tables.public_wikis[0]?.published).toBe(true);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.reload();
+  const pill = page.getByTestId("wiki-status-pill");
+  await expect(pill).toBeVisible();
+  const [a, b] = [(await pill.boundingBox())!, (await page.locator(".aim-trigger").boundingBox())!];
+  expect(a.x + a.width, "pill ends before the AI button").toBeLessThanOrEqual(b.x);
+  expect(b.x + b.width).toBeLessThanOrEqual(390);
+});

@@ -116,7 +116,7 @@ const en: Record<string, HelpArticleText> = {
     blocks: [
       { p: "Open it from **Tools → World map**. A map belongs to a record (your world, a city, a dungeon), so a city pinned on the world map can open its own map." },
       { steps: [
-        "Name the world (or pick a record) and choose or upload the map image.",
+        "Give it a picture (drop, paste or choose one), or start from a blank **parchment**, **sea chart** or **grid**. Then name it or pick a record, and **Create map**.",
         "Pick a tool: **Document pin (D)**, **Record pin (R)**, **Text (T)** or **Measure (M)**, then click the map.",
         "Right-click a pin for its icon, colour, a private note, or to hide it from players.",
       ] },

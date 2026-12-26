@@ -175,6 +175,14 @@ body {
   box-sizing: border-box;
 }
 
+/* Browsers give form controls their own font; use the app's. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 .resize-handle {
   width: 4px;
   background-color: var(--border);
@@ -2923,3 +2931,77 @@ td.tt-empty[data-testid="table-empty"] { padding: 28px 24px; }
 .mdl-btn:disabled { opacity: 0.6; cursor: default; }
 .mdl-btn.is-primary { border-color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 .mdl-btn.is-danger { border-color: transparent; color: var(--danger-text); }
+
+/* ── New map screen of the world map (MapSetup.tsx) + its name editor; also the desktop sign-in form ── */
+.ms { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ms-bar-title { display: inline-flex; align-items: center; gap: 8px; padding-inline-start: 6px; font-size: 14px; font-weight: 650; color: var(--text); }
+.ms-bar-title svg { color: var(--accent); }
+.ms-scroll { flex: 1; min-height: 0; overflow: auto; padding: 28px 20px 40px; }
+.ms-col { width: 100%; max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.ms-h { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; color: var(--text); }
+.ms-sub { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.ms-label { display: block; margin-bottom: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.ms-hint { margin: 7px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
+.ms-err { margin: -10px 0 0; font-size: 12.5px; color: var(--danger-text); }
+.ms-drop { position: relative; width: 100%; height: 236px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1.5px dashed var(--border-3); border-radius: 14px; background: var(--bg-surface); color: var(--text); cursor: pointer; overflow: hidden; transition: border-color 140ms, background 140ms; }
+.ms-drop:hover:not(:disabled), .ms-drop.is-over { border-color: var(--accent); background: var(--accent-bg-2); }
+.ms-drop:focus-visible, .ms-blank:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ms-drop:disabled { cursor: default; opacity: 0.75; }
+.ms-drop.has-pic { border-style: solid; padding: 0; }
+.ms-drop > img { width: 100%; height: 100%; object-fit: contain; }
+.ms-drop-ic { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 6px; border-radius: 12px; background: var(--accent-bg); color: var(--accent-text); }
+.ms-drop-t { font-size: 14px; font-weight: 600; }
+.ms-drop-s { font-size: 12.5px; color: var(--text-dim); }
+.ms-change { position: absolute; bottom: 10px; inset-inline-end: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(12, 13, 16, 0.78); color: #fff; font-size: 12px; font-weight: 600; }
+.ms-asset { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 80%; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.ms-asset svg { color: var(--accent-text); }
+.ms-blanks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ms-blank { padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border-2); border-radius: 10px; background: var(--bg-elevated); color: var(--text-2); font-size: 12.5px; font-weight: 500; cursor: pointer; overflow: hidden; transition: border-color 140ms, transform 140ms; }
+.ms-blank img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.ms-blank span { padding: 7px 8px; }
+.ms-blank:hover:not(:disabled) { border-color: var(--border-3); color: var(--text); transform: translateY(-1px); }
+.ms-blank.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--text); }
+.ms-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-chips .wm-chip { height: 28px; max-width: 220px; }
+.ms-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ms-input { flex: 1; width: 100%; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--border-3); border-radius: 8px; background: var(--bg-surface); color: var(--text); font-size: 13.5px; outline: none; }
+.ms-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.ms-name .ms-input { flex: 1 1 220px; }
+.ms-pick { position: relative; }
+.ms-pick .mdl-btn { height: 36px; }
+.ms-pick .wm-popover { top: auto; bottom: calc(100% + 8px); inset-inline: auto 0; }
+.ms-rec { flex: 1 1 220px; min-width: 0; height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 5px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--bg-elevated); color: var(--text); font-size: 13.5px; box-sizing: border-box; }
+.ms-rec-t { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+.ms-rec .sp-x { margin-inline-start: auto; }
+.ms-ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.ms-create { height: 38px; padding: 0 20px; font-size: 13.5px; }
+.ms-create:disabled, .ms-namepop .cv-primary:disabled { opacity: 0.45; color: #fff; cursor: default; filter: none; }
+.ms-saved { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border-2); gap: 2px; }
+.ms-saved .wm-option:hover { background: var(--bg-hover); }
+.ms-wait { flex: 1; display: grid; place-items: center; font-size: 13px; color: var(--text-dim); }
+.ms-namepop { width: 300px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
+.ms-namepop .ms-label { margin: 0; }
+.ms-namepop .ms-input, .ms-namepop .ms-rec { flex: none; width: 100%; }
+.wm-title { max-width: 260px; }
+.ms-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: none; background: none; color: var(--accent-text); font-size: 12.5px; cursor: pointer; text-decoration: none; }
+.ms-link:hover { text-decoration: underline; }
+.ms-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.si-form { display: flex; flex-direction: column; }
+.si-form .ms-sub { margin: 0 0 14px; }
+.si-form .ms-input { flex: none; margin-bottom: 14px; }
+.si-form .ms-err { margin: 0 0 12px; }
+@media (max-width: 700px) {
+  .ms-scroll { padding: 18px 14px 28px; }
+  .ms-drop { height: 190px; }
+  .ms-pick .wm-popover { inset-inline: 0 auto; }
+  /* Tight top bar: menus lose their arrows, the wiki pill is just its dot, and the project name takes what's left. */
+  .app-topbar > :first-child { flex: 1; }
+  .app-topbar > :first-child > * { flex-shrink: 0; }
+  .app-topbar .topbar-btn { padding: 0 7px; }
+  .app-topbar .topbar-chev, .app-topbar .topbar-name-pen { display: none; }
+  .app-topbar .ws-pill { padding: 0 8px; }
+  .app-topbar .ws-pill .sp-pill-label { display: none; }
+  .app-topbar > :first-child > .topbar-namewrap { flex-shrink: 1; min-width: 0; }
+  .app-topbar .topbar-name { display: block; max-width: 100%; }
+}

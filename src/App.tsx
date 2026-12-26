@@ -918,6 +918,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [syncSession, setSyncSession] = useState<import("@supabase/supabase-js").Session | null>(null);
   const [syncIsPro, setSyncIsPro] = useState(false);
   const [signInModalOpen, setSignInModalOpen] = useState(false);
+  const signInEmailRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // After the dialog has taken focus itself.
+    if (signInModalOpen) signInEmailRef.current?.focus();
+  }, [signInModalOpen]);
   const [signInEmail, setSignInEmail] = useState("");
   const [signInPassword, setSignInPassword] = useState("");
   const [signInBusy, setSignInBusy] = useState(false);
@@ -8556,7 +8561,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     const safeName = sanitizeSegment(file.name) || "map_image";
     const assetId = crypto.randomUUID();
 
-    const nextProject: Project = structuredClone(project);
+    // A typed name on the "New map" screen is a new map. Without this, a record picked there
+    // first and then swapped for a typed name would still get the picture (and lose its pins).
+    const freshMap = nameCtx?.mode === "text" && !project.view?.worldMapImagePath && !!project.view?.worldMapNameCollectionId;
+    const nextProject: Project = freshMap ? withMapPutAway(project) : structuredClone(project);
     nextProject.view = nextProject.view ?? {};
     const view = nextProject.view;
 
@@ -8687,11 +8695,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     await saveProjectToSupabase(nextProject);
   };
 
-  // Archive the current map, then clear the live fields → returns to the setup wizard.
-  const makeNewWorldMap = async () => {
-    if (!project) return;
-    const { worldMaps } = archiveActiveWorldMap(project);
-    const next: Project = structuredClone(project);
+  // A copy of the project with the open map put away in `worldMaps` and nothing open.
+  const withMapPutAway = (p: Project): Project => {
+    const { worldMaps } = archiveActiveWorldMap(p);
+    const next: Project = structuredClone(p);
     next.worldMaps = worldMaps;
     next.view = next.view ?? {};
     delete next.view.worldMapImagePath;
@@ -8705,6 +8712,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     next.worldMapDocPins = [];
     next.worldMapLabelPins = [];
     delete next.worldMapTexts;
+    return next;
+  };
+
+  // Archive the current map, then clear the live fields: back to the "New map" screen.
+  const makeNewWorldMap = async () => {
+    if (!project) return;
+    const next = withMapPutAway(project);
     setProject(next);
     await saveProjectToSupabase(next);
   };
@@ -10526,49 +10540,32 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
    *  Render
    *  ========================= */
   // Shared desktop sign-in modal (used by both the launcher and the in-app UI).
+  const closeSignInModal = () => { setSignInModalOpen(false); setSignInContext("default"); };
   const signInModalNode = signInModalOpen ? (
-    <div style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200 }}>
-      <div style={{ width: 360, maxWidth: "90vw", background: "var(--bg-elevated)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 18 }}>
-        <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>{t("profile.signInToSync")}</div>
-        <input
-          type="email"
-          placeholder={t("auth.email")}
-          value={signInEmail}
-          onChange={(e) => setSignInEmail(e.target.value)}
-          style={{ width: "100%", boxSizing: "border-box", marginBottom: 8, borderRadius: 8, border: "1px solid var(--border-2)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 10px", fontSize: 13 }}
-        />
-        <input
-          type="password"
-          placeholder={t("auth.password")}
-          value={signInPassword}
-          onChange={(e) => setSignInPassword(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") desktopSignIn(); }}
-          style={{ width: "100%", boxSizing: "border-box", borderRadius: 8, border: "1px solid var(--border-2)", background: "var(--bg-surface)", color: "var(--text)", padding: "9px 10px", fontSize: 13 }}
-        />
-        {signInError && <div style={{ color: "var(--danger-text)", fontSize: 12, marginTop: 8 }}>{signInError}</div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
-          <button
-            onClick={() => { setSignInModalOpen(false); setSignInContext("default"); }}
-            title={signInContext === "linkedOpen" ? t("signin.workLocallyTip") : undefined}
-            style={{ borderRadius: 8, border: "1px solid var(--border-3)", background: "transparent", color: "var(--text-2)", padding: "8px 12px", fontSize: 13, cursor: "pointer" }}
-          >
+    <Modal
+      onClose={closeSignInModal}
+      width={400}
+      title={t("profile.signInToSync")}
+      footer={
+        <>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="mdl-btn" onClick={closeSignInModal} title={signInContext === "linkedOpen" ? t("signin.workLocallyTip") : undefined}>
             {signInContext === "linkedOpen" ? t("signin.workLocally") : t("common.cancel")}
           </button>
-          <button disabled={signInBusy} onClick={desktopSignIn} style={{ borderRadius: 8, border: "none", background: "var(--accent, #5b7fff)", color: "#fff", padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: signInBusy ? "default" : "pointer" }}>{signInBusy ? t("signin.signingIn") : t("signin.signIn")}</button>
-        </div>
-        <div style={{ fontSize: 11, opacity: 0.6, marginTop: 12, lineHeight: 1.4 }}>
-          {t("signin.sameAccount")}
-        </div>
-        <a
-          href="https://app.rpgstorytoolkit.com/?auth=signup"
-          target="_blank"
-          rel="noreferrer"
-          style={{ display: "inline-block", marginTop: 8, fontSize: 12, color: "var(--accent-text, #8ab4ff)", textDecoration: "underline", cursor: "pointer" }}
-        >
-          {t("signin.noAccount")}
-        </a>
-      </div>
-    </div>
+          <button type="submit" form="desktop-sign-in" className="mdl-btn is-primary" disabled={signInBusy}>{signInBusy ? t("signin.signingIn") : t("signin.signIn")}</button>
+        </>
+      }
+    >
+      <form id="desktop-sign-in" className="si-form" onSubmit={(e) => { e.preventDefault(); if (!signInBusy) desktopSignIn(); }}>
+        <p className="ms-sub">{t("signin.sameAccount")}</p>
+        <label className="ms-label" htmlFor="si-email">{t("auth.email")}</label>
+        <input id="si-email" className="ms-input" type="email" autoComplete="username" ref={signInEmailRef} value={signInEmail} onChange={(e) => setSignInEmail(e.target.value)} />
+        <label className="ms-label" htmlFor="si-password">{t("auth.password")}</label>
+        <input id="si-password" className="ms-input" type="password" autoComplete="current-password" value={signInPassword} onChange={(e) => setSignInPassword(e.target.value)} />
+        {signInError && <p className="ms-err" role="alert">{signInError}</p>}
+        <a className="ms-link" href="https://app.rpgstorytoolkit.com/?auth=signup" target="_blank" rel="noreferrer">{t("signin.noAccount")}</a>
+      </form>
+    </Modal>
   ) : null;
 
   /** =========================
@@ -13266,7 +13263,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             onOpenSite={openWikiSite} onOpenSettings={() => void openWikiModal()}
             onSyncNow={isDesktop ? () => void syncNow() : undefined} />
           {/* ✅ 5: editable project name */}
-          <div style={{ display: "flex", alignItems: "center", gap: 2, marginInlineStart: 6 }}>
+          <div className="topbar-namewrap" style={{ display: "flex", alignItems: "center", gap: 2, marginInlineStart: 6 }}>
             {!editingProjectName ? (
               <button
                 type="button"
