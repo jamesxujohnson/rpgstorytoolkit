@@ -19,7 +19,7 @@ const de: Record<string, HelpArticleText> = {
         "Tippe `/`, um ein Wort mit einem Eintrag zu verknüpfen (siehe **Text mit Einträgen verknüpfen**).",
         "**Schwärzen** hält eine Passage aus deinem öffentlichen Wiki heraus; **Spoiler** zeigt sie verschwommen, bis Leser klicken. Deine eigenen Dateien behalten den echten Text.",
       ] },
-      { tip: "Mit **Strg/⌘+K** springst du per Name zu jedem Dokument, jeder Tabelle, jedem Eintrag oder jeder Bedingung." },
+      { tip: "Drück **Strg/⌘+K** und tippe, um alles zu finden: Dokumente, Tabellen, Einträge und Bedingungen per Name, und beliebige Wörter in deinen Dokumenten, Eintragstexten und Dialogzeilen. Ein Treffer öffnet sich genau an dieser Stelle." },
     ],
   },
   linking: {
@@ -184,7 +184,8 @@ const de: Record<string, HelpArticleText> = {
     keywords: "tastatur tastenkürzel tasten shortcuts",
     blocks: [
       { list: [
-        "**Strg/⌘+K:** Schnellöffnen (Dokumente, Tabellen, Einträge, Bedingungen)",
+        "**Strg/⌘+K:** Namen und alles Geschriebene durchsuchen",
+        "**Strg/⌘+Umschalt+F:** markierten Text im ganzen Projekt suchen",
         "**Strg/⌘+\\:** etwas neben der aktuellen Seite öffnen",
         "**Alt+Klick** auf ein Element der Seitenleiste oder einen Link: daneben öffnen",
         "**/**: beim Tippen einen Eintrag verknüpfen",

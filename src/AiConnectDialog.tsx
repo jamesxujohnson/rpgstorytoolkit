@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { useLang } from "./i18n";
 import { track } from "./analytics";
+import { Modal } from "./Modal";
 
 export const MCP_URL = "https://app.rpgstorytoolkit.com/mcp";
 export const MCPB_URL = "https://app.rpgstorytoolkit.com/rpg-story-toolkit.mcpb";
@@ -78,16 +79,7 @@ export const AiConnectDialog: React.FC<{
   const claudeCodeCmd = 'claude mcp add rpg-story-toolkit -- node "/path/to/rpgst-mcp.mjs"';
 
   return (
-    <div
-      style={{ position: "fixed", inset: 0, backgroundColor: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 130, padding: 16 }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div
-        role="dialog"
-        aria-label={t("ai.title")}
-        style={{ width: 540, maxWidth: "100%", maxHeight: "90vh", overflowY: "auto", backgroundColor: "var(--bg-panel)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 18, boxShadow: "0 12px 30px var(--overlay-2)" }}
-      >
-        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>{t("ai.title")}</div>
+    <Modal title={t("ai.title")} width={540} onClose={onClose}>
         <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5, marginBottom: 14 }}>{isDesktop ? t("ai.introDesktop") : t("ai.introWeb")}</div>
 
         {isDesktop ? (
@@ -139,11 +131,7 @@ export const AiConnectDialog: React.FC<{
           </>
         )}
 
-        <div style={{ fontSize: 12, color: "var(--text-2)", margin: "4px 0 12px" }}>{t("ai.tip")}</div>
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <button type="button" style={btn} onClick={onClose}>{t("common.close")}</button>
-        </div>
-      </div>
-    </div>
+        <div style={{ fontSize: 12, color: "var(--text-2)", marginTop: 4 }}>{t("ai.tip")}</div>
+    </Modal>
   );
 };

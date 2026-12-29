@@ -361,7 +361,7 @@
  "lp.featTitle": "Ein Toolkit. <em>Jede Ebene.</em>",
  "lp.featDesc": "Sechs Dinge, die sonst in sechs verschiedenen Apps leben.",
  "lp.f1": "Schreiben und verknüpfen",
- "lp.f1d": "Verknüpfe jedes Wort mit einem Eintrag. Benenne eine Figur einmal um, und jede Erwähnung zieht mit, in deinen Texten und deinen Spieldateien.",
+ "lp.f1d": "Verknüpfe jedes Wort mit einem Eintrag. Benenne eine Figur einmal um, und jede Erwähnung zieht mit, in deinen Texten und deinen Spieldateien. Die Suche findet jeden Namen und jede Zeile in deinem Projekt.",
  "lp.f2": "Spieldatenbank",
  "lp.f2d": "Figuren, Gegenstände, Quests, alles. Füge deine Zeilen aus Sheets oder Excel ein oder tippe sie. Deine Felder, deine IDs, mit einer Seitenansicht für jeden Eintrag.",
  "lp.f3": "Dialoge und Bedingungen",

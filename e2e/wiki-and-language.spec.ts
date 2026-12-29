@@ -8,15 +8,15 @@ test("publishing a wiki shows the project to visitors, without redacted text", a
   await page.getByTitle(/new document/i).first().click();
   await editor(page).click();
   await page.keyboard.type("The king is secretly a dragon");
-  // Select the last word in one keystroke, check the browser has it, then redact. Under
-  // load a brand-new page sometimes drops its selection a moment after it is made (a
-  // known glitch, also on main, noted in focus.md), so the select + redact step retries.
+  // Select the last word in one keystroke, check the browser has it, then redact.
   await saveNow(page);
   await expect(async () => {
     await editor(page).click();
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Control+Shift+ArrowLeft");
     await expect.poll(() => page.evaluate(() => window.getSelection()?.toString()), { timeout: 2000 }).toBe("dragon");
+    // The editor hears about a new selection on the browser's next frame.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await page.keyboard.press("Control+Shift+X"); // Redact
     await expect(editor(page).locator("mark")).toHaveText("dragon", { timeout: 1000 });
   }).toPass({ timeout: 15_000 });

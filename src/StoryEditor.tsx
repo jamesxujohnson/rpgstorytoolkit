@@ -45,6 +45,7 @@ import { growOverLabelOverlap } from "./editor/chipText";
 import RecordPicker, { type PickerAnchor, type PickerHandle } from "./editor/RecordPicker";
 import { fromLinkItems, pushRecentLink, readRecentLinks, recKey } from "./editor/recordPickerLogic";
 import { EntityLinkNode, $isEntityLinkNode } from "./editor/EntityLinkNode";
+import { nearestMatch } from "./projectSearch";
 import { wrapRangeAsChip, collectLinksAndText, $buildTextIndex } from "./editor/linkEngine";
 
 import type { Id, EntityLink } from "./types";
@@ -299,6 +300,8 @@ function getDomSelectionRect(): AnchorRect | null {
   };
 }
 
+export type EditorFindTarget = { docKey: string; at: number; text: string; nonce: number };
+
 interface StoryEditorProps {
   docKey: string;
 
@@ -325,10 +328,9 @@ interface StoryEditorProps {
   // Imperative handle for creating/removing links from the host's link popover.
   linkApiRef?: React.MutableRefObject<LinkEditorApi | null>;
 
-  // Programmatic "scroll to & open this link" (e.g. from the sidebar dialogue tree).
-  // Bump scrollNonce to re-trigger even for the same linkId.
-  scrollToLinkId?: Id | null;
-  scrollNonce?: number;
+  // A search result to show: scroll to it, flash it and put the caret after it. Ignored
+  // unless its docKey is this editor's; each nonce is shown once.
+  findTarget?: EditorFindTarget | null;
 
   // Slash-linking
   slashItems?: SlashEntityItem[];
@@ -947,6 +949,97 @@ const CaretLinkListenerPlugin: React.FC<{
   return null;
 };
 
+
+// Shows a search result in the text. The marks are drawn in a layer over the editor (never
+// in the document), follow its scrolling and fade out by themselves.
+let shownFindNonce = 0;
+const FindTargetPlugin: React.FC<{ target: EditorFindTarget | null }> = ({ target }) => {
+  const [editor] = useLexicalComposerContext();
+  React.useEffect(() => {
+    if (!target || target.nonce === shownFindNonce) return;
+    let raf = 0;
+    let tries = 0;
+    const attempt = () => {
+      // The document may still be loading into the editor.
+      if (show()) { shownFindNonce = target.nonce; return; }
+      if (++tries < 90) raf = requestAnimationFrame(attempt);
+    };
+    const show = (): boolean => {
+      const rootEl = editor.getRootElement();
+      const host = rootEl?.parentElement;
+      if (!rootEl || !host || rootEl.clientHeight === 0) return false;
+      let range: Range | null = null;
+      let caret: { key: NodeKey; offset: number } | null = null;
+      editor.getEditorState().read(() => {
+        const root = $getRoot();
+        const at = nearestMatch(root.getTextContent(), target.text, target.at);
+        if (at < 0) return;
+        const { nodes, starts } = $buildTextIndex(root);
+        const point = (pos: number, end: boolean) => {
+          for (let i = nodes.length - 1; i >= 0; i--) {
+            if (end ? starts[i] < pos : starts[i] <= pos) return { node: nodes[i], offset: Math.min(pos - starts[i], nodes[i].getTextContentSize()) };
+          }
+          return null;
+        };
+        const dom = (p: { node: TextNode; offset: number } | null) => {
+          let el: Node | null = p ? editor.getElementByKey(p.node.getKey()) : null;
+          while (el && el.nodeType !== Node.TEXT_NODE) el = el.firstChild;
+          return el;
+        };
+        const a = point(at, false);
+        const b = point(at + target.text.length, true);
+        const da = dom(a);
+        const db = dom(b);
+        if (!a || !b || !da || !db) return;
+        range = document.createRange();
+        range.setStart(da, Math.min(a.offset, da.textContent?.length ?? 0));
+        range.setEnd(db, Math.min(b.offset, db.textContent?.length ?? 0));
+        if (!$isEntityLinkNode(b.node)) caret = { key: b.node.getKey(), offset: b.offset };
+      });
+      if (!range) return false;
+      const r = range as Range;
+      // Caret after the match, ready to edit (not on touch screens: it would open the keyboard).
+      if (caret && !window.matchMedia("(pointer: coarse)").matches) {
+        const c = caret as { key: NodeKey; offset: number };
+        // Focus first: focusing puts the browser's own caret at the start, and the update moves it.
+        rootEl.focus({ preventScroll: true });
+        editor.update(() => {
+          const sel = $createRangeSelection();
+          sel.anchor.set(c.key, c.offset, "text");
+          sel.focus.set(c.key, c.offset, "text");
+          $setSelection(sel);
+        }, { discrete: true });
+      }
+      const box = rootEl.getBoundingClientRect();
+      const first = r.getBoundingClientRect();
+      rootEl.scrollTop += first.top - box.top - rootEl.clientHeight / 3;
+
+      host.querySelectorAll(".se-find-layer").forEach((el) => el.remove());
+      const layer = document.createElement("div");
+      layer.className = "se-find-layer";
+      layer.setAttribute("aria-hidden", "true");
+      layer.dataset.testid = "find-flash";
+      layer.style.top = `${rootEl.offsetTop}px`;
+      layer.style.height = `${rootEl.clientHeight}px`;
+      const inner = layer.appendChild(document.createElement("div"));
+      const startTop = rootEl.scrollTop;
+      const base = rootEl.getBoundingClientRect();
+      for (const q of Array.from(r.getClientRects())) {
+        if (!q.width) continue;
+        const m = inner.appendChild(document.createElement("i"));
+        m.style.cssText = `left:${q.left - base.left - 2}px;top:${q.top - base.top - 1}px;width:${q.width + 4}px;height:${q.height + 2}px`;
+      }
+      const follow = () => { inner.style.transform = `translateY(${startTop - rootEl.scrollTop}px)`; };
+      rootEl.addEventListener("scroll", follow);
+      host.appendChild(layer);
+      window.setTimeout(() => { layer.remove(); rootEl.removeEventListener("scroll", follow); }, 2600);
+      return true;
+    };
+    raf = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(raf);
+  }, [editor, target]);
+  return null;
+};
 
 const LinkApiPlugin: React.FC<{
   linkApiRef?: React.MutableRefObject<LinkEditorApi | null>;
@@ -1872,6 +1965,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
   showWikiMarks = false,
   onRequestLink,
   onOpenRecord,
+  findTarget,
 }) => {
   const { t } = useLang();
   const initialConfig = useMemo(
@@ -1988,6 +2082,7 @@ const StoryEditor: React.FC<StoryEditorProps> = ({
       <MarkdownShortcutPlugin transformers={[UNORDERED_LIST, ORDERED_LIST]} />
       <SyncExternalValuePlugin docKey={docKey} value={value} richValue={richValue} lastEmittedRichRef={lastRichRef} />
       <PreventConsecutiveEmptyParagraphsPlugin />
+      <FindTargetPlugin target={findTarget?.docKey === docKey ? findTarget : null} />
       <OnChangePlugin onChange={handleChange} />
       <SelectionListenerPlugin onSelectionChange={onSelectionChange} />
       <CaretLinkListenerPlugin entityLinks={entityLinks} onCaretLinkChange={onCaretLinkChange} />

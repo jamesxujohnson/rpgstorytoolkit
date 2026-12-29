@@ -361,7 +361,7 @@
  "lp.featTitle": "Un toolkit. <em>Cada capa.</em>",
  "lp.featDesc": "Seis cosas que normalmente viven en seis apps distintas.",
  "lp.f1": "Escribe y enlaza",
- "lp.f1d": "Enlaza cualquier palabra a un registro. Renombra un personaje una vez y cada mención se actualiza, en tus documentos y en los archivos del juego.",
+ "lp.f1d": "Enlaza cualquier palabra a un registro. Renombra un personaje una vez y cada mención se actualiza, en tus documentos y en los archivos del juego. La búsqueda encuentra cualquier nombre o frase de tu proyecto.",
  "lp.f2": "Base de datos del juego",
  "lp.f2d": "Personajes, objetos, misiones, lo que sea. Pega tus filas de Sheets o Excel, o escríbelas. Tus campos, tus IDs, con una vista de página para cada registro.",
  "lp.f3": "Diálogos y condiciones",

@@ -44,7 +44,9 @@ import type {
 } from "./types";
 import StoryEditor from "./StoryEditor";
 import { AssetGallery, AssetViewer, AssetStack, AssetThumb } from "./AssetViewer";
+import { Modal } from "./Modal";
 import { QuickOpen, type QuickItem } from "./QuickOpen";
+import type { TextHit, TextTarget } from "./projectSearch";
 import { AssetBrowser } from "./AssetBrowser";
 import { AiConnectDialog } from "./AiConnectDialog";
 import { LaunchChip } from "./LaunchChip";
@@ -535,44 +537,6 @@ type ProfileRow = {
 
 
 
-
-const Modal: React.FC<{
-  onClose: () => void;
-  children: React.ReactNode;
-  footer?: React.ReactNode; // stays in view while the body scrolls
-  width?: number;
-  title?: string;
-}> = ({ onClose, children, footer, width = 860, title }) => {
-  const { t } = useLang();
-  const panelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { panelRef.current?.focus(); }, []);
-  return (
-    <div className="mdl-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div
-        ref={panelRef}
-        className="mdl"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title ?? t("nav.assets")}
-        tabIndex={-1}
-        style={{ width }}
-        onKeyDown={(e) => {
-          // Dialogs opened on top of this one (preview, cover picker) handle Esc themselves.
-          if (e.key === "Escape" && !e.defaultPrevented && (e.target as HTMLElement).closest('[role="dialog"]') === panelRef.current) onClose();
-        }}
-      >
-        <div className="mdl-head">
-          <h2>{title ?? t("nav.assets")}</h2>
-          <button type="button" className="sp-x" onClick={onClose} aria-label={t("common.close")} title={`${t("common.close")} (Esc)`}>
-            <UiIcon name="x" size={16} />
-          </button>
-        </div>
-        <div className="mdl-body">{children}</div>
-        {footer && <div className="mdl-foot">{footer}</div>}
-      </div>
-    </div>
-  );
-};
 
 const emailToDefaultUsername = (email?: string | null) => {
   if (!email) return "player";
@@ -1281,6 +1245,17 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     });
   }, [project]);
 
+  // Moving to another box before the restore above runs cancels it. On a slow computer it
+  // used to pull the cursor back, and the next words landed in the box just left.
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const info = pendingCellFocusRestoreRef.current;
+      if (info && e.target instanceof HTMLElement && e.target.dataset.cellkey !== info.key) pendingCellFocusRestoreRef.current = null;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+
   /** ---------- Per-item kebab menus (Docs/Collections) ---------- */
   const [openDocMenuId, setOpenDocMenuId] = useState<Id | null>(null);
   const [openColMenuId, setOpenColMenuId] = useState<Id | null>(null);
@@ -1323,6 +1298,44 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const isRail = sidebarStyle === "rail";
   const sectionOpen = (key: string) => (isRail ? railSection === key : !sideCollapsed[key]);
   const [quickOpen, setQuickOpen] = useState<boolean | "beside">(false);
+  // Search results (words found inside the text): where to jump, and the words to start the
+  // box with next time, so Ctrl/⌘+K goes straight back to the list of results.
+  const [searchJump, setSearchJump] = useState<{ target: TextTarget; at: number; text: string; nonce: number } | null>(null);
+  const lastSearchRef = useRef("");
+  const openSearch = useCallback(() => {
+    // Text selected in the page or a box is what gets searched for.
+    const el = document.activeElement;
+    const picked = (el instanceof HTMLInputElement && el.type === "text") || el instanceof HTMLTextAreaElement
+      ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0)
+      : window.getSelection()?.toString() ?? "";
+    const q = picked.trim();
+    if (q && q.length <= 80 && !q.includes("\n")) lastSearchRef.current = q;
+    setQuickOpen(true);
+  }, []);
+  // A property or a condition line: scroll to it and flash it once it's on screen (the text
+  // editors do their own, see FindTargetPlugin in StoryEditor.tsx).
+  useEffect(() => {
+    if (!searchJump) return;
+    const tg = searchJump.target;
+    const sel = tg.kind === "line" ? `.cv-root [data-entry="${window.CSS.escape(tg.entryId)}"]`
+      : tg.kind === "record" && tg.fieldId !== "description" ? `[data-rec="${window.CSS.escape(tg.rowId)}"] [data-cell="${window.CSS.escape(tg.fieldId)}"]` : "";
+    if (!sel) return;
+    let raf = 0;
+    let tries = 0;
+    const attempt = () => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el) { if (++tries < 90) raf = requestAnimationFrame(attempt); return; }
+      el.scrollIntoView({ block: "center" });
+      el.animate([{ backgroundColor: "var(--find-bg)" }, { backgroundColor: "var(--find-bg)", offset: 0.6 }, { backgroundColor: "transparent" }], { duration: 2600, easing: "ease-out" });
+    };
+    raf = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(raf);
+  }, [searchJump]);
+  const editorFind = useMemo(() => {
+    const tg = searchJump?.target;
+    if (!searchJump || !tg || tg.kind === "line" || (tg.kind === "record" && tg.fieldId !== "description")) return null;
+    return { docKey: tg.kind === "doc" ? tg.docId : `rec:${tg.collectionId}:${tg.rowId}`, at: searchJump.at, text: searchJump.text, nonce: searchJump.nonce };
+  }, [searchJump]);
   useEffect(() => { if (quickOpen) trackFeature("quick_open", { mode: quickOpen === "beside" ? "beside" : "open" }); }, [quickOpen]);
   const [treeSelection, setTreeSelection] = useState<Set<string>>(new Set());
   const treeAnchorRef = useRef<string | null>(null);
@@ -6145,6 +6158,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "k") {
         e.preventDefault();
         setQuickOpen((v) => !v);
+      } else if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key || "").toLowerCase() === "f" && (e.shiftKey || (isDesktop && IS_MAC && e.metaKey))) {
+        // Ctrl/⌘+Shift+F: search the whole project for the selected text. In the Mac app plain
+        // ⌘F does it too: the window has no find bar of its own.
+        e.preventDefault();
+        openSearch();
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === "\\") {
         // Ctrl/⌘+\: close the pane beside, or pick something to open beside.
         e.preventDefault();
@@ -11094,7 +11112,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                             {propFields.length > 0 && (
                               <div>
                                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-dim)", marginBottom: 6 }}>{t("rec.properties")}</div>
-                                <div className="tc-props" data-cells="list" onKeyDown={onCellKeyDown}>
+                                <div className="tc-props" data-cells="list" data-rec={rid} onKeyDown={onCellKeyDown}>
                                   {propFields.map((f) => {
                                     const raw = rpRow!.values[f.id];
                                     return (
@@ -11172,6 +11190,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                           enableDialogueQuoteLinking={false}
                           onRequestLink={active ? requestLinkFromEditor : undefined}
                           onOpenRecord={openRecordFromEditor}
+                          findTarget={editorFind}
                           showWikiMarks={recordOnWiki(rpRef!.collectionId, rpRef!.rowId)}
                         />
                       </div>
@@ -11204,6 +11223,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       enableDialogueQuoteLinking={false}
                       onRequestLink={active ? requestLinkFromEditor : undefined}
                           onOpenRecord={openRecordFromEditor}
+                          findTarget={editorFind}
                           showWikiMarks={!!pdoc && !!wikiReach?.docs.has(pdoc.id)}
                     />
                   </div>
@@ -11236,6 +11256,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                       onRename={() => renameDataset(activeDataset.id)}
                       onDelete={() => deleteDataset(activeDataset.id)}
                       getRowLabel={getRowLabel}
+                      reveal={searchJump?.target.kind === "line" ? searchJump.target : null}
                     />
                   ) : (
                     <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.6, fontSize: 13 }}>
@@ -15368,10 +15389,20 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           );
         })()}
 
-        {quickOpen && project && (
-          <QuickOpen onClose={() => setQuickOpen(false)} beside={quickOpen === "beside"} items={(() => {
+        {quickOpen && project && (() => {
+            const openDoc = (id: Id) => { if (focusOtherPageIfShowing({ docId: id })) return; pageIntoFocusedPane({ docId: id }); setActiveDocId(id); setFocusView("doc"); setRecordPage(null); };
+            const openHit = (hit: TextHit, query: string, beside: boolean) => {
+              const tg = hit.source.target;
+              lastSearchRef.current = query;
+              trackFeature("text_search", { in: tg.kind });
+              if (tg.kind === "doc") { if (beside) openBeside({ kind: "doc", id: tg.docId }); else openDoc(tg.docId); }
+              else if (tg.kind === "record") { if (beside) openBeside({ kind: "record", collectionId: tg.collectionId, rowId: tg.rowId }); else openRecordPage(tg.collectionId, tg.rowId); }
+              else if (beside) openBeside({ kind: "condition", id: tg.datasetId });
+              else openDataset(tg.datasetId);
+              setSearchJump({ target: tg, at: hit.at, text: hit.source.text.slice(hit.at, hit.at + hit.len), nonce: Date.now() });
+            };
             const out: QuickItem[] = [];
-            for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => { if (focusOtherPageIfShowing({ docId: d.id })) return; pageIntoFocusedPane({ docId: d.id }); setActiveDocId(d.id); setFocusView("doc"); setRecordPage(null); }, onOpenBeside: () => openBeside({ kind: "doc", id: d.id }) });
+            for (const d of project.documents) out.push({ key: "d:" + d.id, group: "doc", label: d.title || t("common.untitled"), sub: (d.folderPath ?? []).join(" › "), onOpen: () => openDoc(d.id), onOpenBeside: () => openBeside({ kind: "doc", id: d.id }) });
             for (const c of project.collections) out.push({ key: "t:" + c.id, group: "table", label: c.name, sub: (c.folderPath ?? []).join(" › "), color: c.color, onOpen: () => { if (focusOtherDataIfShowing({ collectionId: c.id, assets: false })) return; setRecordPage(null); setAssetBrowserCol(null); setActiveCollectionId(c.id); setFocusView("collection"); }, onOpenBeside: () => openBeside({ kind: "table", id: c.id }) });
             for (const ds of getDatasets(project)) out.push({ key: "c:" + ds.id, group: "cond", label: ds.name, onOpen: () => openDataset(ds.id), onOpenBeside: () => openBeside({ kind: "condition", id: ds.id }) });
             for (const c of project.collections) for (const r of c.rows) {
@@ -15385,9 +15416,12 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
               : focusedPaneKind === "data" && activeData
                 ? ("datasetId" in activeData ? "c:" + activeData.datasetId : activeData.assets ? "" : "t:" + activeData.collectionId)
                 : "";
-            return quickOpen === "beside" ? out.filter((x) => x.key !== shown) : out;
-          })()} />
-        )}
+            const beside = quickOpen === "beside";
+            return (
+              <QuickOpen project={project} items={beside ? out.filter((x) => x.key !== shown) : out} beside={beside} hiddenGroup={beside ? shown : undefined}
+                initialQuery={lastSearchRef.current} onPickName={() => { lastSearchRef.current = ""; }} onOpenHit={openHit} onClose={() => setQuickOpen(false)} />
+            );
+        })()}
 
         {/* Asset viewer (plays sprites) */}
         {assetViewer && project && (() => {

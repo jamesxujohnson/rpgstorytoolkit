@@ -20,7 +20,7 @@ const en: Record<string, HelpArticleText> = {
         "Type `/` to link a word to a record (see **Link text to records**).",
         "**Redact** hides a passage from your public wiki; **Spoiler** blurs it until a reader clicks. Your own files keep the real text.",
       ] },
-      { tip: "Press **Ctrl/⌘+K** to jump to any document, table, record or condition by name." },
+      { tip: "Press **Ctrl/⌘+K** and type to find anything: documents, tables, records and conditions by name, and any words inside your documents, record text and dialogue lines. Opening a result takes you to that exact spot." },
     ],
   },
   linking: {
@@ -185,7 +185,8 @@ const en: Record<string, HelpArticleText> = {
     keywords: "keyboard shortcuts keys hotkeys",
     blocks: [
       { list: [
-        "**Ctrl/⌘+K:** Quick open (documents, tables, records, conditions)",
+        "**Ctrl/⌘+K:** search names and everything you've written",
+        "**Ctrl/⌘+Shift+F:** search the project for the selected text",
         "**Ctrl/⌘+\\:** open something beside the current page",
         "**Alt+click** a sidebar item or link: open it beside",
         "**/**: link a record while you type",

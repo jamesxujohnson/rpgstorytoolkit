@@ -54,6 +54,7 @@ type Props = {
   onRename: () => void;
   onDelete: () => void;
   getRowLabel: (row: CollectionRow) => string;
+  reveal?: { entryId: Id } | null; // a line the search box just opened
 };
 
 type ViewMode = "script" | "grid";
@@ -171,7 +172,7 @@ const Sortable: React.FC<{ id: Id; children: SortRender }> = ({ id, children }) 
   );
 };
 
-const DatasetView: React.FC<Props> = ({ dataset, collections, onChange, onRename, onDelete, getRowLabel }) => {
+const DatasetView: React.FC<Props> = ({ dataset, collections, onChange, onRename, onDelete, getRowLabel, reveal }) => {
   const { t } = useLang();
   const fieldDefs = useMemo(() => dataset.fieldDefs ?? [], [dataset.fieldDefs]);
 
@@ -220,6 +221,10 @@ const DatasetView: React.FC<Props> = ({ dataset, collections, onChange, onRename
   useEffect(() => {
     setQuery(""); setSpeaker(""); setEditingBlock(null); setOpenEntry(null); setLineMenu(null);
   }, [dataset.id]);
+  // A search result: drop the filters so its line is on screen (App scrolls to it).
+  useEffect(() => {
+    if (reveal && dataset.entries.some((e) => e.id === reveal.entryId)) { setQuery(""); setSpeaker(""); }
+  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!focusId) return;
     const h = window.setTimeout(() => setFocusId(null), 400);

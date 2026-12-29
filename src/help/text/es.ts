@@ -19,7 +19,7 @@ const es: Record<string, HelpArticleText> = {
         "Escribe `/` para enlazar una palabra a un registro (consulta **Enlazar texto a registros**).",
         "**Ocultar** quita un pasaje de tu wiki pública; **Spoiler** lo difumina hasta que el lector hace clic. Tus propios archivos conservan el texto real.",
       ] },
-      { tip: "Pulsa **Ctrl/⌘+K** para saltar a cualquier documento, tabla, registro o condición por su nombre." },
+      { tip: "Pulsa **Ctrl/⌘+K** y escribe para encontrar lo que sea: documentos, tablas, registros y condiciones por su nombre, y cualquier palabra dentro de tus documentos, el texto de los registros y las líneas de diálogo. Al abrir un resultado vas a ese punto exacto." },
     ],
   },
   linking: {
@@ -184,7 +184,8 @@ const es: Record<string, HelpArticleText> = {
     keywords: "teclado atajos teclas",
     blocks: [
       { list: [
-        "**Ctrl/⌘+K:** apertura rápida (documentos, tablas, registros, condiciones)",
+        "**Ctrl/⌘+K:** buscar nombres y todo lo que has escrito",
+        "**Ctrl/⌘+Shift+F:** buscar el texto seleccionado en todo el proyecto",
         "**Ctrl/⌘+\\:** abrir algo al lado de la página actual",
         "**Alt+clic** en un elemento de la barra lateral o un enlace: abrirlo al lado",
         "**/**: enlazar un registro mientras escribes",
