@@ -29,6 +29,8 @@ commercial service (see [License](#license)).
 - **Write and link**: a rich-text editor for story, lore and dialogue. Type `/`
   to link a character, item or place, or create it right there. Rename it once
   and every chapter follows.
+- **Search everything**: Ctrl/Cmd+K finds any name, or any words inside your
+  documents, records and dialogue, and opens the exact line.
 - **Game database**: tables of records (characters, items, enemies, quests,
   anything) with the fields you choose and IDs your code can use. Copy rows from
   Google Sheets or Excel and paste them straight in.
