@@ -1004,10 +1004,11 @@ function LineTimeline({
           <div style={{ position: "absolute", left: `${cursorPct}%`, top: 0, bottom: 0, width: 2, background: "var(--accent)", opacity: 0.8, pointerEvents: "none", zIndex: 5 }} />
         )}
 
-        {items.length === 0 && (
-          <div style={{ opacity: 0.6, fontSize: 13, padding: "18px 4px" }}>
+        {items.length === 0 && !armed && (
+          <button type="button" className="tl-empty" onClick={(e) => openPicker("doc", e.currentTarget)}>
+            <UiIcon name="file" size={15} />
             {t("tl.lineEmpty")}
-          </div>
+          </button>
         )}
 
         {items.map((it) => {

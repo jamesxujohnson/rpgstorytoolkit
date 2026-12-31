@@ -106,6 +106,7 @@ export function buildNativeMenuSpec(s: NativeMenuState, t: (key: string) => stri
   }
   file.push(
     sep,
+    item("importFiles", t("imp.menu")),
     item("exportProject", t("file.exportProject"), b),
     item("importProject", t("file.importProject"), b),
     {

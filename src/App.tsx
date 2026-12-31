@@ -165,6 +165,9 @@ import { PersonaPrompt } from "./PersonaPrompt";
 import { WelcomeFlow } from "./WelcomeFlow";
 import { FirstStepsCard, CoachTips, FIRST_STEPS, type FirstStepId } from "./FirstSteps";
 import { StartOverDialog, GuideDialog, type StartOverChoice } from "./StartOverDialog";
+import { ImportDialog, planTable, type ImportChoice } from "./ImportDialog";
+import { buildImportedDoc, MAX_IMPORT_FILES, newTableSchema, readImportFiles, recordFinder, type ImportItem, type RawFile } from "./importFiles";
+import { droppedFiles } from "./importDrop";
 import { EngineFilesDialog, type DetectedEngine } from "./EngineFilesDialog";
 import { cleanEngineFormats, resolveFormats } from "./engineFormats";
 import type { RmChange, RmConflict } from "./rmDatabase";
@@ -974,6 +977,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   const [aiConnectOpen, setAiConnectOpen] = useState(false);
   // File → Engine files… (which engine formats the project writes; src/EngineFilesDialog.tsx)
   const [engineFilesOpen, setEngineFilesOpen] = useState(false);
+  // File → Import files… (src/ImportDialog.tsx)
+  const [importOpen, setImportOpen] = useState(false);
+  const [importItems, setImportItems] = useState<ImportItem[] | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const [filesOver, setFilesOver] = useState(false);
   const [engineDetected, setEngineDetected] = useState<DetectedEngine | null>(null);
   // What the last read of RPG Maker's database brought in (desktop, tables synced into it).
   const [rmReport, setRmReport] = useState<{ changes: RmChange[]; conflicts: RmConflict[] } | null>(null);
@@ -7094,10 +7102,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     revealInTree("doc", id, folderPath);
   };
 
-  const addDocument = (folderPath: string[] = []) => {
-    if (!project || !profile) return;
-
-    if (!isDesktop && !profile.is_pro && ownDocCount(project) >= FREE_DOC_LIMIT) {
+  const promptDocLimit = () => {
+      if (!project) return;
       if (isGuest) {
         promptCreateAccount(t("gate.moreDocsNamed").replace("{name}", project.name || t("wf.yourWorld")), "doc_limit");
       } else {
@@ -7115,8 +7121,11 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             if (ok) goPro();
           });
       }
-      return;
-    }
+  };
+
+  const addDocument = (folderPath: string[] = []) => {
+    if (!project || !profile) return;
+    if (!isDesktop && !profile.is_pro && ownDocCount(project) >= FREE_DOC_LIMIT) { promptDocLimit(); return; }
 
     const index = project.documents.length + 1;
     if (!isDesktop) track("create_document", { doc_number: index });
@@ -8197,6 +8206,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       return;
     }
     trackFeature("paste_rows", { mode: plan.mode });
+    const undo = applyPastePlan(collectionId, plan);
+    showPasted(collectionId, plan, undo);
+  };
+
+  // Puts a plan (pasted rows, an imported file) into its table; returns what undoes it.
+  const applyPastePlan = (collectionId: Id, plan: PastePlan): (() => void) => {
+    const col = projectRef.current?.collections.find((c) => c.id === collectionId);
+    if (!col) return () => {};
     pendingCellFocusRestoreRef.current = null;
     const before = new Map(col.rows.filter((r) => plan.changes.some((c) => c.rowId === r.id)).map((r) => [r.id, r]));
     const freshBefore = new Map(freshRowsRef.current);
@@ -8268,13 +8285,16 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         }),
       });
       freshBefore.forEach((v, k) => freshRowsRef.current.set(k, v));
-      setSyncToast(null);
     };
+    return undo;
+  };
+
+  const showPasted = (collectionId: Id, plan: PastePlan, undo: () => void) => {
     const parts: string[] = [];
     if (plan.addedRows) parts.push(t("tp.added").replace("{n}", String(plan.addedRows)));
     if (plan.changedRows) parts.push(t("tp.updated").replace("{n}", String(plan.changedRows)));
     if (!parts.length) parts.push(t("tp.columnsOnly"));
-    showSyncToast({ tone: "ok", icon: "table", title: parts.join(" · "), body: pasteNotes(plan), action: { label: t("tp.undo"), run: undo } });
+    showSyncToast({ tone: "ok", icon: "table", title: parts.join(" · "), body: pasteNotes(plan), action: { label: t("tp.undo"), run: () => { undo(); setSyncToast(null); } } });
     // Show where it went: scroll to the first row and tint the pasted ones for a moment.
     const ids = [...new Set([...plan.changes.map((c) => c.rowId), ...plan.newRows.map((r) => r.id)])];
     window.setTimeout(() => {
@@ -10625,10 +10645,132 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setHelpCenter({ id });
   };
   const helpActions: HelpAction[] = [
-    "quickOpen", "conditions", "timeline", "worldmap", "ai", "engineFiles", "guide",
+    "quickOpen", "conditions", "timeline", "worldmap", "ai", "engineFiles", "guide", "importFiles",
     ...(isDesktop ? (["sync"] as HelpAction[]) : []),
     ...(!isGuest ? (["wiki"] as HelpAction[]) : []),
   ];
+  // ── Import files (File → Import files…, or files dropped on the window) ──
+  const openImportFiles = () => { setFileMenuOpen(false); if (viewOnlyRef.current) return; setImportItems(null); setImportOpen(true); };
+
+  const readImports = async (files: RawFile[]) => {
+    setImportItems(null);
+    setImportOpen(true);
+    setImportBusy(true);
+    try {
+      const items = await readImportFiles(files.slice(0, MAX_IMPORT_FILES));
+      setImportItems(files.length > MAX_IMPORT_FILES
+        ? [...items, { key: "more", file: t("imp.moreFiles").replace("{n}", String(files.length - MAX_IMPORT_FILES)), kind: "skip", reason: "tooMany" }]
+        : items);
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const importFiles = (choice: ImportChoice) => {
+    if (viewOnlyRef.current || !projectRef.current) return;
+    const stamp = Date.now();
+    const undos: (() => void)[] = [];
+    const tableBefore = activeCollectionId;
+    // Desktop: a file the app wrote for something that's being undone goes to the Trash, like
+    // when it is deleted. Nothing is touched if it was never saved.
+    const trashIfSaved = (id: Id, path: string) => {
+      if (isDesktop && lastSavedJsonRef.current?.includes(id)) platform.trashVaultPath(path).catch(console.warn);
+    };
+    let firstTable: Id | null = null;
+    // Each step lands before the next is worked out: two files may go into one table, and
+    // documents link to records that came with them.
+    choice.tables.forEach(({ item, name, into }, i) => {
+      let target = into ? projectRef.current!.collections.find((c) => c.id === into) : undefined;
+      if (!target) {
+        const made: Collection = {
+          id: `${toSlug(name)}_${stamp}${i ? `_${i}` : ""}`, name, folderPath: item.folder, kind: "generic", assetsEnabled: true,
+          color: getDefaultColor(projectRef.current!.collections.length), schema: newTableSchema(), rows: [],
+        };
+        flushSync(() => setProject((prev) => prev && { ...prev, collections: [...prev.collections, made] }));
+        target = made;
+        // Runs last: a table that got anything new since stays.
+        undos.push(() => {
+          if (projectRef.current?.collections.find((c) => c.id === made.id)?.rows.length !== 0) return;
+          setProject((prev) => prev && { ...prev, collections: prev.collections.filter((c) => c.id !== made.id) });
+          setActiveCollectionId((cur) => (cur === made.id ? tableBefore : cur));
+          trashIfSaved(made.id, `tables/${colVaultSegments(made.folderPath, made.name).join("/")}.json`);
+        });
+      }
+      const id = target.id;
+      firstTable ??= id;
+      const plan = planTable(item, name, target, (n) => `${id.toUpperCase()}_${stamp}_${i}_${n}`);
+      if (!planIsEmpty(plan)) flushSync(() => { undos.push(applyPastePlan(id, plan)); });
+    });
+    const { collections } = projectRef.current;
+    const find = recordFinder(collections);
+    const docs: Doc[] = choice.docs.map(({ item, title }, i) => {
+      const id = `doc_${stamp}_${i}`;
+      const built = buildImportedDoc(item.source, id, collections, find);
+      return { id, title, folderPath: item.folder, content: built.content, richContent: built.richContent, entityLinks: built.links };
+    });
+    if (docs.length) {
+      const before = activeDocId;
+      setProject((prev) => prev && { ...prev, documents: [...prev.documents, ...docs] });
+      undos.push(() => {
+        // Anything written in since the import stays.
+        const mine = docs.filter((d) => projectRef.current?.documents.some((x) => x.id === d.id && x.content === d.content && x.title === d.title));
+        const gone = new Set(mine.map((d) => d.id));
+        mine.forEach((d) => trashIfSaved(d.id, `documents/${docVaultSegments(d.folderPath, d.title).join("/")}.md`));
+        setProject((prev) => prev && { ...prev, documents: prev.documents.filter((d) => !gone.has(d.id)) });
+        setActiveDocId((cur) => (gone.has(cur) ? before : cur));
+      });
+    }
+    trackFeature("import_files", { what: docs.length && choice.tables.length ? "both" : docs.length ? "docs" : "tables" });
+    setImportOpen(false);
+    setImportItems(null);
+    if (docs.length) openNewDocument(docs[0].id, docs[0].folderPath ?? []);
+    else if (firstTable) {
+      setAssetBrowserCol(null);
+      setActiveCollectionId(firstTable);
+      setFocusView("collection");
+      revealInTree("col", firstTable, collections.find((c) => c.id === firstTable)?.folderPath ?? []);
+    }
+    const parts = [
+      docs.length ? t("imp.doneDocs").replace("{n}", String(docs.length)) : "",
+      choice.tables.length ? t("imp.doneTables").replace("{n}", String(choice.tables.length)) : "",
+    ].filter(Boolean);
+    showSyncToast({ tone: "ok", icon: "download", title: t("imp.done"), body: parts.join(" · "), action: { label: t("tp.undo"), run: () => { undos.reverse().forEach((u) => flushSync(u)); setSyncToast(null); } } });
+  };
+
+  // Files dragged over the window. A place that takes files itself (a record's assets, the map
+  // screen) has already claimed the event by the time it gets here. Everything else is ours, so a
+  // file that misses its target never makes the browser leave the app to show it.
+  const fileDropRef = useRef<(e: DragEvent) => void>(() => {});
+  fileDropRef.current = (e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
+    // (The text editor claims files too, but does nothing with them.)
+    const claimed = e.defaultPrevented && !(e.target as Element | null)?.closest?.('[contenteditable="true"]');
+    const blocked = !project || needsVaultPicker || viewOnlyRef.current || (!importOpen && !!document.querySelector('[aria-modal="true"]'));
+    e.preventDefault();
+    if (e.type === "drop") {
+      setFilesOver(false);
+      if (claimed || blocked || importBusy) return;
+      const own = Array.from(e.dataTransfer.files).find((f) => f.name.toLowerCase().endsWith(`.${PROJECT_FILE_EXT}`));
+      if (own) { setImportOpen(false); if (requireAccount("import projects")) void importProjectArchive(own); return; }
+      void droppedFiles(e.dataTransfer).then((files) => { if (files.length) void readImports(files); });
+      return;
+    }
+    // Pictures and sounds belong to a record, so they get no "drop to import" sign.
+    const kinds = Array.from(e.dataTransfer.items ?? []).filter((i) => i.kind === "file");
+    const media = kinds.length > 0 && kinds.every((i) => /^(image|audio|video)\//.test(i.type));
+    const ok = !claimed && !blocked && !media;
+    if (!claimed) e.dataTransfer.dropEffect = ok ? "copy" : "none";
+    setFilesOver(ok);
+  };
+  useEffect(() => {
+    const on = (e: DragEvent) => fileDropRef.current(e);
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setFilesOver(false); };
+    window.addEventListener("dragover", on);
+    window.addEventListener("drop", on);
+    window.addEventListener("dragleave", leave);
+    return () => { window.removeEventListener("dragover", on); window.removeEventListener("drop", on); window.removeEventListener("dragleave", leave); };
+  }, []);
+
   const runHelpAction = (a: HelpAction) => {
     setHelpCenter(null);
     trackFeature("help_action", { action: a });
@@ -10642,6 +10784,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       case "ai": setAiMenuNonce((n) => n + 1); break;
       case "engineFiles": openEngineFiles(); break;
       case "guide": setGuideOpen(true); break;
+      case "importFiles": openImportFiles(); break;
       default: break;
     }
   };
@@ -10674,6 +10817,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     syncToWeb: () => void syncExistingToWeb(),
     exportProject: () => void exportProjectArchive(),
     importProject: () => void triggerImportProject(),
+    importFiles: openImportFiles,
     exportConditions: () => {
       if (!project) return;
       setExportDatasetIds(getDatasets(project).map((d) => d.id));
@@ -11489,6 +11633,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                                 <td colSpan={activeTableFields.length + 1 + (activeCollection.assetsEnabled !== false ? 1 : 0)} className="tt-empty" data-testid="table-empty">
                                   <b>{t("tp.emptyTitle")}</b>
                                   <div>{t("tp.emptyBody")}</div>
+                                  <button type="button" className="tt-btn" onClick={openImportFiles}><UiIcon name="download" size={14} />{t("imp.menu")}</button>
                                 </td>
                               </tr>
                             )}
@@ -12862,6 +13007,14 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   <UiIcon name="sparkle" />{t("ai.menu")}{!isDesktop && !profile?.is_pro && <span className="app-menu-badge">Pro</span>}
                 </button>
 
+                <button
+                  type="button"
+                  onClick={openImportFiles}
+                  role="menuitem" className="app-menu-item"
+                  data-testid="menu-import-files"
+                >
+                  <UiIcon name="download" />{t("imp.menu")}
+                </button>
                 {/* Portable project transfer (web <-> desktop) */}
                 <button
                   type="button"
@@ -13905,6 +14058,23 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         </div>
       )}
 
+      {importOpen && project && (
+        <ImportDialog
+          project={project}
+          items={importItems}
+          busy={importBusy}
+          dragging={filesOver}
+          docRoom={isDesktop || profile?.is_pro ? Infinity : Math.max(0, FREE_DOC_LIMIT - ownDocCount(project))}
+          canPickFolder={!isDesktop}
+          onFiles={(files) => void readImports(files)}
+          onLimit={promptDocLimit}
+          onImport={importFiles}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
+      {filesOver && !importOpen && (
+        <div className="imp-over" data-testid="imp-over"><div><UiIcon name="download" size={20} /><b>{t("imp.overTitle")}</b><span>{t("imp.overBody")}</span></div></div>
+      )}
       {engineFilesOpen && project && (
         <EngineFilesDialog
           project={project}
@@ -13952,6 +14122,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         >
           <div
             role="dialog"
+            aria-modal="true"
             aria-label={t("support.title")}
             style={{ width: 460, maxWidth: "100%", backgroundColor: "var(--bg-panel)", border: "1px solid var(--border-2)", borderRadius: 12, padding: 16, boxShadow: "0 12px 30px var(--overlay-2)" }}
           >
@@ -14019,6 +14190,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
         >
           <div
             role="dialog"
+            aria-modal="true"
             aria-label={t("plan.title")}
             style={{
               width: 460,

@@ -24,6 +24,7 @@ export async function openTimelineWindow(): Promise<void> {
     minHeight: 320,
     resizable: true,
     backgroundColor: windowBackground(),
+    dragDropEnabled: false, // let the page handle dropped files
   });
 
   win.once('tauri://error', (e) => {

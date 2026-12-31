@@ -17,6 +17,18 @@ captureReferralFromUrl();
 // A creator's link (?via=CODE, affiliate programme) counts for 60 days.
 captureAffiliateFromUrl();
 
+// In the popped-out desktop windows a file dropped outside a drop zone must not
+// replace the page (the main window has its own handler in App.tsx).
+if (isTimelineView() || isWorldMapView()) {
+  const ignore = (e: DragEvent) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  };
+  window.addEventListener("dragover", ignore);
+  window.addEventListener("drop", ignore);
+}
+
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 
 const view = isTimelineView() ? <TimelineWindow /> : isWorldMapView() ? <WorldMapWindow /> : <AuthGate />;

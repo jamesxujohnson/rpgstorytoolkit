@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "RPG Story Toolkit",
   "mainBinaryName": "RPG Story Toolkit",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "identifier": "com.rpgstorytoolkit.app",
   "build": {
     "frontendDist": "../dist",
@@ -21,6 +21,7 @@
         "resizable": false,
         "center": true,
         "visible": false,
+        "dragDropEnabled": false,
         "backgroundColor": "#111111",
         "fullscreen": false
       }

@@ -34,7 +34,7 @@ describe("native macOS menu", () => {
     );
     expect(ids(menu(spec, "help.menu"))).toEqual(["helpCenter", "helpEngines", "helpGuide", "helpShortcuts", "helpContact", "helpWebsite"]);
     const file = ids(menu(spec, "menu.file"));
-    for (const id of ["save", "createProject", "switchProject", "moveProject", "syncToWeb", "publishWiki", "exportProject", "importProject",
+    for (const id of ["save", "createProject", "switchProject", "moveProject", "syncToWeb", "publishWiki", "importFiles", "exportProject", "importProject",
       "exportConditions", "exportTables", "exportDocuments", "exportAssets", "conditions", "engineFiles", "aiConnect", "lang:en", "lang:ja", "deleteProject"]) {
       expect(file).toContain(id);
     }

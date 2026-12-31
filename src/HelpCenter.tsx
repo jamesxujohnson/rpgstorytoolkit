@@ -30,6 +30,7 @@ const ACTION_LABEL: Record<HelpAction, string> = {
   ai: "help.doAi",
   engineFiles: "help.doEngineFiles",
   guide: "help.doGuide",
+  importFiles: "help.doImportFiles",
 };
 
 const ArticleIcon: React.FC<{ meta: HelpArticleMeta; size?: number }> = ({ meta, size = 16 }) => {

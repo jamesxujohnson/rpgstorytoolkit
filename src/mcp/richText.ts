@@ -281,11 +281,17 @@ function parseInline(s: string, format: number, out: Seg[]): void {
       return true;
     };
     if (c === "`" && tryPair("`", "`", CODE)) continue;
+    if (c === "*" && s.startsWith("***", i) && tryPair("***", "***", BOLD | ITALIC)) continue;
     if (c === "*" && (tryPair("**", "**", BOLD) || tryPair("*", "*", ITALIC))) continue;
     if (c === "~" && tryPair("~~", "~~", STRIKE)) continue;
     if (c === "<" && tryPair("<u>", "</u>", UNDERLINE)) continue;
     if (c === "|" && tryPair("||", "||", REDACT)) continue;
     if (c === ">" && tryPair(">!", "!<", SPOILER)) continue;
+    // __bold__, at a word boundary like _italic_ below.
+    if (c === "_" && s[i + 1] === "_" && !/\w/.test(s[i - 1] ?? "")) {
+      const j = s.indexOf("__", i + 2);
+      if (j > i + 2 && !/\w/.test(s[j + 2] ?? "") && tryPair("__", "__", BOLD)) continue;
+    }
     // _italic_ only at a word boundary, so snake_case and RECORD_IDS stay as they are.
     if (c === "_" && !/\w/.test(s[i - 1] ?? "")) {
       const j = s.indexOf("_", i + 1);
@@ -355,6 +361,34 @@ export function markdownToRich(md: string, resolve: RefResolver, colorOf: (cid: 
     endList();
   }
   return { state: wrapRoot(blocks), errors };
+}
+
+export type PlainBlock = {
+  type: "p" | "h1" | "h2" | "h3" | "bullet" | "number" | "hr";
+  runs: { text: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean }[];
+};
+
+// Ready-made blocks (a Word or text file, src/importFiles.ts) → rich state. "\n" in a run is a line break.
+export function blocksToRich(blocks: PlainBlock[]): any {
+  const out: any[] = [];
+  let list: { type: "bullet" | "number"; items: any[][] } | null = null;
+  const endList = () => { if (list) out.push(listNode(list.type, list.items)); list = null; };
+  for (const b of blocks) {
+    const children = b.runs.flatMap((r) => {
+      const format = (r.bold ? BOLD : 0) | (r.italic ? ITALIC : 0) | (r.underline ? UNDERLINE : 0) | (r.strike ? STRIKE : 0);
+      return r.text.split("\n").flatMap((part, i) => [...(i ? [{ type: "linebreak", version: 1 }] : []), ...(part ? [textNode(part, format)] : [])]);
+    });
+    if (b.type === "bullet" || b.type === "number") {
+      if (list && list.type !== b.type) endList();
+      if (!list) list = { type: b.type, items: [] };
+      list.items.push(children);
+      continue;
+    }
+    endList();
+    out.push(b.type === "hr" ? hrNode() : b.type === "p" ? blockNode("paragraph", children) : blockNode("heading", children, b.type));
+  }
+  endList();
+  return wrapRoot(out);
 }
 
 // ── In-place edits ───────────────────────────────────────────────────────────

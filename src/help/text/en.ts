@@ -81,6 +81,27 @@ const en: Record<string, HelpArticleText> = {
       { tip: "Conditions are saved as `conditions/<name>.json`, nested by field value, and can also be written as Ink or Yarn scripts." },
     ],
   },
+  import: {
+    title: "Bring in files you already have",
+    summary: "Import notes, Word files and spreadsheets as documents and tables.",
+    keywords: "import markdown obsidian notion google docs word docx csv excel xlsx json text folder drop upload move bring existing notes",
+    blocks: [
+      { p: "Open **File → Import files…**, or drop files anywhere on the window. You see what each file becomes before anything is added." },
+      { h: "What becomes what" },
+      { list: [
+        "**Markdown** (`.md`), **text** (`.txt`) and **Word** (`.docx`) files become documents. Headings, lists, bold and italic stay.",
+        "**CSV**, **TSV**, **Excel** (`.xlsx`) and **JSON** files become tables: one record per row, one property per column. Each sheet of an Excel file is its own table.",
+        "Pictures inside a document aren't brought in; their name stays in the text so you can see where they were.",
+      ] },
+      { h: "Move in a whole folder" },
+      { steps: [
+        "Drop the folder on the window (in the browser you can also press **Choose a folder**). Its subfolders are kept. An Obsidian vault works as it is.",
+        "Import your spreadsheets first, or together with your notes: a `[[Name]]` in a note becomes a link when exactly one record has that name or ID.",
+        "Press **Import**. **Undo** shows for a few seconds after.",
+      ] },
+      { tip: "Importing into a table you already have? A row whose **ID** is already there updates that record, and the rest are added. Empty cells never clear anything." },
+    ],
+  },
   assets: {
     title: "Assets, sprites and 3D models",
     summary: "Attach images, sprite sheets, animations, audio and 3D models to records.",

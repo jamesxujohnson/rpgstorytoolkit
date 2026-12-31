@@ -34,6 +34,7 @@ const en: Dict = {
   "help.doAi": "Connect your AI",
   "help.doEngineFiles": "Open Engine files",
   "help.doGuide": "Open the Getting started guide",
+  "help.doImportFiles": "Import files",
 };
 
 const zh: Dict = {
@@ -66,6 +67,7 @@ const zh: Dict = {
   "help.doAi": "连接你的 AI",
   "help.doEngineFiles": "打开引擎文件",
   "help.doGuide": "打开入门指南",
+  "help.doImportFiles": "导入文件",
 };
 
 const es: Dict = {
@@ -98,6 +100,7 @@ const es: Dict = {
   "help.doAi": "Conecta tu IA",
   "help.doEngineFiles": "Abrir Archivos para el motor",
   "help.doGuide": "Abrir la guía de inicio",
+  "help.doImportFiles": "Importar archivos",
 };
 
 const de: Dict = {
@@ -130,6 +133,7 @@ const de: Dict = {
   "help.doAi": "Deine KI verbinden",
   "help.doEngineFiles": "Engine-Dateien öffnen",
   "help.doGuide": "Einführung öffnen",
+  "help.doImportFiles": "Dateien importieren",
 };
 
 const pt: Dict = {
@@ -162,6 +166,7 @@ const pt: Dict = {
   "help.doAi": "Conecte sua IA",
   "help.doEngineFiles": "Abrir Arquivos para o motor",
   "help.doGuide": "Abrir o Guia de introdução",
+  "help.doImportFiles": "Importar arquivos",
 };
 
 const hi: Dict = {
@@ -194,6 +199,7 @@ const hi: Dict = {
   "help.doAi": "अपना AI जोड़ें",
   "help.doEngineFiles": "इंजन फ़ाइलें खोलें",
   "help.doGuide": "शुरुआती गाइड खोलें",
+  "help.doImportFiles": "फ़ाइलें इम्पोर्ट करें",
 };
 
 const ar: Dict = {
@@ -226,6 +232,7 @@ const ar: Dict = {
   "help.doAi": "اربط الذكاء الاصطناعي",
   "help.doEngineFiles": "افتح ملفات المحرك",
   "help.doGuide": "افتح دليل البدء",
+  "help.doImportFiles": "استيراد ملفات",
 };
 
 const ja: Dict = {
@@ -258,6 +265,7 @@ const ja: Dict = {
   "help.doAi": "AI を接続",
   "help.doEngineFiles": "エンジン用ファイルを開く",
   "help.doGuide": "はじめてガイドを開く",
+  "help.doImportFiles": "ファイルをインポート",
 };
 
 export const HELP_UI_TEXT: Record<string, Dict> = { en, zh, es, de, pt, hi, ar, ja };

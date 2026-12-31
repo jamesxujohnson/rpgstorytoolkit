@@ -8,7 +8,7 @@ export type HelpGroup = "features" | "engines";
 /** Something an article's button does in the app (App.tsx runs it). */
 export type HelpAction =
   | "quickOpen" | "conditions" | "assets" | "timeline" | "worldmap" | "wiki"
-  | "sync" | "ai" | "engineFiles" | "guide";
+  | "sync" | "ai" | "engineFiles" | "guide" | "importFiles";
 
 export type HelpArticleMeta = {
   id: string;
@@ -48,6 +48,7 @@ export const HELP_ARTICLES: HelpArticleMeta[] = [
   { id: "linking", group: "features", icon: "link" },
   { id: "tables", group: "features", icon: "table", action: "quickOpen" },
   { id: "conditions", group: "features", icon: "conditions", action: "conditions" },
+  { id: "import", group: "features", icon: "download", action: "importFiles" },
   { id: "assets", group: "features", icon: "image", action: "assets" },
   { id: "timeline", group: "features", icon: "timeline", action: "timeline" },
   { id: "worldmap", group: "features", icon: "map", action: "worldmap" },

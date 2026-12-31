@@ -80,6 +80,27 @@ const de: Record<string, HelpArticleText> = {
       { tip: "Bedingungen werden als `conditions/<name>.json` gespeichert, nach Feldwerten verschachtelt, und können auch als Ink- oder Yarn-Skripte geschrieben werden." },
     ],
   },
+  import: {
+    title: "Vorhandene Dateien übernehmen",
+    summary: "Importiere Notizen, Word-Dateien und Tabellen als Dokumente und Tabellen.",
+    keywords: "importieren markdown obsidian notion google docs word docx csv excel xlsx json text ordner ablegen hochladen umziehen vorhandene notizen",
+    blocks: [
+      { p: "Öffne **Datei → Dateien importieren…** oder lege Dateien irgendwo im Fenster ab. Bevor etwas hinzugefügt wird, siehst du, was aus jeder Datei wird." },
+      { h: "Was wird woraus" },
+      { list: [
+        "**Markdown**- (`.md`), **Text**- (`.txt`) und **Word**-Dateien (`.docx`) werden zu Dokumenten. Überschriften, Listen, Fett- und Kursivdruck bleiben.",
+        "**CSV**-, **TSV**-, **Excel**- (`.xlsx`) und **JSON**-Dateien werden zu Tabellen: ein Eintrag pro Zeile, eine Eigenschaft pro Spalte. Jedes Blatt einer Excel-Datei wird eine eigene Tabelle.",
+        "Bilder in einem Dokument werden nicht übernommen; ihr Name bleibt im Text, damit du siehst, wo sie waren.",
+      ] },
+      { h: "Einen ganzen Ordner übernehmen" },
+      { steps: [
+        "Lege den Ordner im Fenster ab (im Browser geht auch **Ordner auswählen**). Unterordner bleiben erhalten. Ein Obsidian-Vault funktioniert so, wie er ist.",
+        "Importiere deine Tabellen zuerst oder zusammen mit den Notizen: Ein `[[Name]]` in einer Notiz wird zum Link, wenn genau ein Eintrag so heißt oder diese ID hat.",
+        "Klicke auf **Importieren**. Danach steht einige Sekunden lang **Rückgängig** bereit.",
+      ] },
+      { tip: "Du importierst in eine vorhandene Tabelle? Eine Zeile, deren **ID** es schon gibt, aktualisiert diesen Eintrag, der Rest kommt dazu. Leere Zellen löschen nie etwas." },
+    ],
+  },
   assets: {
     title: "Medien, Sprites und 3D-Modelle",
     summary: "Häng Bilder, Spritesheets, Animationen, Audio und 3D-Modelle an Einträge.",

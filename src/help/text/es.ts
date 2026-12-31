@@ -80,6 +80,27 @@ const es: Record<string, HelpArticleText> = {
       { tip: "Las condiciones se guardan como `conditions/<nombre>.json`, anidadas por valor de campo, y también pueden escribirse como guiones Ink o Yarn." },
     ],
   },
+  import: {
+    title: "Trae los archivos que ya tienes",
+    summary: "Importa notas, archivos de Word y hojas de cálculo como documentos y tablas.",
+    keywords: "importar markdown obsidian notion google docs word docx csv excel xlsx json texto carpeta soltar subir mover notas existentes",
+    blocks: [
+      { p: "Abre **Archivo → Importar archivos…** o suelta archivos en cualquier parte de la ventana. Antes de añadir nada, ves en qué se convierte cada archivo." },
+      { h: "Qué se convierte en qué" },
+      { list: [
+        "Los archivos **Markdown** (`.md`), de **texto** (`.txt`) y de **Word** (`.docx`) pasan a ser documentos. Se conservan títulos, listas, negritas y cursivas.",
+        "Los archivos **CSV**, **TSV**, **Excel** (`.xlsx`) y **JSON** pasan a ser tablas: un registro por fila y una propiedad por columna. Cada hoja de un archivo de Excel es una tabla.",
+        "Las imágenes de un documento no se importan; su nombre se queda en el texto para que veas dónde estaban.",
+      ] },
+      { h: "Trae una carpeta entera" },
+      { steps: [
+        "Suelta la carpeta en la ventana (en el navegador también puedes pulsar **Elegir una carpeta**). Se conservan sus subcarpetas. Una bóveda de Obsidian funciona tal cual.",
+        "Importa tus hojas de cálculo antes o junto con tus notas: un `[[Nombre]]` en una nota se convierte en enlace cuando un único registro tiene ese nombre o ID.",
+        "Pulsa **Importar**. **Deshacer** aparece unos segundos después.",
+      ] },
+      { tip: "¿Importas a una tabla que ya tienes? Una fila cuyo **ID** ya existe actualiza ese registro y las demás se añaden. Las celdas vacías nunca borran nada." },
+    ],
+  },
   assets: {
     title: "Recursos, sprites y modelos 3D",
     summary: "Adjunta imágenes, hojas de sprites, animaciones, audio y modelos 3D a los registros.",

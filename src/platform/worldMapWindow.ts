@@ -23,6 +23,7 @@ export async function openWorldMapWindow(): Promise<void> {
     minHeight: 480,
     resizable: true,
     backgroundColor: windowBackground(),
+    dragDropEnabled: false, // let the page handle dropped files
   });
 
   win.once('tauri://error', (e) => {

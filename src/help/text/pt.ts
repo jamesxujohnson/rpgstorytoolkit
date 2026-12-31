@@ -80,6 +80,27 @@ const pt: Record<string, HelpArticleText> = {
       { tip: "As condições são salvas como `conditions/<nome>.json`, aninhadas por valor de campo, e também podem ser gravadas como roteiros Ink ou Yarn." },
     ],
   },
+  import: {
+    title: "Traga os arquivos que você já tem",
+    summary: "Importe notas, arquivos do Word e planilhas como documentos e tabelas.",
+    keywords: "importar markdown obsidian notion google docs word docx csv excel xlsx json texto pasta soltar enviar mover notas existentes",
+    blocks: [
+      { p: "Abra **Arquivo → Importar arquivos…** ou solte arquivos em qualquer lugar da janela. Antes de adicionar, você vê o que cada arquivo vai virar." },
+      { h: "O que vira o quê" },
+      { list: [
+        "Arquivos **Markdown** (`.md`), de **texto** (`.txt`) e do **Word** (`.docx`) viram documentos. Títulos, listas, negrito e itálico são mantidos.",
+        "Arquivos **CSV**, **TSV**, **Excel** (`.xlsx`) e **JSON** viram tabelas: um registro por linha, uma propriedade por coluna. Cada aba de um arquivo do Excel é uma tabela.",
+        "As imagens de um documento não são importadas; o nome delas fica no texto para você ver onde estavam.",
+      ] },
+      { h: "Traga uma pasta inteira" },
+      { steps: [
+        "Solte a pasta na janela (no navegador você também pode clicar em **Escolher uma pasta**). As subpastas são mantidas. Um cofre do Obsidian funciona como está.",
+        "Importe suas planilhas antes, ou junto com as notas: um `[[Nome]]` em uma nota vira link quando um único registro tem esse nome ou ID.",
+        "Clique em **Importar**. **Desfazer** aparece por alguns segundos depois.",
+      ] },
+      { tip: "Vai importar para uma tabela que já existe? Uma linha cujo **ID** já está lá atualiza aquele registro, e as outras são adicionadas. Células vazias nunca apagam nada." },
+    ],
+  },
   assets: {
     title: "Recursos, sprites e modelos 3D",
     summary: "Anexe imagens, sprite sheets, animações, áudio e modelos 3D aos registros.",

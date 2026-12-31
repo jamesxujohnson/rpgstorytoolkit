@@ -12,8 +12,9 @@
 import type { CollectionField, CollectionRow } from "./types";
 import { normalizeRecordId } from "./recordId";
 
-/** Splits clipboard text (tabs and newlines, quoted cells may hold both) into rows. */
-export function parseClipboardTable(text: string): string[][] {
+/** Splits clipboard text (tabs and newlines, quoted cells may hold both) into rows. Files use
+ *  it with their own separator (importFiles.ts). */
+export function parseClipboardTable(text: string, sep = "\t"): string[][] {
   const src = text.replace(/\r\n?/g, "\n");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -22,8 +23,8 @@ export function parseClipboardTable(text: string): string[][] {
   const endCell = () => { row.push(cell); cell = ""; };
   while (i < src.length) {
     const ch = src[i];
-    if (ch === '"' && cell === "") {
-      // A quoted cell only counts when its closing quote is followed by a tab, newline or the
+    if (ch === '"' && (cell === "" || (sep !== "\t" && !cell.trim()))) {
+      // A quoted cell only counts when its closing quote is followed by a separator, newline or the
       // end; otherwise it is ordinary text that happens to start with a quote.
       let j = i + 1;
       let out = "";
@@ -33,17 +34,17 @@ export function parseClipboardTable(text: string): string[][] {
         else if (src[j + 1] === '"') { out += '"'; j += 2; }
         else { closed = true; j++; break; }
       }
-      if (closed && (j >= src.length || src[j] === "\t" || src[j] === "\n")) {
+      if (closed && (j >= src.length || src[j] === sep || src[j] === "\n")) {
         cell = out;
         i = j;
         if (i >= src.length) break;
-        if (src[i] === "\t") endCell();
+        if (src[i] === sep) endCell();
         else { endCell(); rows.push(row); row = []; }
         i++;
         continue;
       }
     }
-    if (ch === "\t") endCell();
+    if (ch === sep) endCell();
     else if (ch === "\n") { endCell(); rows.push(row); row = []; }
     else cell += ch;
     i++;
