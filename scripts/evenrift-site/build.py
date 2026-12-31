@@ -75,7 +75,7 @@ FACTS = [
 # Visible FAQ text = FAQPage JSON-LD text (Google wants them to match).
 FAQ = [
     ('release', 'When is it coming out?',
-     "No release date yet. It'll be announced on the newsletter first, so sign up above to hear the moment it's set."),
+     "No release date yet. It'll be announced on the newsletter first, so sign up to hear the moment it's set."),
     ('ai', 'Is any of it made with AI?',
      "Not the art, story or music. I draw all the art myself: every sprite, animation and background is drawn and "
      "animated by hand. I write the story and dialogue too. The music will be a mix of my own tracks and pieces by other "
@@ -310,8 +310,8 @@ def static_posts():
                 f'<div class="t"{"" if L == "en" else " lang=en dir=ltr"}>{esc(title)}</div></div></a>')
     return out
 
-def facts():
-    return ''.join(f'<div class="fact"><dt>{esc(tr(a))}</dt><dd>{esc(b if b == 'James Xu-Johnson' else tr(b))}<small>{esc(tr(c))}</small></dd></div>' for a, b, c in FACTS)
+def facts(only=None):
+    return ''.join(f'<div class="fact"><dt>{esc(tr(a))}</dt><dd>{esc(b if b == 'James Xu-Johnson' else tr(b))}<small>{esc(tr(c))}</small></dd></div>' for a, b, c in FACTS if not only or a in only)
 
 def faq_html():
     out = ''
@@ -590,7 +590,7 @@ def lang_css():
         css += f":root{{--sans:'Inter',{lang.SANS[L]},system-ui,sans-serif;--px:{px}}}\n"
         css += "h1,h2{line-height:1.3;letter-spacing:0}.label{letter-spacing:0}\n"
     if L in PIXEL:
-        css += f"@font-face{{font-family:'Evenrift Pixel';font-display:swap;src:url(/fonts/{PIXEL[L]}) format('woff2')}}\n.blk h2,.stop>h2{{font-weight:400}}\n"
+        css += f"@font-face{{font-family:'Evenrift Pixel';font-display:swap;src:url(/fonts/{PIXEL[L]}) format('woff2')}}\n.stop h2:not(.primary h2){{font-weight:400}}\n"
     if L in ('zh', 'ja'):
         css += "p,dd,summary,.t{line-break:strict}\n"
     return css
@@ -599,6 +599,7 @@ def road_lang_css():
     return LANG_MENU_CSS + ("""
 .route,.topnav .home{direction:ltr}
 [dir=rtl] .topnav .home{margin-right:0;margin-left:auto}
+@media (min-width:1000px){[dir=rtl].road .stop.two{direction:ltr}[dir=rtl].road .stop.two>*{direction:rtl}}
 @media (min-width:701px){[dir=rtl].road .cookie-bar{text-align:right}}
 """ if L in lang.RTL else '')
 
@@ -783,24 +784,27 @@ def page(preview=False):
 
 # ── The road version (the live home page since 23 Dec 2026) ──────────────────────────────────────
 # James: "we should use the road theme for my evenrift.com website instead". The first screen becomes a drive through the
-# game's own scenery with four stops; everything under it (latest, about me, FAQ, footer) and all tracking stay as they are.
+# game's own scenery with four stops. Since 31 Dec 2026 (James) the whole page is on the road, with nothing under it.
 # Built from page() with checked replacements, so an edit to the copy above reaches both versions.
 ROAD = os.path.join(HERE, 'road')
-ROAD_STOPS = ['Start', 'Story', 'The game', 'Follow']
+ROAD_STOPS = ['Start', 'Story', 'FAQ', 'About me']
 
 def road_page():
     s = page()
     read = lambda f: open(os.path.join(ROAD, f), encoding='utf-8').read()
     _, s = cut(s, '<header class="hero" id="top">', '</header>')
     notify, s = cut(s, '<section id="notify"', '</section>')
-    _, s = cut(s, '<section id="follow"', '</section>')
-    _, s = cut(s, '<section class="blk" id="about"', '</section>')
-    _, s = cut(s, '<p class="lede">', '</p>')
     chips, s = cut(s, '<div class="chips">', '</div>')
+    posts, s = cut(s, '<div class="plist"', '</div></a></div>')
+    me, s = cut(s, '<div class="me">', '</div></div>\n    </div>')
+    questions, s = cut(s, '<div class="faq">', '</details></div>')
+    credit, s = cut(s, '<p>' + esc(tr('Story and data written in {name}')).split('{name}')[0], '</script>')
+    # everything lives on the road, so nothing is left under it
+    _, s = cut(s, '<main class="col" id="main">', '</footer>\n')
     # the old hero clip isn't on this page
     _, s = cut(s, '  // Hero clip: wide or tall file', '  })();\n')
-    follow = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer">{icon(k, 22)}<span><b>{esc(tr('Newsletter') if n == 'Newsletter' else n)}</b><small>{esc(tr(ROAD_SAY[k]))}</small></span></a>'
-                     for k, n, _, _, u in CHANNELS)
+    follow = ''.join(f'<a href="{u}" target="_blank" rel="noopener noreferrer" title="{esc(tr(n) if n == 'Newsletter' else n)}">{icon(k, 22)}<span><b>{esc(tr(n) if n == 'Newsletter' else n)}</b><small>{esc(tr(ROAD_SAY[k]))}</small></span></a>'
+                     for k, n, u in [(c[0], c[1], c[4]) for c in CHANNELS] + [('reddit', 'Reddit', RD)])
     route = ''.join(f'<li><button type="button" data-stop="{n}">{esc(tr(n))}</button></li>' for n in ROAD_STOPS)
     arrow = lambda d: f'<svg width="22" height="22" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="{d}"/></svg>'
     drive = f"""<main id="main">
@@ -811,52 +815,72 @@ def road_page():
       <nav class="topnav" aria-label="{tr('Page sections')}">
         <a href="#top" class="home">evenrift</a>
         <button type="button" id="mute"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9.5l5 5m0-5l-5 5"/></svg></button>
-        <a href="#latest" class="nav-hide">{tr('Latest')}</a><a href="#about" class="nav-hide">{tr('The game')}</a><a href="#made-by" class="nav-hide">{tr('About me')}</a><a href="#faq">{tr('FAQ')}</a>
+        <a href="#story" class="nav-hide">{tr('Story')}</a><a href="#faq">{tr('FAQ')}</a><a href="#made-by" class="nav-hide">{tr('About me')}</a>
         {lang_links("menu")}
         <a href="#notify" class="nav-cta">{tr('Get notified')}</a>
       </nav>
       <div class="still"></div>
     </header>
-    <div class="stop" data-view="notify">
-      <h1>EVENRIFT</h1>
-      <p class="lede">{tr('<b>A hand-animated pixel RPG sidescroller</b> about three siblings and their old jeep. Made by one person.')}</p>
-      {chips}
+    <div class="stop two" data-view="notify follow">
+      <div class="intro">
+        <h1>EVENRIFT</h1>
+        <p class="lede">{tr('<b>A hand-animated pixel RPG sidescroller</b> about three siblings and their old jeep. Made by one person.')}</p>
+        {chips}
+      </div>
       {notify}
+      <section class="card" id="follow" aria-labelledby="follow-h">
+        <h2 id="follow-h">{tr('Follow Evenrift')}</h2>
+        <div class="follow">{follow}</div>
+      </section>
     </div>
-    <section class="stop" id="story" data-view="story" aria-labelledby="story-h">
+    <section class="stop" id="story" data-view="story about" aria-labelledby="story-h">
       <h2 id="story-h">{tr('The story')}</h2>
       <p class="say">{tr('Sil, her older brother and her younger sister travel the fantasy world of Evenra in an old jeep. Sil has carried a strange amulet her whole life.')}</p>
+      <dl class="facts" id="about">{facts(('Genre', 'Inspired by'))}</dl>
     </section>
-    <section class="stop" id="about" data-view="about" aria-labelledby="about-h">
-      <h2 id="about-h">{tr('The game')}</h2>
-      <dl class="facts">{facts()}</dl>
+    <section class="stop wide" id="faq" data-view="faq" aria-labelledby="faq-h">
+      <h2 id="faq-h">{tr('Questions')}</h2>
+      {questions.replace('<details ', '<details name="faq" ')}
     </section>
-    <section class="stop" id="follow" data-view="follow" aria-labelledby="follow-h">
-      <h2 id="follow-h">{tr('Follow Evenrift')}</h2>
-      <div class="follow">{follow}</div>
-      <div class="minis">{minis()}</div>
-    </section>
+    <div class="stop two" data-view="made-by latest">
+      <section id="made-by" aria-labelledby="made-by-h">
+        <h2 id="made-by-h">James Xu-Johnson</h2>
+        {me}
+      </section>
+      <section class="card" id="latest" aria-labelledby="latest-h">
+        <h2 id="latest-h">{tr('New posts')}</h2>
+        {posts}
+      </section>
+    </div>
     <div class="route" role="group" aria-label="{tr('Drive the jeep')}">
       <button type="button" class="pedal" data-go="-1" aria-label="{tr('Drive back (left arrow key)')}">{arrow('M7 1h1v9h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1h1z')}</button>
       <ol>{route}</ol>
       <button type="button" class="pedal go" data-go="1" aria-label="{tr('Drive on (right arrow key)')}">{arrow('M4 1h-1v9h1v-1h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1h-1z')}</button>
     </div>
+    <footer>
+      <p><span>© 2026 Evenrift</span><a href="mailto:hello@evenrift.com">hello@evenrift.com</a><a href="/privacy.html">{tr('Privacy')}</a><button type="button" class="cookie-link" id="cookie-reopen">{tr('Cookies')}</button></p>
+      {credit}
+    </footer>
   </div>
 </div>
+</main>
 """
-    s = swap(s, '<main class="col" id="main">', drive + '<div class="col">')
-    s = swap(s, '</main>\n\n<footer>', '</div>\n</main>\n\n<footer>')
+    s = swap(s, '<div class="cookie-bar"', drive + '\n<div class="cookie-bar"')
     s = swap(s, '</style>\n</head>', read('road.css') + road_lang_css() + '</style>\n</head>')
     # sections on the road count as seen when the jeep gets there, not because they exist on the first screen
     s = swap(s, "var el = document.getElementById(id); if (el) io.observe(el);",
              "var el = document.getElementById(id); if (el && !(document.documentElement.classList.contains('road') && el.closest('.stage'))) io.observe(el);")
+    # the "No AI art" chip drives to the FAQ
+    s = swap(s, "      aiQ.scrollIntoView({ block: 'center' });\n",
+             "      if (document.documentElement.classList.contains('road')) { ROAD.go('#faq', aiQ.querySelector('summary')); return; }\n      aiQ.scrollIntoView({ block: 'center' });\n")
+    s = swap(s, 'all.slice(0, 4)', 'all.slice(0, 3)')
     s = swap(s, '<script>\n  // Consent bar.', '<script>\n' + road_js(read('road.js')) + '</script>\n<script>\n  // Consent bar.')
-    assert s.count('id="nl-form"') == 1 and s.count('id="about"') == 1
+    for i in ('nl-form', 'follow', 'about', 'faq', 'made-by', 'latest', 'latest-list', 'cookie-reopen', 'ph-live'): assert s.count(f'id="{i}"') == 1, i
     return s
 
 # One short line each: what you get there
 ROAD_SAY = {'instagram': 'Short videos', 'tiktok': 'The same short videos', 'youtube': 'My channel: longer videos, dev logs',
-            'discord': 'Chat with me and other players', 'substack': 'Dev journals and lore by email'}
+            'discord': 'Chat with me and other players', 'substack': 'Dev journals and lore by email', 'reddit': 'Our subreddit'}
 
 def road_preview():
     """One self-contained file for a private preview: art and fonts inside, no analytics, and the sign-up goes nowhere."""
@@ -877,7 +901,7 @@ def road_preview():
     s = re.sub(r'<img class="th"[^>]*>', '', s)           # a preview can't load pictures or feeds from other sites
     s = swap(s, "bar.style.display = 'block'; }, 1200);", "}, 1200);")   # nothing is counted here, so no cookie question
     s = s.replace('</title>', '</title>\n  <meta name="claude:search" content="Private preview of a home page for Evenrift, a pixel art RPG. '
-                  'You drive a jeep through the game\'s scenery with the arrow keys, two buttons or by scrolling, past four stops: sign-up, story, facts and links.">', 1)
+                  'You drive a jeep through the game\'s scenery with the arrow keys, two buttons or by scrolling, past four stops: sign-up and links, story, questions, and the person making it.">', 1)
     s = swap(s, "      btn.disabled = true;\n", "      say('info', 'This is a preview, so nothing was sent.'); return;\n      btn.disabled = true;\n")
     return s
 

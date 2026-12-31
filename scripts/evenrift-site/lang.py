@@ -131,6 +131,7 @@ S = {
 "My channel: longer videos, dev logs": ("我的频道：长视频和开发日志", "Mi canal: vídeos largos y diarios de desarrollo", "Mein Kanal: längere Videos, Entwicklertagebuch", "Meu canal: vídeos longos e diários de desenvolvimento", "मेरा चैनल: लंबे वीडियो और डेव लॉग", "قناتي: فيديوهات أطول ويوميات التطوير", "自分のチャンネル：長めの動画と開発日記"),
 "Chat with me and other players": ("和我以及其他玩家聊天", "Habla conmigo y con otros jugadores", "Chatte mit mir und anderen Spielern", "Converse comigo e com outros jogadores", "मुझसे और दूसरे खिलाड़ियों से बात करें", "تحدّث معي ومع لاعبين آخرين", "作者やほかのプレイヤーと話せます"),
 "Dev journals and lore by email": ("邮件里的开发日志和世界观故事", "Diarios de desarrollo y lore por correo", "Entwicklertagebuch und Lore per E-Mail", "Diários de desenvolvimento e lore por e-mail", "ईमेल पर डेव जर्नल और लोर", "يوميات التطوير وقصص العالم عبر البريد", "開発日記と世界設定をメールで"),
+"Our subreddit": ("我们的 Reddit 版块", "Nuestro subreddit", "Unser Subreddit", "Nosso subreddit", "हमारा सबरेडिट", "مجتمعنا على Reddit", "Redditのコミュニティ"),
 "Drive the jeep": ("驾驶吉普车", "Conduce el jeep", "Fahr den Jeep", "Dirija o jipe", "जीप चलाएँ", "قُد الجيب", "ジープを運転する"),
 "Drive back (left arrow key)": ("往回开（左方向键）", "Conducir hacia atrás (flecha izquierda)", "Zurückfahren (linke Pfeiltaste)", "Voltar (seta para a esquerda)", "पीछे चलाएँ (बायाँ ऐरो)", "العودة (سهم اليسار)", "戻る（左矢印キー）"),
 "Drive on (right arrow key)": ("向前开（右方向键）", "Seguir adelante (flecha derecha)", "Weiterfahren (rechte Pfeiltaste)", "Seguir em frente (seta para a direita)", "आगे चलाएँ (दायाँ ऐरो)", "المتابعة (سهم اليمين)", "進む（右矢印キー）"),
@@ -170,11 +171,11 @@ S = {
 "Questions": ("常见问题解答", "Preguntas y respuestas", "Fragen", "Perguntas e respostas", "सवाल", "أسئلة وأجوبة", "質問と回答"),
 # ── FAQ ──
 "When is it coming out?": ("什么时候发售？", "¿Cuándo sale?", "Wann erscheint es?", "Quando vai sair?", "गेम कब आएगा?", "متى ستصدر؟", "いつ発売されますか？"),
-"No release date yet. It'll be announced on the newsletter first, so sign up above to hear the moment it's set.": (
- "发售日还没定。日期会最先在通讯里公布，在上面登记邮箱就能第一时间知道。", "Todavía no hay fecha. Se anunciará primero en el boletín, así que apúntate arriba para enterarte en cuanto se decida.",
- "Es gibt noch keinen Termin. Er wird zuerst im Newsletter verkündet. Melde dich oben an, dann erfährst du ihn sofort.", "Ainda não há data. Ela será anunciada primeiro na newsletter, então inscreva-se acima para saber assim que for definida.",
- "अभी रिलीज़ की तारीख़ तय नहीं है। इसकी घोषणा सबसे पहले न्यूज़लेटर में होगी, इसलिए तुरंत जानने के लिए ऊपर साइन अप करें।", "لا يوجد موعد بعد. سيُعلن أولًا في النشرة البريدية، فسجّل أعلاه لتعرفه فور تحديده.",
- "発売日はまだ決まっていません。最初にニュースレターで発表するので、上のフォームから登録しておくとすぐに分かります。"),
+"No release date yet. It'll be announced on the newsletter first, so sign up to hear the moment it's set.": (
+ "发售日还没定。日期会最先在通讯里公布，登记邮箱就能第一时间知道。", "Todavía no hay fecha. Se anunciará primero en el boletín, así que apúntate para enterarte en cuanto se decida.",
+ "Es gibt noch keinen Termin. Er wird zuerst im Newsletter verkündet. Melde dich an, dann erfährst du ihn sofort.", "Ainda não há data. Ela será anunciada primeiro na newsletter, então inscreva-se para saber assim que for definida.",
+ "अभी रिलीज़ की तारीख़ तय नहीं है। इसकी घोषणा सबसे पहले न्यूज़लेटर में होगी, इसलिए तुरंत जानने के लिए साइन अप करें।", "لا يوجد موعد بعد. سيُعلن أولًا في النشرة البريدية، فسجّل لتعرفه فور تحديده.",
+ "発売日はまだ決まっていません。最初にニュースレターで発表するので、登録しておくとすぐに分かります。"),
 "Is any of it made with AI?": ("有用 AI 制作的部分吗？", "¿Hay algo hecho con IA?", "Ist etwas davon mit KI gemacht?", "Tem algo feito com IA?", "क्या इसमें कुछ AI से बना है?", "هل صُنع شيء منها بالذكاء الاصطناعي؟", "AIで作った部分はありますか？"),
 "Not the art, story or music. I draw all the art myself: every sprite, animation and background is drawn and animated by hand. I write the story and dialogue too. The music will be a mix of my own tracks and pieces by other real human artists. For transparency: I do use AI as a coding assistant. I was programming long before AI tools existed, and I use them to help with the code, like a lot of devs do now.": (
  "美术、剧情和音乐都没有。所有美术都是我自己画的：每个角色、每段动画、每张背景都是手绘、手工制作动画。剧情和对话也是我写的。音乐会有我自己的曲子，也有其他真人音乐人的作品。坦白说明：写代码时我会用 AI 当助手。早在 AI 工具出现之前我就在编程了，现在和很多开发者一样用它来帮忙写代码。",
