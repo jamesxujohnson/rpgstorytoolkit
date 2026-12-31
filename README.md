@@ -34,6 +34,9 @@ commercial service (see [License](#license)).
 - **Game database**: tables of records (characters, items, enemies, quests,
   anything) with the fields you choose and IDs your code can use. Copy rows from
   Google Sheets or Excel and paste them straight in.
+- **Import what you have**: drop your Markdown, Word and text files on the window
+  and they become documents. Excel, CSV and JSON files become tables, or update
+  the ones you already have.
 - **Dialogue and conditions**: write branching dialogue like a script, grouped
   by act and scene, or check every line in a grid. A line can also set a value
   or a record's column.
