@@ -662,6 +662,7 @@ const TreeRow: React.FC<{
       ref={setRef}
       {...drag.attributes}
       {...drag.listeners}
+      data-tree-id={dragId}
       onClick={onClick}
       onContextMenu={onContextMenu}
       // Rename only from a double-click on the name: quick clicks on the chevron, icon,
@@ -7066,6 +7067,33 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   /** =========================
    *  Document CRUD
    *  ========================= */
+  // Something just made from the sidebar: open its section and folders, highlight its row
+  // (instead of the one clicked before) and scroll to it.
+  const revealInTree = (kind: "doc" | "col", id: Id, folderPath: string[]) => {
+    const section = kind === "doc" ? "docs" : "db";
+    if (!isRail && sideCollapsed[section]) toggleSideSection(section);
+    if (folderPath.length) {
+      const setCollapsed = kind === "doc" ? setCollapsedDocumentGroups : setCollapsedCollectionGroups;
+      setCollapsed((prev) => {
+        const next = { ...prev };
+        for (let i = 1; i <= folderPath.length; i++) next[folderPath.slice(0, i).join("/")] = false;
+        return next;
+      });
+    }
+    const key = (kind === "doc" ? "docitem:" : "colitem:") + id;
+    setTreeSelection(new Set([key]));
+    treeAnchorRef.current = key;
+    setTimeout(() => document.querySelector(`[data-tree-id="${window.CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }), 50);
+  };
+  // Show a document that was just made, whatever the pane showed before.
+  const openNewDocument = (id: Id, folderPath: string[]) => {
+    pageIntoFocusedPane({ docId: id });
+    setActiveDocId(id);
+    setFocusView("doc");
+    setRecordPage(null);
+    revealInTree("doc", id, folderPath);
+  };
+
   const addDocument = (folderPath: string[] = []) => {
     if (!project || !profile) return;
 
@@ -7105,7 +7133,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       return { ...prev, documents: [...prev.documents, newDoc] };
     });
 
-    setActiveDocId(newDoc.id);
+    openNewDocument(newDoc.id, folderPath);
   };
 
   // Sidebar "Duplicate": a copy right after the original, in the same folder.
@@ -7122,9 +7150,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       docs.splice(i + 1, 0, copy);
       return { ...prev, documents: docs };
     });
-    setActiveDocId(copy.id);
-    setFocusView("doc");
-    setRecordPage(null);
+    openNewDocument(copy.id, copy.folderPath ?? []);
   };
 
   // Sidebar "Move to folder…": pick any existing folder (or the top level).
@@ -7281,7 +7307,10 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       if (!prev) return prev;
       return { ...prev, collections: [...prev.collections, newCollection] };
     });
+    setAssetBrowserCol(null);
     setActiveCollectionId(newCollection.id);
+    setFocusView("collection");
+    revealInTree("col", newCollection.id, finalFolderPath);
   };
 
   const renameCollection = async (id: Id, typed?: string) => {

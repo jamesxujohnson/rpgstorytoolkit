@@ -79,3 +79,41 @@ test("typing / before a word links it without repeating the record's other words
   expect(doc.entityLinks).toHaveLength(1);
   expect(doc.content.slice(doc.entityLinks[0].start, doc.entityLinks[0].end)).toBe("Ember Blade");
 });
+
+test("the + on a closed folder opens the new document and unfolds the folder", async ({ page }) => {
+  await openApp(page);
+  const row = (name: string) => page.locator(".treeRow").filter({ hasText: name });
+  const story = page.locator('[data-tree-id="docfolder:Story"]');
+
+  // Folder closed, and a table on screen instead of a document.
+  await story.click();
+  await expect(row("The Road to Emberfall")).toHaveCount(0);
+  await row("Characters").click();
+  await expect(row("Characters")).toHaveClass(/is-current/);
+
+  await story.hover();
+  await story.getByRole("button", { name: "New document in this folder" }).click();
+
+  const made = row("Untitled 3");
+  await expect(made).toHaveClass(/is-current/);
+  await expect(made).toHaveClass(/is-selected/);
+  await expect(row("Characters")).not.toHaveClass(/is-selected/);
+  await expect(row("The Road to Emberfall")).toBeVisible();
+  await editor(page).click();
+  await page.keyboard.type("Straight into the new page.");
+  await expect(editor(page)).toHaveText("Straight into the new page.");
+});
+
+test("a new table in a closed folder opens and unfolds the folder", async ({ page }) => {
+  await openApp(page);
+  const world = page.locator('[data-tree-id="colfolder:World"]');
+  await world.click();
+  await expect(page.locator(".treeRow").filter({ hasText: "Items" })).toHaveCount(0);
+  await world.hover();
+  await world.getByRole("button", { name: "New table in this folder" }).click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("Quests");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".treeRow").filter({ hasText: "Quests" })).toHaveClass(/is-current/);
+  await expect(page.locator(".treeRow").filter({ hasText: "Items" })).toBeVisible();
+});

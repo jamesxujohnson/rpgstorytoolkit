@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.30"
+version = "0.1.31"
 description = "RPG Story Toolkit desktop app"
 authors = ["James Xu-Johnson"]
 license = ""

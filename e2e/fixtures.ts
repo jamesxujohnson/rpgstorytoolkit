@@ -17,11 +17,12 @@ export const test = base.extend<{ sb: FakeSupabase; errors: string[] }>({
     await use(sb);
   }, { auto: true }] as any,
   // Uncaught page errors fail the test (checked in afterEach below).
-  errors: async ({ page }, use) => {
+  // Auto, or it would only start listening once afterEach asks for it.
+  errors: [async ({ page }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e?.stack || e)));
     await use(errors);
-  },
+  }, { auto: true }],
 });
 
 test.afterEach(async ({ errors }) => {
