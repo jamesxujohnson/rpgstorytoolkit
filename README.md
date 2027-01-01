@@ -55,7 +55,8 @@ commercial service (see [License](#license)).
   and the hidden words never leave your project.
 - **AI assistants**: an MCP server lets Claude and other MCP apps read and edit
   a project with the app's own rules, so links and IDs stay intact. Free with
-  the desktop app, part of Pro on the web. Setup and the full tool list:
+  the desktop app; on the web, free accounts get 50 requests a month and Pro has
+  no limit. Setup and the full tool list:
   [mcp-server/README.md](mcp-server/README.md).
 
 ## What it looks like

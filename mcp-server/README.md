@@ -13,7 +13,7 @@ RPG Story Toolkit keeps a game's story documents, tables of records (characters,
 
 ### Web projects (remote)
 
-Endpoint: `https://app.rpgstorytoolkit.com/mcp` (Streamable HTTP, sign-in with OAuth). Connecting to web projects is part of Pro.
+Endpoint: `https://app.rpgstorytoolkit.com/mcp` (Streamable HTTP, sign-in with OAuth). Free accounts get 50 requests a month on their web project; Pro has no limit.
 
 - **Claude**: Settings → Connectors → Add custom connector, then paste the address. RPG Story Toolkit is also in Claude's connector directory.
 - **ChatGPT**: Plugins → + → Add custom MCP server, then paste it as the Server URL with OAuth.
