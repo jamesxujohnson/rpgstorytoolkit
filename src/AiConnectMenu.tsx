@@ -1,7 +1,7 @@
 // Top-bar "Connect your AI" menu: a short way in to the MCP server for the two big
 // AI apps, with the setup steps right in the menu. The full dialog (AiConnectDialog:
 // Claude Code / Cursor, connected apps) stays one click away.
-// Web: the remote MCP URL (Pro). Desktop: the free Claude Desktop extension; ChatGPT
+// Web: the remote MCP URL (free accounts get 50 requests a month). Desktop: the free Claude Desktop extension; ChatGPT
 // can't reach local files, so it goes through the project's synced web copy.
 import React, { useEffect, useRef, useState } from "react";
 import { useLang } from "./i18n";
@@ -71,7 +71,7 @@ const CopyAddress: React.FC = () => {
 
 /**
  * Polls who's connected. `load` returns the raw records (desktop: the MCP server's
- * files; web: the user's auth metadata) or undefined when there's nothing to check.
+ * files; web: the user's ai_presence row) or undefined when there's nothing to check.
  */
 function useAiPresence(load: (() => Promise<unknown>) | undefined, platform: "desktop" | "web", open: boolean): AiPresence[] {
   const [raw, setRaw] = useState<unknown>(undefined);
@@ -160,7 +160,7 @@ export const AiConnectMenu: React.FC<{
   onUpgrade: () => void;
   onSyncToWeb: () => void;
   onMore: () => void;
-  /** Raw "who's connected" records; leave out when there's nothing to check (web guests / free). */
+  /** Raw "who's connected" records; leave out when there's nothing to check (web guests). */
   loadPresence?: () => Promise<unknown>;
   /** Bump to open the menu from elsewhere (the first-steps card). */
   openNonce?: number;
@@ -214,8 +214,8 @@ export const AiConnectMenu: React.FC<{
     openExternal(url);
   };
 
-  const webNeedsPro = !isPro; // the remote MCP is Pro (desktop's local one is free)
-  const proNote = webNeedsPro && (
+  // Web: free accounts get a monthly allowance, Pro is unlimited (desktop's local one is free).
+  const proNote = !isPro && (
     <div className="aim-pro">
       <span>{t("aim.proNote")}</span>
       <button type="button" className="aim-btn is-primary" onClick={() => { close(); onUpgrade(); }}>{t("profile.upgradePro")}</button>
@@ -316,8 +316,7 @@ export const AiConnectMenu: React.FC<{
         </span>
       ) : (
         <>
-          {!isDesktop && webNeedsPro && <span className="app-menu-badge">Pro</span>}
-          {isDesktop && which === "claude" && <span className="app-menu-badge is-free">{t("aim.free")}</span>}
+          {(isDesktop ? which === "claude" : !isPro) && <span className="app-menu-badge is-free">{t("aim.free")}</span>}
         </>
       )}
       <UiIcon name="chevronRight" size={14} className="flip-rtl aim-row-chev" />

@@ -5,11 +5,12 @@
 // user approves the connection on the app's /oauth/consent page. Requests carry the
 // user's Supabase access token, so every read and write goes through the same row-level
 // security as the app. The tools are the shared ones in src/mcp (same as the desktop
-// app's local server). Using them needs Pro (web data costs money; the desktop app's
-// local MCP is free). Stateless Streamable HTTP: JSON responses, no SSE stream.
+// app's local server). Free accounts get 50 requests a month, Pro is unlimited (web data
+// costs money; the desktop app's local MCP is free). Stateless Streamable HTTP: JSON responses, no SSE stream.
 import { ConflictError, handleRpc, type LoadedProject, type ProjectInfo, type ProjectStore } from "../src/mcp/protocol";
 import { ToolError } from "../src/mcp/tools";
 import type { Project } from "../src/types";
+import { FREE_AI_REQUESTS, FREE_DOC_LIMIT, ownDocCount } from "../src/planLimits";
 import { nextWebPresence, tokenClientId, type PresenceEvent } from "../src/aiPresence";
 
 export const config = { runtime: "edge" };
@@ -37,10 +38,11 @@ const unauthorized = (why: string) =>
     "www-authenticate": `Bearer resource_metadata="${RESOURCE_METADATA}", scope="${SCOPES}", error="invalid_token", error_description="${why.replace(/"/g, "'")}"`,
   });
 
-function makeStore(base: string, anonKey: string, token: string, userId: string): ProjectStore {
+export function makeStore(base: string, anonKey: string, token: string, userId: string): ProjectStore {
   const headers = { apikey: anonKey, authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" };
   const rest = (path: string, init?: RequestInit) => fetch(`${base}/rest/v1/${path}`, { ...init, headers: { ...headers, ...(init?.headers ?? {}) } });
-  let proChecked = false;
+  let pro = false;
+  let left: number | null = null;
 
   const list = async (): Promise<ProjectInfo[]> => {
     const r = await rest(`projects?user_id=eq.${encodeURIComponent(userId)}&select=id,name,updated_at&order=updated_at.desc`);
@@ -51,18 +53,31 @@ function makeStore(base: string, anonKey: string, token: string, userId: string)
   return {
     platform: "web",
 
+    // Pro is unlimited; a free account gets FREE_AI_REQUESTS a month, counted in the
+    // database (use_ai_request, supabase/sql/ai_usage.sql).
     async beforeCall() {
-      if (proChecked) return;
-      const r = await rest(`profiles?id=eq.${encodeURIComponent(userId)}&select=is_pro`);
-      const row = r.ok ? ((await r.json()) as any[])[0] : null;
-      if (!row?.is_pro) {
+      left = null;
+      if (pro) return;
+      const r = await rest("rpc/use_ai_request", { method: "POST", body: "{}" });
+      if (!r.ok) throw new Error("Couldn't check your plan. Try again in a moment.");
+      const use = (await r.json()) as { pro?: boolean; allowed?: boolean; used?: number; limit?: number };
+      pro = !!use.pro;
+      if (pro) return;
+      const limit = use.limit ?? FREE_AI_REQUESTS;
+      if (!use.allowed) {
         throw new ToolError(
-          "Connecting an AI assistant to your web projects is part of RPG Story Toolkit Pro ($5/month or $50/year): " +
-            `${APP}/?upgrade=1. The desktop app's local connection is free (File > Connect an AI assistant).`
+          `You've used this month's ${limit} free AI requests. They reset on the 1st (UTC). ` +
+            `RPG Story Toolkit Pro ($5/month or $50/year) has no limit: ${APP}/?upgrade=1. ` +
+            "The desktop app's local connection is free (File > Connect an AI assistant)."
         );
       }
-      proChecked = true;
+      left = limit - (use.used ?? 0);
     },
+
+    note: () =>
+      left !== null && left <= 10
+        ? `(Free plan: ${left} AI ${left === 1 ? "request" : "requests"} left this month. Pro has no limit: ${APP}/?upgrade=1)`
+        : null,
 
     listProjects: list,
 
@@ -79,6 +94,10 @@ function makeStore(base: string, anonKey: string, token: string, userId: string)
     },
 
     async save(loaded: LoadedProject, next: Project) {
+      // The app's free document limit holds here too (never for edits to what's there).
+      if (!pro && ownDocCount(next) > Math.max(FREE_DOC_LIMIT, ownDocCount(loaded.project))) {
+        throw new ToolError(`The free plan holds ${FREE_DOC_LIMIT} documents, so this one wasn't added. Edit an existing document, or upgrade to Pro: ${APP}/?upgrade=1.`);
+      }
       // Only if nobody changed the row since we read it (the app, another device): else redo.
       const q = `projects?id=eq.${encodeURIComponent(loaded.info.id)}${loaded.version ? `&updated_at=eq.${encodeURIComponent(loaded.version)}` : ""}`;
       const r = await rest(q, {

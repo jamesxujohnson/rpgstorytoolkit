@@ -174,6 +174,7 @@ import type { RmChange, RmConflict } from "./rmDatabase";
 import { writeGameFiles, type VaultFs } from "./platform/vaultFiles";
 import { createStarterProject, type StarterAnswers } from "./platform/starterProject";
 import { isSeedDocTitle } from "./platform/seedText";
+import { FREE_DOC_LIMIT, ownDocCount } from "./planLimits";
 import { getPersona, setPersona, experienceFor, type PersonaId } from "./persona";
 import { track, trackFeature, trackFirstLink } from "./analytics";
 import { helpArticleForEngine, type HelpAction } from "./help/helpContent";
@@ -242,22 +243,6 @@ const archiveActiveWorldMap = (p: Project): { worldMaps: WorldMapEntry[]; active
 };
 
 
-// Free (non-Pro) plan: number of documents allowed before Pro/account is required.
-const FREE_DOC_LIMIT = 3;
-// Documents the user wrote themselves. The welcome flow's and the example's own
-// documents don't count toward the free limit (they used to fill 2 of the 3 slots).
-// At most the example's two documents are let off (one per title), so renaming
-// new documents to "Getting started" can't get round the limit.
-const ownDocCount = (p: Project | null | undefined) => {
-  const docs = p?.documents ?? [];
-  // Older projects' example docs have no `starter` flag, so they're known by title.
-  const seenSeed = new Set<string>(docs.filter((d) => d.starter && isSeedDocTitle(d.title)).map((d) => d.title));
-  return docs.filter((d) => {
-    if (d.starter) return false;
-    if (seenSeed.size < 2 && isSeedDocTitle(d.title) && !seenSeed.has(d.title)) { seenSeed.add(d.title); return false; }
-    return true;
-  }).length;
-};
 // Desktop has no account to make, so its first-steps card leaves that step out.
 const DESKTOP_FIRST_STEPS: FirstStepId[] = FIRST_STEPS.filter((s) => s !== "account");
 // An untouched example project (what a brand-new guest gets): safe to replace with
@@ -13715,7 +13700,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
           loadPresence={
             isDesktop
               ? readAiPresenceFiles
-              : profile?.is_pro
+              : !isGuest && userId
                 ? () => loadWebAiPresence()
                 : undefined
           }

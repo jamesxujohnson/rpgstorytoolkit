@@ -48,6 +48,8 @@ export class FakeSupabase {
     identities: [],
     created_at: "2026-12-01T00:00:00Z",
   };
+  // AI apps the user has connected (Supabase OAuth grants).
+  oauthGrants: Array<{ client: { id: string; name: string }; scopes: string[]; granted_at: string }> = [];
   private seq = 0;
   // The `referrals` edge function ("Invite a game dev").
   referral = { code: "ABCD2345", invited: 0, waiting: 0, earned: 0, max: 10, freeUntil: null as string | null, creditCents: 0, invitedBy: false };
@@ -111,6 +113,7 @@ export class FakeSupabase {
 
     // ── Auth ──
     if (path.startsWith("/auth/v1/")) {
+      if (path.endsWith("/user/oauth/grants")) return this.json(route, 200, this.oauthGrants);
       if (path.endsWith("/user")) return this.json(route, 200, this.user);
       if (path.endsWith("/logout")) return this.json(route, 204, undefined);
       return this.json(route, 200, this.session()); // signup (anonymous), token refresh, …

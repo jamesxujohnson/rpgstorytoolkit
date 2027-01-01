@@ -29,8 +29,10 @@ export interface ProjectStore {
   load(ref?: string): Promise<LoadedProject>;
   // Write the edited project. Throw ConflictError if it changed since `loaded` was read.
   save(loaded: LoadedProject, project: Project, summary: string): Promise<void>;
-  // Optional gate run before every tool call (web: Pro check). Throw ToolError to refuse.
+  // Optional gate run before every tool call (web: plan check). Throw ToolError to refuse.
   beforeCall?(toolName: string): Promise<void>;
+  // Optional line added to a successful result (web: few free requests left).
+  note?(): string | null;
   // Optional: told who connected (MCP initialize) and which tools were called, for the
   // app's "Your assistant is connected" status (see src/aiPresence.ts).
   onClient?(info: { name: string; version?: string }): void;
@@ -120,7 +122,10 @@ export async function handleRpc(msg: Rpc, store: ProjectStore): Promise<object |
         const name = String(msg.params?.name ?? "");
         store.onTool?.(name.slice(0, 60));
         try {
-          return ok(msg.id, await callTool(store, name, msg.params?.arguments ?? {}));
+          const res = await callTool(store, name, msg.params?.arguments ?? {});
+          const note = store.note?.();
+          if (note) res.content.push({ type: "text", text: note });
+          return ok(msg.id, res);
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
           return ok(msg.id, textResult(e instanceof ToolError ? message : `Error: ${message}`, true));

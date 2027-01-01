@@ -194,7 +194,7 @@ const pt: Record<string, HelpArticleText> = {
       ] },
       { list: [
         "**Desktop:** grátis. O Claude Desktop instala com um clique uma extensão que trabalha nos seus projetos locais.",
-        "**Web:** Pro. Adicione o endereço do conector mostrado no menu ao seu app de IA e faça login.",
+        "**Web:** contas gratuitas têm 50 solicitações de IA por mês (cada consulta ou edição conta como uma); no Pro não há limite. Adicione o endereço do conector mostrado no menu ao seu app de IA e faça login.",
         "Antes de a IA editar, um backup do projeto é salvo.",
       ] },
     ],

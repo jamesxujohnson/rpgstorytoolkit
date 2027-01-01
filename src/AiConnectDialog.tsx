@@ -1,6 +1,6 @@
 // File > Connect an AI assistant: how to connect Claude (or any MCP app) to this project.
 // Desktop: the free local MCP server (mcp-server/), as a Claude Desktop extension or a
-// server file for Claude Code / Cursor. Web: the remote MCP URL (api/mcp.ts, Pro), plus
+// server file for Claude Code / Cursor. Web: the remote MCP URL (api/mcp.ts, 50 requests a month on the free plan), plus
 // the list of connected apps with Disconnect.
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";

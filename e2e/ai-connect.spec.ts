@@ -2,7 +2,7 @@ import { test, expect, openApp } from "./fixtures";
 import { installFakeTauri } from "./fakeTauri";
 
 // Top-bar "Connect your AI" menu: Claude / ChatGPT setup steps in the menu, the full
-// dialog one click away. Web connections are Pro; desktop's Claude extension is free.
+// dialog one click away. Web: free accounts get an allowance, Pro is unlimited; desktop's Claude extension is free.
 
 test("web: guests are asked to make an account before the setup steps", async ({ page }) => {
   await openApp(page);
@@ -22,7 +22,7 @@ test("web: Pro sees the connector address and steps for Claude and ChatGPT", asy
   await expect(claude).toContainText("https://app.rpgstorytoolkit.com/mcp");
   await expect(claude).toContainText("Add custom connector");
   await expect(claude.getByRole("button", { name: /Open Claude settings/ })).toBeVisible();
-  await expect(claude).not.toContainText("part of Pro");
+  await expect(claude).not.toContainText("Free accounts");
 
   await page.getByRole("button", { name: "Back" }).click();
   await page.getByRole("menuitem", { name: /ChatGPT/ }).first().click();
@@ -42,7 +42,7 @@ test("web: a free account sees the steps with an upgrade note", async ({ page, s
   await openApp(page);
   await page.getByTestId("ai-connect-btn").click();
   await page.getByRole("menuitem", { name: /ChatGPT/ }).first().click();
-  await expect(page.getByTestId("aim-detail-chatgpt")).toContainText("Connecting to web projects is part of Pro.");
+  await expect(page.getByTestId("aim-detail-chatgpt")).toContainText("Free accounts get 50 AI requests a month.");
 });
 
 test("desktop: Claude is free through the extension; ChatGPT asks to sync first", async ({ page }) => {
@@ -81,6 +81,17 @@ test("web: shows that Claude is connected, and when it was last used", async ({ 
   await expect(status).toContainText("Claude · last used just now");
   await expect(page.getByRole("menuitem", { name: /Claude/ }).first()).toContainText("Connected");
   await expect(page.getByRole("menuitem", { name: /ChatGPT/ }).first()).not.toContainText("Connected");
+});
+
+// An app that was connected before doesn't introduce itself again; free accounts see it too.
+test("web: an app without a name gets it from the connected apps", async ({ page, sb }) => {
+  sb.signInAsFree();
+  const now = new Date().toISOString();
+  sb.oauthGrants = [{ client: { id: "cid", name: "Claude" }, scopes: ["email"], granted_at: now }];
+  sb.tables.ai_presence = [{ user_id: sb.user.id, apps: { cid: { client: "", clientId: "cid", seenAt: now, toolAt: now } } }];
+  await openApp(page);
+  await page.getByTestId("ai-connect-btn").click();
+  await expect(page.getByTestId("aim-status")).toContainText("Claude · last used just now");
 });
 
 test("web: an app used a while ago is set up but not live", async ({ page, sb }) => {

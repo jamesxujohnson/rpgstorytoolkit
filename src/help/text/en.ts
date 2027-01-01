@@ -195,7 +195,7 @@ const en: Record<string, HelpArticleText> = {
       ] },
       { list: [
         "**Desktop:** free. Claude Desktop installs a one-click extension that works on your local projects.",
-        "**Web:** Pro. Add the connector address shown in the menu to your AI app and sign in.",
+        "**Web:** free accounts get 50 AI requests a month (each look-up or edit counts as one); Pro has no limit. Add the connector address shown in the menu to your AI app and sign in.",
         "Before AI edits, a backup of the project is saved.",
       ] },
     ],

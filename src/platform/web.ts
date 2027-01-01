@@ -44,7 +44,15 @@ async function oneTabAtATime<T>(name: string, fn: () => Promise<T>): Promise<T> 
 // Which AI apps are connected through the web MCP endpoint (api/mcp.ts writes it).
 export async function loadWebAiPresence(): Promise<unknown> {
   const { data } = await supabase.from('ai_presence').select('apps').maybeSingle();
-  return data?.apps;
+  const apps = data?.apps as Record<string, { client?: string; clientId?: string }> | undefined;
+  // An app that was already connected doesn't say its name again, so take it from the
+  // user's connected apps.
+  const unnamed = Object.values(apps ?? {}).filter((a) => a && !a.client && a.clientId);
+  if (unnamed.length) {
+    const grants = await supabase.auth.oauth.listGrants().then((r) => r.data ?? [], () => []);
+    for (const a of unnamed) a.client = grants.find((g) => g.client.id === a.clientId)?.client.name ?? '';
+  }
+  return apps;
 }
 
 export const webPlatform: Platform = {

@@ -194,7 +194,7 @@ const de: Record<string, HelpArticleText> = {
       ] },
       { list: [
         "**Desktop:** kostenlos. Claude Desktop installiert mit einem Klick eine Erweiterung, die mit deinen lokalen Projekten arbeitet.",
-        "**Web:** Pro. Füg die im Menü angezeigte Connector-Adresse in deiner KI-App hinzu und melde dich an.",
+        "**Web:** Kostenlose Konten haben 50 KI-Anfragen pro Monat (jede Abfrage oder Änderung zählt als eine); mit Pro gibt es kein Limit. Füg die im Menü angezeigte Connector-Adresse in deiner KI-App hinzu und melde dich an.",
         "Bevor die KI etwas ändert, wird eine Sicherung des Projekts gespeichert.",
       ] },
     ],
