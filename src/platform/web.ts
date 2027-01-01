@@ -41,6 +41,12 @@ async function oneTabAtATime<T>(name: string, fn: () => Promise<T>): Promise<T> 
   return (await navigator.locks.request(name, fn)) as T;
 }
 
+// Which AI apps are connected through the web MCP endpoint (api/mcp.ts writes it).
+export async function loadWebAiPresence(): Promise<unknown> {
+  const { data } = await supabase.from('ai_presence').select('apps').maybeSingle();
+  return data?.apps;
+}
+
 export const webPlatform: Platform = {
   async openExternal(url: string): Promise<void> {
     window.open(url, "_blank", "noopener,noreferrer");

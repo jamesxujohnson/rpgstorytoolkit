@@ -98,7 +98,7 @@ import { OpenHereBar, OpenNowLines } from "./OpenHereBar";
 import { editingSid, placeName } from "./openHere";
 import { SyncReview } from "./SyncReview";
 import { addActivity, activityStorageKey, desktopSyncStamp, openReviews, readActivity, resolveReview, syncPillState, type ReviewChoice, type SyncActivity } from "./syncStatus";
-import { webPlatform, getWebRowVersion, setWebRowVersion, fetchWebProjectRow, fetchWebRowUpdatedAt, WebProjectChangedError } from "./platform/web";
+import { webPlatform, loadWebAiPresence, getWebRowVersion, setWebRowVersion, fetchWebProjectRow, fetchWebRowUpdatedAt, WebProjectChangedError } from "./platform/web";
 import { createSeedProject } from "./platform/seedProject";
 import type { ProjectSummary } from "./platform/types";
 import { openTimelineWindow } from "./platform/timelineWindow";
@@ -13716,7 +13716,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
             isDesktop
               ? readAiPresenceFiles
               : profile?.is_pro
-                ? () => supabase.auth.getUser().then((r) => r.data.user?.user_metadata?.rpgst_ai)
+                ? () => loadWebAiPresence()
                 : undefined
           }
         />

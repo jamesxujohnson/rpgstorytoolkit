@@ -6,8 +6,8 @@
 // - Desktop: the local MCP server writes ~/.rpgstorytoolkit/assistants/<client>.json
 //   when an app connects, every 30s while it stays connected (`seenAt`), after each tool
 //   call (`toolAt`), and `closedAt` when the app disconnects.
-// - Web: api/mcp.ts keeps them in the user's auth metadata (`user_metadata.rpgst_ai`,
-//   keyed by the OAuth client id), at most every few minutes per app. The remote server
+// - Web: api/mcp.ts keeps them in the user's `ai_presence` row (`apps`, keyed by the
+//   OAuth client id; supabase/sql/ai_presence.sql), at most every few minutes per app. The remote server
 //   is stateless, so "connected" there means "used in the last 15 minutes".
 
 export interface AiPresenceRecord {
@@ -168,7 +168,7 @@ export function stampPresence(prev: AiPresenceRecord | undefined, ev: PresenceEv
 }
 
 /**
- * Web: the new `user_metadata.rpgst_ai` map after `ev`, or null when there's nothing
+ * Web: the new `ai_presence.apps` map after `ev`, or null when there's nothing
  * worth writing (same app, nothing new, seen less than a few minutes ago).
  */
 export function nextWebPresence(

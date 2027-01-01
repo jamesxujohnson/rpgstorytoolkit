@@ -64,14 +64,14 @@ test("desktop: Claude is free through the extension; ChatGPT asks to sync first"
   await expect(gpt.getByRole("button", { name: /Sync to web/ })).toBeVisible();
 });
 
-// "Your assistant is connected": the web MCP endpoint stamps user_metadata.rpgst_ai, the
+// "Your assistant is connected": the web MCP endpoint stamps the ai_presence table, the
 // desktop server writes ~/.rpgstorytoolkit/assistants/<app>.json; the menu shows them.
 test("web: shows that Claude is connected, and when it was last used", async ({ page, sb }) => {
   sb.signInAsPro();
   const now = new Date().toISOString();
-  (sb.user.user_metadata as any).rpgst_ai = {
+  sb.tables.ai_presence = [{ user_id: sb.user.id, apps: {
     cid: { client: "claude-ai", clientId: "cid", startedAt: now, seenAt: now, toolAt: now, tool: "get_overview" },
-  };
+  } }];
   await openApp(page);
   const btn = page.getByTestId("ai-connect-btn");
   await expect(btn).toContainText("AI connected");
@@ -86,7 +86,7 @@ test("web: shows that Claude is connected, and when it was last used", async ({ 
 test("web: an app used a while ago is set up but not live", async ({ page, sb }) => {
   sb.signInAsPro();
   const then = new Date(Date.now() - 3 * 3600_000).toISOString();
-  (sb.user.user_metadata as any).rpgst_ai = { cid: { client: "claude-ai", seenAt: then, toolAt: then } };
+  sb.tables.ai_presence = [{ user_id: sb.user.id, apps: { cid: { client: "claude-ai", seenAt: then, toolAt: then } } }];
   await openApp(page);
   const btn = page.getByTestId("ai-connect-btn");
   await expect(btn).toContainText("Connect your AI");

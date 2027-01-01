@@ -93,23 +93,28 @@ function makeStore(base: string, anonKey: string, token: string, userId: string)
   };
 }
 
-// Stamps user_metadata.rpgst_ai (at most every few minutes per app). Best effort: a
-// failure here never affects the request. The app reads it with auth.getUser().
-async function notePresence(base: string, anonKey: string, token: string, current: unknown, ev: PresenceEvent): Promise<void> {
-  const next = nextWebPresence(current, ev);
-  if (!next) return;
+// Stamps the user's public.ai_presence row (at most every few minutes per app). Best
+// effort: a failure here never affects the request. The app reads the same row. (Not auth
+// metadata: Supabase refuses PUT /auth/v1/user for OAuth access tokens.)
+export async function notePresence(base: string, anonKey: string, token: string, userId: string, ev: PresenceEvent): Promise<void> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 2500);
+  const headers = { apikey: anonKey, authorization: `Bearer ${token}`, "content-type": "application/json" };
   try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 2500);
-    await fetch(`${base}/auth/v1/user`, {
-      method: "PUT",
-      headers: { apikey: anonKey, authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ data: { rpgst_ai: next } }),
+    const r = await fetch(`${base}/rest/v1/ai_presence?user_id=eq.${encodeURIComponent(userId)}&select=apps`, { headers, signal: ctl.signal });
+    if (!r.ok) return;
+    const next = nextWebPresence(((await r.json()) as any[])[0]?.apps, ev);
+    if (!next) return;
+    await fetch(`${base}/rest/v1/ai_presence?on_conflict=user_id`, {
+      method: "POST",
+      headers: { ...headers, prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ user_id: userId, apps: next, updated_at: new Date().toISOString() }),
       signal: ctl.signal,
     });
-    clearTimeout(timer);
   } catch {
     /* ignore */
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -128,7 +133,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   const u = await fetch(`${base}/auth/v1/user`, { headers: { apikey: anonKey, authorization: `Bearer ${token}` } }).catch(() => null);
   if (!u || !u.ok) return unauthorized("Your sign-in has expired. Reconnect to RPG Story Toolkit.");
-  const user = (await u.json()) as { id?: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> };
+  const user = (await u.json()) as { id?: string; is_anonymous?: boolean };
   if (!user?.id) return unauthorized("Sign in to RPG Story Toolkit to connect.");
   if (user.is_anonymous) return unauthorized("Create an RPG Story Toolkit account to connect.");
 
@@ -156,6 +161,6 @@ export default async function handler(req: Request): Promise<Response> {
   } else {
     out = await handleRpc(body, store);
   }
-  await notePresence(base, anonKey, token, user.user_metadata?.rpgst_ai, ev);
+  await notePresence(base, anonKey, token, user.id, ev);
   return out ? json(out) : new Response(null, { status: 202, headers: CORS });
 }
