@@ -138,3 +138,21 @@ test("desktop app and browser: the browser takes over, the desktop follows and c
   if (EN) await expect(bar(web)).toContainText(/desktop app/i);
   await shot(web, "04-web-viewing");
 });
+
+// Opening the confirmation email signs in two tabs at once. Only one starter project.
+test("two tabs opened at once on a new account make one project", async ({ page, context, sb }) => {
+  sb.signInAsFree();
+  // Each tab's first look finds no project, and waits for the other tab's first look.
+  const looked = new Set<Page>();
+  await context.route("**/rest/v1/projects?**", async (route) => {
+    const from = route.request().frame().page();
+    if (route.request().method() !== "GET" || looked.has(from)) return route.fallback();
+    looked.add(from);
+    await expect.poll(() => looked.size, { timeout: 15_000 }).toBe(2);
+    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" });
+  });
+  const tab2 = await context.newPage();
+  await Promise.all([open(page), open(tab2)]);
+  expect(looked.size).toBe(2);
+  expect(sb.tables.projects).toHaveLength(1);
+});

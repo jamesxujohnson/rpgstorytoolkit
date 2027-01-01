@@ -34,6 +34,13 @@ export async function fetchWebRowUpdatedAt(rowId: string): Promise<string | null
   return (data?.updated_at as string | undefined) ?? null;
 }
 
+// Runs `fn` while no other tab of this browser runs it under the same name (Web Locks;
+// without them it just runs).
+async function oneTabAtATime<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  if (!navigator.locks) return fn();
+  return (await navigator.locks.request(name, fn)) as T;
+}
+
 export const webPlatform: Platform = {
   async openExternal(url: string): Promise<void> {
     window.open(url, "_blank", "noopener,noreferrer");
@@ -89,16 +96,26 @@ export const webPlatform: Platform = {
       data = res.data ?? null;
     }
 
-    // First-ever load for this user: seed a starter project.
-    if (!data) {
+    // First-ever load for this user: seed a starter project. One tab at a time: opening
+    // the confirmation email signs in two tabs at once (the link's and the sign-up one),
+    // and both used to seed, leaving a new account with two projects.
+    if (!data) data = await oneTabAtATime(`rpgst-seed-${userId}`, async () => {
+      const again = await supabase
+        .from('projects')
+        .select('id, name, data, updated_at')
+        .eq('user_id', userId)
+        .order('created_at')
+        .limit(1)
+        .maybeSingle();
+      if (again.data) return again.data;
       const fresh = blankProject();
       const { data: inserted } = await supabase
         .from('projects')
         .insert({ user_id: userId, name: fresh.name, data: fresh })
         .select('id, name, data, updated_at')
         .single();
-      data = inserted;
-    }
+      return inserted;
+    });
 
     if (!data) return null;
     setWebRowVersion(data.id, data.updated_at);
