@@ -1558,12 +1558,14 @@ th:hover .wv-btn.is-shown, th .wv-btn.is-shown:focus-visible, th .wv-btn.is-show
 .wf{--wf-ac:#4f8cff;--wf-gold:#e8b45a;--wf-ease:cubic-bezier(.2,.8,.2,1);position:fixed;inset:0;z-index:4000;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:auto;color:#ececf0;
   background:radial-gradient(1200px 700px at 15% 0%,#16203a 0%,transparent 60%),radial-gradient(900px 600px at 100% 100%,#2a1a10 0%,transparent 55%),#0d0d10;
   font-size:15px;line-height:1.5;animation:wf-fade .45s ease both}
+/* A first visit: nothing to fade in from, the splash was there a moment ago. */
+.wf.is-first{animation:none}
 .wf.is-one{grid-template-columns:1fr}
 @keyframes wf-fade{from{opacity:0}}
 .wf-embers{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 .wf-embers i{position:absolute;bottom:-10px;width:3px;height:3px;border-radius:50%;background:var(--wf-gold);box-shadow:0 0 8px 2px #e8b45a88;opacity:0;animation:wf-rise linear infinite}
 @keyframes wf-rise{0%{transform:translate(0,0);opacity:0}10%{opacity:.75}100%{transform:translate(40px,-105vh);opacity:0}}
-.wf-left{position:relative;display:flex;flex-direction:column;justify-content:center;padding:96px 72px 56px;max-width:640px;width:100%;margin-inline:auto;min-height:100%;box-sizing:border-box}
+.wf-left{position:relative;display:flex;flex-direction:column;justify-content:center;padding:96px 72px 56px;max-width:640px;width:100%;margin-inline:auto;height:max-content;min-height:100%;align-self:start;box-sizing:border-box}
 .wf.is-one .wf-left{max-width:740px}
 .wf-top{position:absolute;top:28px;inset-inline:72px;display:flex;align-items:center;gap:12px}
 .wf-top img{width:28px;height:28px;image-rendering:pixelated}.wf-top b{font-size:14px;letter-spacing:.2px}
@@ -1603,7 +1605,7 @@ th:hover .wv-btn.is-shown, th .wv-btn.is-shown:focus-visible, th .wv-btn.is-show
 .wf-ghost{background:transparent;color:#a9a9b3}.wf-ghost:hover{color:#fff}
 .wf-btn:focus-visible{outline:none;box-shadow:0 0 0 3px #4f8cff66}
 /* live preview */
-.wf-right{position:relative;display:flex;align-items:center;justify-content:center;padding:48px;animation:wf-in .8s cubic-bezier(.2,.8,.2,1) both .15s}
+.wf-right{position:sticky;top:0;height:100vh;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:48px;animation:wf-in .8s cubic-bezier(.2,.8,.2,1) both .15s}
 .wf-pv{width:100%;max-width:560px;height:520px;border-radius:16px;background:#141416;border:1px solid #ffffff14;box-shadow:0 40px 120px -30px #000,0 0 0 1px #00000066;display:grid;grid-template-columns:190px 1fr;overflow:hidden;transform:perspective(1400px) rotateY(-7deg) rotateX(2deg);animation:wf-float 7s ease-in-out infinite}
 [dir="rtl"] .wf-pv{transform:perspective(1400px) rotateY(7deg) rotateX(2deg)}
 @keyframes wf-float{50%{transform:perspective(1400px) rotateY(-5deg) rotateX(1deg) translateY(-6px)}}
@@ -1643,6 +1645,25 @@ th:hover .wv-btn.is-shown, th .wv-btn.is-shown:focus-visible, th .wv-btn.is-show
   .wf-top{top:22px;inset-inline:22px}
   .wf-h1{font-size:30px}.wf-grid,.wf-two{grid-template-columns:1fr}
   .wf-two{gap:0}
+}
+
+/* Laptop screens (about 650px of page height): every step fits, buttons included. */
+@media (max-height: 780px) and (min-width: 701px){
+  .wf-left{padding-top:66px;padding-bottom:16px}
+  .wf-top{top:22px}
+  .wf-eyebrow{margin-bottom:8px}
+  .wf-h1{font-size:32px;margin-bottom:8px}
+  .wf-sub{font-size:15px;margin-bottom:16px}
+  .wf-fg{margin-bottom:12px}
+  .wf-label{margin-bottom:6px}
+  .wf-field{padding:9px 13px}
+  .wf-big{font-size:19px;padding:9px 14px}
+  .wf-hint{margin-top:4px}
+  .wf-chips{gap:6px}.wf-chip{padding:5px 12px}
+  .wf-card{padding:11px 14px}
+  .wf-alt{margin-top:18px;padding-top:14px}
+  .wf-row{margin-top:14px}
+  .wf-btn{padding:10px 20px}
 }
 
 /* ═══════════ First steps card + coach tips (FirstSteps.tsx) ═══════════ */
@@ -3074,3 +3095,19 @@ label.imp-row, .imp-hit { cursor: pointer; }
   .imp-row:has(.imp-hit) { flex-wrap: wrap; }
   .imp-limit { flex-direction: column; align-items: flex-start; }
 }
+
+/* ═══════════ Screens fetched on demand (lazyScreen.tsx) ═══════════ */
+.ls-wait,.ls-fail{display:grid;place-items:center;width:100%;height:100%;min-height:120px;box-sizing:border-box}
+.ls-wait.is-dialog,.ls-fail.is-dialog{position:fixed;inset:0;z-index:3900;height:auto}
+.ls-wait.is-dialog{pointer-events:none}
+.ls-fail.is-dialog{background:#0008}
+.ls-wait i{width:22px;height:22px;border-radius:50%;border:2px solid var(--border-2);border-top-color:var(--accent);animation:ls-spin .8s linear infinite,ls-late .2s .4s both}
+@keyframes ls-spin{to{transform:rotate(360deg)}}
+@keyframes ls-late{from{opacity:0}}
+.ls-card{max-width:400px;margin:16px;padding:18px 20px;border-radius:12px;background:var(--bg-elevated);border:1px solid var(--border-2);color:var(--text);font-size:14px;line-height:1.5}
+.ls-card p{margin:0 0 14px}
+.ls-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.ls-btn{padding:7px 13px;border-radius:8px;border:1px solid var(--border-2);background:transparent;color:var(--text);font-size:13px;cursor:pointer}
+.ls-btn:hover{background:var(--bg-hover)}
+.ls-btn.is-main{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-reduced-motion: reduce){.ls-wait i{animation-duration:2.4s,.2s}}

@@ -10,7 +10,8 @@
 import React from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
-import { useLang, LanguageSelect } from "./i18n";
+import { addStrings, useLang, LanguageSelect } from "./i18n";
+import { AFF_TEXT } from "./affiliateText";
 import { track } from "./analytics";
 import {
   affiliateCall,
@@ -33,6 +34,8 @@ import {
   AFFILIATE_HOLD_DAYS,
   AFFILIATE_MIN_PAYOUT,
 } from "./affiliateRules";
+
+addStrings(AFF_TEXT);
 
 const YEARLY_USD = 50;
 const RATE_PCT = AFFILIATE_DEFAULT_RATE_BPS / 100;

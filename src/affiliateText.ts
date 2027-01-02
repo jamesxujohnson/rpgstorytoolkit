@@ -1,5 +1,5 @@
 // Strings for the affiliate programme page (src/AffiliatesPage.tsx), one
-// dictionary per app language, merged into the main dictionaries in i18n.tsx.
+// dictionary per app language. The page adds them to t() itself (addStrings).
 // Placeholders in {braces} are filled in by the page.
 
 type Dict = Record<string, string>;

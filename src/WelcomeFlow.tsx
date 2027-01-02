@@ -204,7 +204,7 @@ export const WelcomeFlow: React.FC<{
   );
 
   return (
-    <div className={"wf" + (step === 1 ? " is-one" : "")} data-testid="welcome-flow" role="dialog" aria-modal="true" aria-label={t("wf.title1")}>
+    <div className={"wf" + (step === 1 ? " is-one" : "") + (mode === "first" ? " is-first" : "")} data-testid="welcome-flow" role="dialog" aria-modal="true" aria-label={t("wf.title1")}>
       <Embers />
       <div className="wf-left" key={step}>
         {top}

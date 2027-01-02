@@ -1,5 +1,12 @@
 // Getting files out of a file picker or a drop, folders included (File → Import files…).
-import { isIgnoredPath, MAX_IMPORT_FILES, type RawFile } from "./importFiles";
+// Kept here, not in importFiles.ts: this file is in the first download, that one isn't.
+import type { RawFile } from "./importFiles";
+
+export const MAX_IMPORT_FILES = 300;
+
+/** Hidden files and tool folders inside a dropped folder (.obsidian, .git…). */
+export const isIgnoredPath = (path: string) =>
+  path.split("/").some((p) => p.startsWith(".") || p === "node_modules" || p === "__MACOSX" || p === "Thumbs.db" || p.startsWith("~$"));
 
 const toRaw = (file: File, path: string): RawFile => ({ path, size: file.size, bytes: async () => new Uint8Array(await file.arrayBuffer()) });
 

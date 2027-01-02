@@ -47,12 +47,9 @@ import { AssetGallery, AssetViewer, AssetStack, AssetThumb } from "./AssetViewer
 import { Modal } from "./Modal";
 import { QuickOpen, type QuickItem } from "./QuickOpen";
 import type { TextHit, TextTarget } from "./projectSearch";
-import { AssetBrowser } from "./AssetBrowser";
-import { AiConnectDialog } from "./AiConnectDialog";
 import { LaunchChip } from "./LaunchChip";
 import { AiConnectMenu } from "./AiConnectMenu";
-import Timeline from "./Timeline";
-import WorldMap from "./WorldMap";
+import { lazyScreen, preloadScreens } from "./lazyScreen";
 import { supabase } from "./supabaseClient";
 import {
   platform,
@@ -122,7 +119,6 @@ import {
   fieldLevelValue,
   DIALOGUE_DATASET_ID,
 } from "./dialogueExport";
-import DatasetView from "./DatasetView";
 import LinkedTextField, { LinkedTextPreview, type LinkableRecord, type LinkedTextChange } from "./editor/LinkedTextField";
 import type { LinkEditorApi } from "./StoryEditor";
 import {
@@ -140,7 +136,6 @@ import {
   ensureFieldValues as ensureDialogueFieldValues,
   summarizeResult,
 } from "./datasetFields";
-import JSZip from "jszip";
 import { buildProjectArchive, readProjectArchive, collectAssetPaths, PROJECT_FILE_EXT } from "./projectTransfer";
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -149,7 +144,6 @@ import { UiIcon, Submenu, type UiIconName } from "./appMenu";
 import { menuKeyNav } from "./menuKeys";
 import { buildWikiSnapshot } from "./wiki/wikiSnapshot";
 import { cleanAppearance, type WikiAppearance } from "./wiki/appearance";
-import { WikiAppearanceControls, WikiPreviewOverlay } from "./wiki/WikiAppearanceEditor";
 import { WikiStatusLine, WikiStatusPill } from "./wiki/WikiStatusPill";
 import { wikiStatus } from "./wiki/wikiStatus";
 import { redactForWiki } from "./wiki/redact";
@@ -165,10 +159,10 @@ import { PersonaPrompt } from "./PersonaPrompt";
 import { WelcomeFlow } from "./WelcomeFlow";
 import { FirstStepsCard, CoachTips, FIRST_STEPS, type FirstStepId } from "./FirstSteps";
 import { StartOverDialog, GuideDialog, type StartOverChoice } from "./StartOverDialog";
-import { ImportDialog, planTable, type ImportChoice } from "./ImportDialog";
-import { buildImportedDoc, MAX_IMPORT_FILES, newTableSchema, readImportFiles, recordFinder, type ImportItem, type RawFile } from "./importFiles";
+import type { ImportChoice, ImportTools } from "./ImportDialog";
+import type { ImportItem, RawFile } from "./importFiles";
 import { droppedFiles } from "./importDrop";
-import { EngineFilesDialog, type DetectedEngine } from "./EngineFilesDialog";
+import type { DetectedEngine } from "./EngineFilesDialog";
 import { cleanEngineFormats, resolveFormats } from "./engineFormats";
 import type { RmChange, RmConflict } from "./rmDatabase";
 import { writeGameFiles, type VaultFs } from "./platform/vaultFiles";
@@ -178,9 +172,21 @@ import { FREE_DOC_LIMIT, ownDocCount } from "./planLimits";
 import { getPersona, setPersona, experienceFor, type PersonaId } from "./persona";
 import { track, trackFeature, trackFirstLink } from "./analytics";
 import { helpArticleForEngine, type HelpAction } from "./help/helpContent";
-const HelpCenter = React.lazy(() => import("./HelpCenter"));
+// Screens that open on demand are their own downloads, so the editor is on screen
+// sooner. Once the project is open the rest is fetched in the background
+// (preloadScreens), so opening one doesn't wait and still works offline.
+const Timeline = lazyScreen(() => import("./Timeline"), (m) => m.default);
+const WorldMap = lazyScreen(() => import("./WorldMap"), (m) => m.default);
+const DatasetView = lazyScreen(() => import("./DatasetView"), (m) => m.default);
+const AssetBrowser = lazyScreen(() => import("./AssetBrowser"), (m) => m.AssetBrowser);
+const ImportDialog = lazyScreen(() => import("./ImportDialog"), (m) => m.ImportDialog, { dialog: true });
+const EngineFilesDialog = lazyScreen(() => import("./EngineFilesDialog"), (m) => m.EngineFilesDialog, { dialog: true });
+const AiConnectDialog = lazyScreen(() => import("./AiConnectDialog"), (m) => m.AiConnectDialog, { dialog: true });
+const ReferralDialog = lazyScreen(() => import("./ReferralDialog"), (m) => m.ReferralDialog, { dialog: true });
+const HelpCenter = lazyScreen(() => import("./HelpCenter"), (m) => m.default, { dialog: true });
+const WikiAppearanceControls = lazyScreen(() => import("./wiki/WikiAppearanceEditor"), (m) => m.WikiAppearanceControls);
+const WikiPreviewOverlay = lazyScreen(() => import("./wiki/WikiAppearanceEditor"), (m) => m.WikiPreviewOverlay, { dialog: true });
 const SUPPORT_EMAIL = "hello@rpgstorytoolkit.com";
-import { ReferralDialog } from "./ReferralDialog";
 import { claimPendingReferral, fetchReferralStats } from "./referral";
 import { claimPendingAffiliate } from "./affiliate";
 
@@ -1365,7 +1371,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
   // Desktop: set right before a brand-new project folder is loaded (launcher Create /
   // File → Create new project), so its example content gets the welcome every time.
   const justCreatedVaultRef = useRef(false);
-  useEffect(() => {
+  // Before the first paint, so the example doesn't flash behind the welcome.
+  useLayoutEffect(() => {
     if (!project) return;
     const justCreated = justCreatedVaultRef.current;
     justCreatedVaultRef.current = false;
@@ -1385,6 +1392,9 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!isDesktop) track("persona_prompt_shown");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
+  // With the project on screen, fetch the other screens while nothing else is going on.
+  const projectOpen = !!project;
+  useEffect(() => (projectOpen ? preloadScreens() : undefined), [projectOpen]);
   const handlePersonaDone = (id: PersonaId | null) => {
     if (typeof window !== "undefined") window.localStorage.setItem("evenstory_persona_asked", "1");
     setPersonaPromptOpen(false);
@@ -1917,6 +1927,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!project || !userId) return;
     trackFeature("export", { what: "assets", format: "zip" });
 
+    const { default: JSZip } = await import("jszip");
     const zip = new JSZip();
     const cols = collectionIds ? project.collections.filter((c) => collectionIds.includes(c.id)) : project.collections;
 
@@ -5553,6 +5564,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       pruneEmptyDirs: async () => {},
     };
     await writeGameFiles(memFs, root, { ...p, engineFormats: f });
+    const { default: JSZip } = await import("jszip");
     const zip = new JSZip();
     for (const [path, content] of files) if (!path.startsWith(".evenstory/")) zip.file(path, content);
     const blob = await zip.generateAsync({ type: "blob" });
@@ -10223,6 +10235,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!project) return;
     trackFeature("export", { what: "tables", format });
 
+    const { default: JSZip } = await import("jszip");
     const zip = new JSZip();
     const cols = collectionIds ? project.collections.filter((c) => collectionIds.includes(c.id)) : project.collections;
 
@@ -10263,6 +10276,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     if (!project) return;
     trackFeature("export", { what: "documents", format });
 
+    const { default: JSZip } = await import("jszip");
     const zip = new JSZip();
     const docs = documentIds ? project.documents.filter((d) => documentIds.includes(d.id)) : project.documents;
 
@@ -10642,6 +10656,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     setImportOpen(true);
     setImportBusy(true);
     try {
+      const { readImportFiles, MAX_IMPORT_FILES } = await import("./importFiles");
       const items = await readImportFiles(files.slice(0, MAX_IMPORT_FILES));
       setImportItems(files.length > MAX_IMPORT_FILES
         ? [...items, { key: "more", file: t("imp.moreFiles").replace("{n}", String(files.length - MAX_IMPORT_FILES)), kind: "skip", reason: "tooMany" }]
@@ -10651,7 +10666,8 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
     }
   };
 
-  const importFiles = (choice: ImportChoice) => {
+  // The window hands over its builders, so adding happens at once (a save right after has it all).
+  const importFiles = (choice: ImportChoice, { buildImportedDoc, newTableSchema, recordFinder, planTable }: ImportTools) => {
     if (viewOnlyRef.current || !projectRef.current) return;
     const stamp = Date.now();
     const undos: (() => void)[] = [];
@@ -12542,15 +12558,13 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
       )}
       {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
       {helpCenter && (
-        <React.Suspense fallback={null}>
-          <HelpCenter
-            initial={helpCenter.id}
-            isDesktop={isDesktop}
-            available={helpActions}
-            onClose={() => setHelpCenter(null)}
-            onAction={runHelpAction}
-          />
-        </React.Suspense>
+        <HelpCenter
+          initial={helpCenter.id}
+          isDesktop={isDesktop}
+          available={helpActions}
+          onClose={() => setHelpCenter(null)}
+          onAction={runHelpAction}
+        />
       )}
 
       {/* What came in from RPG Maker's database (desktop; tables synced into it). */}
@@ -12921,77 +12935,7 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                   </>
                 )}
 
-                {!isDesktop && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFileMenuOpen(false);
-                      createNewWebProject();
-                    }}
-                    role="menuitem" className="app-menu-item"
-                  >
-                    <UiIcon name="plus" />{t("file.newProject")}{!profile?.is_pro && <span className="app-menu-badge">Pro</span>}
-                  </button>
-                )}
-                {!isDesktop && (
-                  <button
-                    type="button"
-                    onClick={() => { setFileMenuOpen(false); setStartOverOpen(true); }}
-                    role="menuitem" className="app-menu-item"
-                    data-testid="file-start-over"
-                  >
-                    <UiIcon name="refresh" />{t("file.startOver")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => { setFileMenuOpen(false); setGuideOpen(true); }}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="help" />{t("file.guide")}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ds = getDatasets(project);
-                    const target = ds.find((d) => d.id === activeDatasetId) ?? ds[0];
-                    setShowDialogueTree(true);
-                    if (target) openDataset(target.id);
-                    setFileMenuOpen(false);
-                  }}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="conditions" />{t("file.conditions")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setFileMenuOpen(false); openEngineFiles(); }}
-                  role="menuitem" className="app-menu-item"
-                  data-testid="menu-engine-files"
-                >
-                  <UiIcon name="code" />{t("file.engineFiles")}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={openReplaceModal}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="replace" />{t("file.replaceText")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    if (!isDesktop && !requireAccount("connect an AI assistant")) return;
-                    setAiConnectOpen(true);
-                  }}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="sparkle" />{t("ai.menu")}{!isDesktop && !profile?.is_pro && <span className="app-menu-badge">Pro</span>}
-                </button>
-
+                {/* Files in and out */}
                 <button
                   type="button"
                   onClick={openImportFiles}
@@ -13000,25 +12944,6 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                 >
                   <UiIcon name="download" />{t("imp.menu")}
                 </button>
-                {/* Portable project transfer (web <-> desktop) */}
-                <button
-                  type="button"
-                  disabled={transferBusy}
-                  onClick={exportProjectArchive}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="upload" />
-                  {transferBusy ? t("file.working") : <><span className="app-menu-label">{t("file.exportProject")}</span><span className="app-menu-hint"><bdi>.{PROJECT_FILE_EXT}</bdi></span></>}
-                </button>
-                <button
-                  type="button"
-                  disabled={transferBusy}
-                  onClick={triggerImportProject}
-                  role="menuitem" className="app-menu-item"
-                >
-                  <UiIcon name="download" />{t("file.importProject")}
-                </button>
-
                 {/* Export submenu */}
                 <Submenu icon="export" label={t("file.export")} open={exportMenuOpen} setOpen={(v) => { setExportMenuOpen(v); if (v) setLangMenuOpen(false); }}>
                   <button
@@ -13088,6 +13013,88 @@ const App: React.FC<{ isGuest?: boolean; onRequestSignup?: () => void }> = ({
                     <UiIcon name="folder" />{t("file.exportAssets")}
                   </button>
                 </Submenu>
+                <button
+                  type="button"
+                  onClick={() => { setFileMenuOpen(false); openEngineFiles(); }}
+                  role="menuitem" className="app-menu-item"
+                  data-testid="menu-engine-files"
+                >
+                  <UiIcon name="code" />{t("file.engineFiles")}
+                </button>
+                <div className="app-menu-sep" role="separator" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ds = getDatasets(project);
+                    const target = ds.find((d) => d.id === activeDatasetId) ?? ds[0];
+                    setShowDialogueTree(true);
+                    if (target) openDataset(target.id);
+                    setFileMenuOpen(false);
+                  }}
+                  role="menuitem" className="app-menu-item"
+                >
+                  <UiIcon name="conditions" />{t("file.conditions")}
+                </button>
+                <button
+                  type="button"
+                  onClick={openReplaceModal}
+                  role="menuitem" className="app-menu-item"
+                >
+                  <UiIcon name="replace" />{t("file.replaceText")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    if (!isDesktop && !requireAccount("connect an AI assistant")) return;
+                    setAiConnectOpen(true);
+                  }}
+                  role="menuitem" className="app-menu-item"
+                >
+                  <UiIcon name="sparkle" />{t("ai.menu")}
+                </button>
+                <div className="app-menu-sep" role="separator" />
+                {/* Whole projects */}
+                {!isDesktop && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      createNewWebProject();
+                    }}
+                    role="menuitem" className="app-menu-item"
+                  >
+                    <UiIcon name="plus" />{t("file.newProject")}{!profile?.is_pro && <span className="app-menu-badge">Pro</span>}
+                  </button>
+                )}
+                {!isDesktop && (
+                  <button
+                    type="button"
+                    onClick={() => { setFileMenuOpen(false); setStartOverOpen(true); }}
+                    role="menuitem" className="app-menu-item"
+                    data-testid="file-start-over"
+                  >
+                    <UiIcon name="refresh" />{t("file.startOver")}
+                  </button>
+                )}
+                {/* Portable project transfer (web <-> desktop) */}
+                <button
+                  type="button"
+                  disabled={transferBusy}
+                  onClick={exportProjectArchive}
+                  role="menuitem" className="app-menu-item"
+                >
+                  <UiIcon name="upload" />
+                  {transferBusy ? t("file.working") : <><span className="app-menu-label">{t("file.exportProject")}</span><span className="app-menu-hint"><bdi>.{PROJECT_FILE_EXT}</bdi></span></>}
+                </button>
+                <button
+                  type="button"
+                  disabled={transferBusy}
+                  onClick={triggerImportProject}
+                  role="menuitem" className="app-menu-item"
+                >
+                  <UiIcon name="download" />{t("file.importProject")}
+                </button>
 
                 {/* Language (you usually set this on the starter screen; tucked here, not prominent) */}
                 <div className="app-menu-sep" role="separator" />

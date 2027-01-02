@@ -1,16 +1,28 @@
 import React, { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
-import App from "./App";
-import PublicWiki from "./wiki/PublicWiki";
+import { lazyScreen } from "./lazyScreen";
 import { applyNoIndex } from "./wiki/seo";
 import { useLang, LanguageSelect } from "./i18n";
 import { PersonaPicker } from "./PersonaPrompt";
 import { getPersona, setPersona, type PersonaId } from "./persona";
 import { OAuthConsent } from "./OAuthConsent";
-const AffiliatesPage = React.lazy(() => import("./AffiliatesPage"));
 import { track } from "./analytics";
 import { isAutomatedVisitor } from "./automatedVisitor";
+
+// The same splash as index.html, so it carries on without a jump.
+const Splash = () => (
+  <div className="app-splash is-continued">
+    <img className="app-splash-logo" src="/rpgst_logo.png" alt="" />
+    <div className="app-splash-name">RPG Story Toolkit</div>
+    <div className="app-splash-bar" />
+  </div>
+);
+// The app, the public wiki and the affiliates page are separate downloads: someone
+// reading a wiki doesn't fetch the editor, and the other way round.
+const App = lazyScreen(() => import("./App"), (m) => m.default, { waiting: <Splash />, page: true });
+const PublicWiki = lazyScreen(() => import("./wiki/PublicWiki"), (m) => m.default, { waiting: <Splash />, page: true });
+const AffiliatesPage = lazyScreen(() => import("./AffiliatesPage"), (m) => m.default, { waiting: <Splash />, page: true, rare: true });
 
 type View = "app" | "auth" | "reset";
 
@@ -766,6 +778,9 @@ export const AuthGate: React.FC = () => {
     return p !== "/" && p !== "/index.html";
   }, []);
 
+  // Fetch the app while the session is being checked, not after it.
+  useEffect(() => { if (!isWikiRoute) App.preload(); }, [isWikiRoute]);
+
   // ✅ Default: don't index the private app routes (auth/app UI)
   useEffect(() => {
     if (!isWikiRoute) applyNoIndex("RPG Story Toolkit");
@@ -850,9 +865,7 @@ export const AuthGate: React.FC = () => {
   // Affiliate programme for creators (public page + their dashboard); handles its own sign-in.
   if (isWikiRoute && /^\/affiliates(\/admin)?\/?$/.test(window.location.pathname)) {
     return (
-      <React.Suspense fallback={<div className="app-splash"><img className="app-splash-logo" src="/rpgst_logo.png" alt="" /><div className="app-splash-bar" /></div>}>
-        <AffiliatesPage />
-      </React.Suspense>
+      <AffiliatesPage />
     );
   }
 
@@ -862,13 +875,7 @@ export const AuthGate: React.FC = () => {
   if (loading) {
     // Reuses the inline splash styles from index.html (global), so it matches the
     // pre-mount splash exactly and is themed for both light and dark mode.
-    return (
-      <div className="app-splash is-continued">
-        <img className="app-splash-logo" src="/rpgst_logo.png" alt="" />
-        <div className="app-splash-name">RPG Story Toolkit</div>
-        <div className="app-splash-bar" />
-      </div>
-    );
+    return <Splash />;
   }
 
   // Desktop is local-first: never gate behind the web auth screen. The app

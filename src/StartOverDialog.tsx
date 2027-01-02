@@ -60,7 +60,7 @@ export const StartOverDialog: React.FC<{
   );
 };
 
-// File → Getting started guide: the tour that used to be the example project's
+// Help → Getting started guide: the tour that used to be the example project's
 // first document, readable from any project.
 export const GuideDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { t, lang } = useLang();

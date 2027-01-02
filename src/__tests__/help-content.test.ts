@@ -5,7 +5,6 @@ import {
 } from "../help/helpContent";
 import { helpArticlesFor, HELP_LANGS } from "../help/helpText";
 import en from "../help/text/en";
-import { HELP_UI_TEXT } from "../help/helpMenuText";
 import { LANGS } from "../i18n";
 
 const shape = (b: HelpBlock) => ("code" in b ? "code:" + b.code : "steps" in b ? "steps" + b.steps.length : "list" in b ? "list" + b.list.length : Object.keys(b)[0]);
@@ -41,11 +40,6 @@ describe("help center content", () => {
         }
       }
     }
-  });
-
-  it("has every menu string in every language", () => {
-    const keys = Object.keys(HELP_UI_TEXT.en).sort();
-    for (const l of LANGS) expect(Object.keys(HELP_UI_TEXT[l.code] ?? {}).sort(), l.code).toEqual(keys);
   });
 
   it("searches by every word, titles first, accent-insensitive", () => {

@@ -1,4 +1,4 @@
-import JSZip from 'jszip';
+import type JSZipType from 'jszip';
 import type { Project } from './types';
 
 // A portable project archive (.rpgproject) is a zip containing:
@@ -51,6 +51,7 @@ export async function buildProjectArchive(
   exportedFrom: 'web' | 'desktop',
   readBytes: (storagePath: string) => Promise<Uint8Array | null>,
 ): Promise<{ blob: Blob; missing: string[] }> {
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
   const manifest: ProjectManifest = {
@@ -84,7 +85,8 @@ export async function buildProjectArchive(
 }
 
 export async function readProjectArchive(file: Blob): Promise<ProjectArchive> {
-  let zip: JSZip;
+  const { default: JSZip } = await import('jszip');
+  let zip: JSZipType;
   try {
     zip = await JSZip.loadAsync(file);
   } catch {
@@ -112,7 +114,7 @@ export async function readProjectArchive(file: Blob): Promise<ProjectArchive> {
   }
 
   const assetBytes = new Map<string, Uint8Array>();
-  const entries: JSZip.JSZipObject[] = [];
+  const entries: JSZipType.JSZipObject[] = [];
   zip.forEach((relPath, entry) => {
     if (!entry.dir && relPath.startsWith(ASSET_DIR + '/')) entries.push(entry);
   });

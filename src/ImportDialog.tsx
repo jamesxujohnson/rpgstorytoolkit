@@ -15,6 +15,9 @@ export type ImportDoc = Extract<ImportItem, { kind: "doc" }>;
 export type ImportTable = Extract<ImportItem, { kind: "table" }>;
 /** What to add: final names, and for a table the one it goes into (null = a new one). */
 export type ImportChoice = { docs: { item: ImportDoc; title: string }[]; tables: { item: ImportTable; name: string; into: Id | null }[] };
+// What App needs to apply a choice. Handed over here so App doesn't load it on a first visit.
+const IMPORT_TOOLS = { buildImportedDoc, newTableSchema, recordFinder, planTable };
+export type ImportTools = typeof IMPORT_TOOLS;
 
 export function planTable(item: ImportTable, name: string, into: Collection | null, makeRowId: (n: number) => string): PastePlan {
   return planPaste({
@@ -42,7 +45,7 @@ export const ImportDialog: React.FC<{
   canPickFolder: boolean;
   onFiles: (files: RawFile[]) => void;
   onLimit: () => void;
-  onImport: (choice: ImportChoice) => void;
+  onImport: (choice: ImportChoice, tools: ImportTools) => void;
   onClose: () => void;
 }> = ({ project, items, busy, dragging, docRoom, canPickFolder, onFiles, onLimit, onImport, onClose }) => {
   const { t, lang } = useLang();
@@ -106,7 +109,7 @@ export const ImportDialog: React.FC<{
         <div className="imp-foot">
           {pickButtons(false)}
           <button type="button" className="sp-btn is-primary" disabled={!count || busy} data-testid="imp-go"
-            onClick={() => onImport({ docs: docsOn.map(({ item, title }) => ({ item, title })), tables: tablesOn.map(({ item, name, into }) => ({ item, name, into: into?.id ?? null })) })}>
+            onClick={() => onImport({ docs: docsOn.map(({ item, title }) => ({ item, title })), tables: tablesOn.map(({ item, name, into }) => ({ item, name, into: into?.id ?? null })) }, IMPORT_TOOLS)}>
             {t("imp.go").replace("{n}", num(count))}
           </button>
         </div>

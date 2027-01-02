@@ -2,14 +2,13 @@
 // CSV, Excel and JSON) into documents and tables. Pure apart from unzipping: it works out what
 // each file is; ImportDialog.tsx shows it and App.tsx adds it. Tables go through planPaste
 // (tablePaste.ts), so a file follows the same rules as pasted rows.
-import JSZip from "jszip";
 import type { Collection, CollectionField, Id } from "./types";
 import { blocksToRich, deriveTextAndLinks, markdownToRich, type PlainBlock } from "./mcp/richText";
 import { toSlug, vaultSegments } from "./platform/slugify";
 import { parseClipboardTable, readNumber } from "./tablePaste";
 
 export const IMPORT_ACCEPT = ".md,.markdown,.txt,.docx,.csv,.tsv,.xlsx,.json";
-export const MAX_IMPORT_FILES = 300;
+export { isIgnoredPath, MAX_IMPORT_FILES } from "./importDrop";
 const MAX_BYTES = 25 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 5000;
 
@@ -27,10 +26,6 @@ const extOf = (name: string) => (name.match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toLow
 // "Folder: Name" means a folder in this app, so a colon in a file's name becomes a dash.
 const cleanName = (s: string) => s.replace(/_/g, " ").replace(/\s*:\s*/g, " - ").replace(/\s+/g, " ").trim();
 const stem = (name: string) => cleanName(name.replace(/\.[a-z0-9]+$/i, "")) || name;
-
-/** Hidden files and tool folders inside a dropped folder (.obsidian, .git…). */
-export const isIgnoredPath = (path: string) =>
-  path.split("/").some((p) => p.startsWith(".") || p === "node_modules" || p === "__MACOSX" || p === "Thumbs.db" || p.startsWith("~$"));
 
 /** Reads text saved as UTF-8, UTF-16 or (older Windows files) Windows-1252. */
 export function decodeText(b: Uint8Array): string {
@@ -285,6 +280,7 @@ function excelDate(serial: number, epoch1904: boolean): string {
 }
 
 async function openZip(bytes: Uint8Array): Promise<(path: string) => Promise<string>> {
+  const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(bytes);
   return async (path) => (await zip.file(path)?.async("string")) ?? "";
 }

@@ -2,6 +2,7 @@
   "routes": [
     { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "continue": true },
     { "handle": "filesystem" },
+    { "src": "/assets/.*", "status": 404, "headers": { "cache-control": "no-store" } },
     { "src": "/robots\\.txt", "dest": "/api/robots" },
     { "src": "/([^/.]+)/sitemap\\.xml", "dest": "/api/wiki-sitemap?slug=$1" },
     { "src": "/mcp/?", "dest": "/api/mcp" },
